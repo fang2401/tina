@@ -9,6 +9,8 @@ import Foundation
 enum CaptionTests {
     static func run(_ suite: TestSuite) {
         textAndTimeline(suite)
+        distinctUtterances(suite)
+        recognitionFinals(suite)
         exports(suite)
         store(suite)
         catalog(suite)
@@ -25,16 +27,16 @@ enum CaptionTests {
         suite.expect(CaptionSupport.normalizedText("\n\t ") == "", "whitespace-only is empty")
 
         let first = CaptionSegment(start: 1, end: 2, text: "Hello")
-        let duplicate = CaptionSegment(start: 2, end: 3, text: "Hello")
+        let duplicate = CaptionSegment(start: 1.5, end: 3, text: "Hello")
         let second = CaptionSegment(start: 3, end: 4, text: "World")
         let appended = CaptionSupport.appending([first, duplicate, second], to: [])
-        suite.expect(appended.count == 2, "a repeated final line is merged, got \(appended.count)")
+        suite.expect(appended.count == 2, "an overlapping duplicate final is merged, got \(appended.count)")
         suite.expect(appended.first?.end == 3, "a merged line grows to the newer end")
         suite.expect(CaptionSupport.speechKey("Hello, world!") == "hello world",
                      "case and punctuation do not make a new line")
 
         let prefix = CaptionSegment(start: 0, end: 1, text: "hello")
-        let continued = CaptionSegment(start: 1, end: 2, text: "hello there")
+        let continued = CaptionSegment(start: 0.5, end: 2, text: "hello there")
         let merged = CaptionSupport.appending([continued], to: [prefix])
         suite.expect(merged.count == 1 && merged.first?.text == "hello there",
                      "a fuller copy replaces the partial it continues")
@@ -77,6 +79,92 @@ enum CaptionTests {
         suite.expect(CaptionSupport.sanitizedFontSize(.nan) == 20, "NaN font size falls back")
         suite.expect(CaptionSupport.sanitizedMaxLines(0) == 1, "line count clamps low")
         suite.expect(CaptionSupport.sanitizedMaxLines(9) == 4, "line count clamps high")
+    }
+
+    private static func distinctUtterances(_ suite: TestSuite) {
+        let agreed = CaptionSegment(start: 1, end: 2, text: "Agreed.")
+        for start in [2.0, 2.001, 61.0] {
+            let repeated = CaptionSegment(start: start, end: start + 1, text: "Agreed.")
+            let result = CaptionSupport.appending([repeated], to: [agreed])
+            suite.expect(result == [agreed, repeated],
+                         "a separate identical utterance at \(start) keeps both captions and timings")
+        }
+
+        let agree = CaptionSegment(start: 1, end: 2, text: "Agree")
+        let correction = CaptionSegment(start: 1.5, end: 3, text: "Agree.")
+        let corrected = CaptionSupport.appending([correction], to: [agree])
+        suite.expect(corrected.count == 1 && corrected.first?.start == 1 && corrected.first?.end == 3
+                     && corrected.first?.text == "Agree.",
+                     "an overlapping punctuation correction remains one caption")
+
+        let one = CaptionSegment(start: 1, end: 2, text: "one")
+        for start in [1.5, 2.0, 61.0] {
+            let onerous = CaptionSegment(start: start, end: start + 1, text: "onerous")
+            suite.expect(CaptionSupport.appending([onerous], to: [one]) == [one, onerous],
+                         "a shared character prefix is not a word continuation at \(start)")
+        }
+        let fuller = CaptionSegment(start: 1.5, end: 3, text: "one more")
+        let continued = CaptionSupport.appending([fuller], to: [one])
+        suite.expect(continued.count == 1 && continued.first?.text == "one more",
+                     "overlapping whole-word continuation replaces its shorter copy")
+        let later = CaptionSegment(start: 2, end: 3, text: "one more")
+        suite.expect(CaptionSupport.appending([later], to: [one]) == [one, later],
+                     "a later sentence is not a correction merely because it shares words")
+
+        let chinese = CaptionSegment(start: 1, end: 2, text: "同意。")
+        let chineseRepeat = CaptionSegment(start: 2, end: 3, text: "同意。")
+        suite.expect(CaptionSupport.appending([chineseRepeat], to: [chinese]) == [chinese, chineseRepeat],
+                     "adjacent Chinese utterances remain separate")
+        let chineseCorrection = CaptionSegment(start: 1.5, end: 3, text: "同意！")
+        suite.expect(CaptionSupport.appending([chineseCorrection], to: [chinese]).count == 1,
+                     "overlapping Chinese punctuation corrections remain one caption")
+        let meeting = CaptionSegment(start: 1, end: 2, text: "会议")
+        let room = CaptionSegment(start: 1.5, end: 3, text: "会议室")
+        suite.expect(CaptionSupport.appending([room], to: [meeting]) == [meeting, room],
+                     "an unspaced CJK prefix alone does not prove a continuation")
+
+        let repeated = CaptionSegment(start: 61, end: 62, text: "Agreed.")
+        let session = CaptionSession(localeIdentifier: "en-US",
+                                     segments: CaptionSupport.appending([agreed, repeated], to: []))
+        suite.expect(CaptionSupport.srt(session) ==
+                     "1\n00:00:01,000 --> 00:00:02,000\nAgreed.\n\n2\n00:01:01,000 --> 00:01:02,000\nAgreed.\n\n",
+                     "SRT preserves distinct identical lines without stretching across the silence")
+        suite.expect(CaptionSupport.plainText(session) == "Agreed.\nAgreed.\n",
+                     "plain text retains a genuinely repeated line")
+        suite.expect(CaptionSupport.markdown(session).contains("- **[00:01:01]** Agreed."),
+                     "Markdown retains the later repeated line timestamp")
+        suite.expect(session.spokenText == "Agreed. Agreed.",
+                     "copying a session retains the repeated utterance")
+    }
+
+    private static func recognitionFinals(_ suite: TestSuite) {
+        var filter = CaptionFinalDeduplicator()
+        let first = [CaptionSpeechSegment(timestamp: 1, duration: 1, text: "Agreed.")]
+        suite.expect(filter.acceptFinal(text: "Agreed.", pieces: first), "first final is accepted")
+        suite.expect(!filter.acceptFinal(text: "Agreed.", pieces: first),
+                     "the same timed final callback is ignored")
+        let correction = [CaptionSpeechSegment(timestamp: 1, duration: 1.1, text: "Agreed!")]
+        suite.expect(!filter.acceptFinal(text: "Agreed!", pieces: correction),
+                     "punctuation or duration changes alone do not create a second final")
+        let later = [CaptionSpeechSegment(timestamp: 3, duration: 1, text: "Agreed.")]
+        suite.expect(filter.acceptFinal(text: "Agreed.", pieces: later),
+                     "identical text with later raw timing in one request is new speech")
+        suite.expect(!filter.acceptPartial(text: "Agreed."), "a final is not flushed again as partial")
+
+        filter = CaptionFinalDeduplicator()
+        suite.expect(filter.acceptFinal(text: "Agreed.", pieces: first),
+                     "a fresh recognition request accepts the same words and relative timing")
+        suite.expect(!filter.acceptFinal(text: " ", pieces: []), "empty finals are never committed")
+        suite.expect(!filter.acceptPartial(text: " "), "empty partials are never committed")
+
+        filter = CaptionFinalDeduplicator()
+        suite.expect(filter.acceptFinal(text: "同意。", pieces: []), "untimed final is accepted")
+        suite.expect(!filter.acceptFinal(text: "同意！", pieces: []),
+                     "untimed duplicates in one request are suppressed conservatively")
+        filter = CaptionFinalDeduplicator()
+        suite.expect(filter.acceptPartial(text: "同意。"),
+                     "a fresh request can flush words also spoken in an earlier request")
+        suite.expect(!filter.acceptPartial(text: "同意。"), "the same partial is flushed only once")
     }
 
     // MARK: - Exports
@@ -145,6 +233,27 @@ enum CaptionTests {
         suite.expect(loaded.first?.segments == saved.segments, "segments survive the round trip")
         suite.expect(loaded.first?.localeIdentifier == "en-US", "the language survives")
         suite.expect(loaded.first?.startedAt == saved.startedAt, "the start date survives")
+
+        var repeated = saved
+        repeated.segments = CaptionSupport.appending([
+            CaptionSegment(start: 1, end: 2, text: "Agreed."),
+            CaptionSegment(start: 61, end: 62, text: "Agreed."),
+        ], to: [])
+        do {
+            try store.save(repeated)
+            let reloaded = store.loadAll().first!
+            suite.expect(reloaded.segments == repeated.segments,
+                         "repeated finalized lines survive atomic save and reload")
+            for format in CaptionExportFormat.allCases {
+                let exported = try store.export(reloaded, as: format)!
+                let text = try String(contentsOf: exported, encoding: .utf8)
+                suite.expect(text == CaptionSupport.export(repeated, as: format),
+                             "\(format) writes the complete repeated transcript after reload")
+            }
+            try store.save(saved)
+        } catch {
+            suite.expect(false, "repeated transcript persistence/export failed: \(error)")
+        }
 
         let second = CaptionSession(startedAt: saved.startedAt.addingTimeInterval(60),
                                     localeIdentifier: "fr-FR",
