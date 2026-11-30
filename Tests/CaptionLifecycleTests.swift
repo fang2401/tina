@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
+
+import CoreMedia
+import Foundation
+
+/// Production service methods with controlled tap/recognizer boundaries.
+/// No permission prompt, window, audio device or Speech engine is opened.
+enum CaptionLifecycleTests {
+    enum AppFeature {
+        static var captions = Feature()
+        static var screenRecorder = Feature()
+        struct Feature { var isAvailable = true }
+    }
+    enum UserDefaults {
+        static let standard = Foundation.UserDefaults(suiteName: "TinaTests.CaptionLifecycle")!
+    }
+    enum SFSpeechRecognizer {
+        enum Authorization { case authorized, notDetermined, denied, restricted }
+        static var authorization = Authorization.authorized
+        static func authorizationStatus() -> Authorization { authorization }
+    }
+    final class Permissions {
+        static let shared = Permissions()
+        enum State { case granted, denied }
+        var completion: ((State) -> Void)?
+        var screenRecording = true
+        var accessibility = true
+        func requestScreenRecording() {}
+        func requestAccessibility() {}
+        func requestSpeechRecognition(_ completion: @escaping (State) -> Void) {
+            self.completion = completion
+        }
+    }
+    class RecorderFixture {
+        var isRecording = false
+        var hasActiveCapture = false
+        var isFinishing = false
+        var session: Int?
+        var countdown: Int?
+        var isAwaitingMicrophone = false
+        var isPreparingRecording = false
+        func reportNoSpace() {}
+    }
+    typealias CaptionService = Service
+    enum QuickToolHUD { static func show(icon: String, message: String) {} }
+    enum FeatureStrings {
+        struct Strings { let recorderConflict = "conflict" }
+        static func captions(_ language: Int) -> Strings { Strings() }
+    }
+    struct L10n { static let shared = L10n(); let language = 0 }
+    enum RecorderSupport { static func canStart(freeBytes: Int) -> Bool { true } }
+    struct RecorderTakeStore {
+        static let shared = RecorderTakeStore()
+        func freeBytes() -> Int { 1 }
+    }
+    final class CaptionRecognizer: @unchecked Sendable {
+        enum Failure { case denied, unavailable, onDeviceUnavailable, failed(String) }
+        var onPartial: ((String) -> Void)?
+        var onFinal: (([CaptionSegment]) -> Void)?
+        var onFailure: ((Failure) -> Void)?
+        var supportsOnDeviceRecognition = true
+        var starts = 0
+        var stops = 0
+        init?(locale: Locale, sessionStartedAt: Date) {}
+        func start() { starts += 1 }
+        func stop() { stops += 1 }
+        func append(_ buffer: Int) {}
+    }
+    final class RecorderSystemAudioTap: @unchecked Sendable {
+        @MainActor static var pending: [CheckedContinuation<RecorderSystemAudioTap?, Never>] = []
+        var onSample: ((Int) -> Void)?
+        var onReaderLost: (() -> Void)?
+        var starts = 0
+        var stops = 0
+        var boundAtStart = false
+        var holdStart = false
+        var startCompletion: CheckedContinuation<Bool, Never>?
+        var holdStop = false
+        var stopCompletion: CheckedContinuation<Void, Never>?
+        @MainActor static func make(hearing: Int?) async -> RecorderSystemAudioTap? {
+            await withCheckedContinuation { pending.append($0) }
+        }
+        @MainActor func start(synchronizingTo clock: CMClock) async -> Bool {
+            starts += 1
+            boundAtStart = onSample != nil
+            if holdStart { return await withCheckedContinuation { startCompletion = $0 } }
+            return true
+        }
+        @MainActor func stop() async {
+            stops += 1
+            if holdStop { await withCheckedContinuation { stopCompletion = $0 } }
+        }
+    }
+    final class RecorderAudioHostTime: @unchecked Sendable { var value: UInt64 = 0 }
+    enum RecorderAudioProbe { static func containsSound(_ sample: Int) -> Bool { false } }
+    enum CaptionAudioBuffer { static func pcmBuffer(from sample: Int) -> Int? { sample } }
+    final class Overlay {
+        var shows = 0
+        func show(service: Service) { shows += 1 }
+        func hide() {}
+    }
+    class Fixture: @unchecked Sendable {
+        var phase = Service.Phase.idle
+        var notice: String?
+        var startToken = 0
+        var startTask: Task<Void, Never>?
+        var restartAfterStop = false
+        var pendingPartial = ""
+        var tap: RecorderSystemAudioTap?
+        var recognizer: CaptionRecognizer?
+        var session: CaptionSession?
+        var sessionStartedAt: Date?
+        var localeIdentifier = ""
+        var persistedSegmentCount = 0
+        var liveText = ""
+        var silenceTimer: Timer?
+        let lastSoundHost = RecorderAudioHostTime()
+        let overlay = Overlay()
+        var finished: [CaptionSession] = []
+        var isListening: Bool { phase == .listening || phase == .starting }
+        func resolvedLocale() -> Locale { Locale(identifier: "en-US") }
+        func startSilenceTimer() {}
+        func show(_ text: String) { liveText = text }
+        func persistIncrementally(_ session: CaptionSession) {}
+        func finalizeSession() {
+            if let session { finished.append(session) }
+            session = nil
+        }
+        func message(for failure: Service.Failure) -> String { String(describing: failure) }
+        func registerHotkey() {}
+        func unregisterHotkey() {}
+    }
+
+    static func run(_ suite: TestSuite) {
+        var finished = false
+        Task { @MainActor in await exercise(suite); finished = true }
+        let deadline = Date().addingTimeInterval(15)
+        while !finished && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        suite.expect(finished, "caption lifecycle scenarios complete without hardware")
+    }
+
+    @MainActor private static func waitFor(_ predicate: () -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if predicate() { return true }
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        return predicate()
+    }
+
+    @MainActor private static func exercise(_ suite: TestSuite) async {
+        UserDefaults.standard.set(true, forKey: DefaultsKey.captionsEnabled)
+        defer { UserDefaults.standard.removePersistentDomain(forName: "TinaTests.CaptionLifecycle") }
+
+        let gate = ScreenRecorderService.shared
+        for phase in [Service.Phase.starting, .listening, .stopping] {
+            Service.shared.phase = phase
+            suite.expect(!gate.prepareForSelection(), "recorder entry excludes captions in \(phase)")
+        }
+        Service.shared.phase = .idle
+        suite.expect(gate.prepareForSelection(), "recorder remains available when captions are idle")
+
+        // Ordinary startup proves the callback is present when the tap snapshots it.
+        let service = Service()
+        service.start()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else {
+            suite.expect(false, "startup reaches the tap factory"); return
+        }
+        let first = RecorderSystemAudioTap()
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: first)
+        guard await waitFor({ service.phase == .listening }) else {
+            suite.expect(false, "ordinary caption startup succeeds"); return
+        }
+        suite.expect(first.boundAtStart, "sample handler is bound before the audio reader starts")
+        let oldPartial = service.recognizer!.onPartial!
+        let oldFinal = service.recognizer!.onFinal!
+        let oldFailure = service.recognizer!.onFailure!
+        let oldReaderLost = first.onReaderLost!
+        oldPartial("unfinished")
+        first.holdStop = true
+        service.stop()
+        _ = await waitFor { first.stopCompletion != nil }
+        suite.expect(service.phase == .stopping, "stop stays busy until audio teardown completes")
+        service.start()
+        await Task.yield()
+        suite.expect(RecorderSystemAudioTap.pending.isEmpty,
+                     "a new start cannot acquire audio while the old tap is stopping")
+        first.stopCompletion?.resume()
+        _ = await waitFor { service.phase == .idle }
+        service.start()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else {
+            suite.expect(false, "restart after teardown reaches factory"); return
+        }
+        let second = RecorderSystemAudioTap()
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: second)
+        _ = await waitFor { service.phase == .listening }
+        oldPartial("stale")
+        oldFinal([.init(start: 0, end: 1, text: "stale final")])
+        oldFailure(.unavailable)
+        oldReaderLost()
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        suite.expect(service.phase == .listening && service.liveText.isEmpty
+                        && service.session?.segments.isEmpty == true,
+                     "old partial, final, failure and reader-loss cannot mutate the replacement")
+        service.recognizer?.onPartial?("current")
+        suite.expect(service.liveText == "current", "current recognizer callbacks still work")
+        service.recognizer?.onFailure?(.unavailable)
+        _ = await waitFor { service.phase == .failed(.speechUnavailable) }
+        suite.expect(service.finished.last?.segments.isEmpty == true,
+                     "failure discards speculative partial but finalizes the session")
+
+        for returnsTap in [false, true] {
+            let cancelled = Service()
+            cancelled.start()
+            guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+            cancelled.stop()
+            let late = RecorderSystemAudioTap()
+            RecorderSystemAudioTap.pending.removeFirst().resume(returning: returnsTap ? late : nil)
+            _ = await waitFor { cancelled.phase != .stopping }
+            suite.expect(cancelled.phase == .idle && cancelled.notice == nil,
+                         "cancelled factory completion never reports a failure")
+            suite.expect(late.starts == 0 && late.stops == (returnsTap ? 1 : 0),
+                         "cancelled successful creation is disposed without starting audio")
+        }
+
+        for uninstall in [false, true] {
+            let disabled = Service()
+            disabled.start()
+            guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+            if uninstall { AppFeature.captions.isAvailable = false }
+            else { UserDefaults.standard.set(false, forKey: DefaultsKey.captionsEnabled) }
+            let late = RecorderSystemAudioTap()
+            RecorderSystemAudioTap.pending.removeFirst().resume(returning: late)
+            _ = await waitFor { late.stops == 1 }
+            suite.expect(late.starts == 0 && disabled.phase != .listening,
+                         "disabled or uninstalled feature rejects startup before preference sync")
+            disabled.stop()
+            _ = await waitFor { disabled.phase == .idle }
+            AppFeature.captions.isAvailable = true
+            UserDefaults.standard.set(true, forKey: DefaultsKey.captionsEnabled)
+        }
+
+        let starting = Service()
+        starting.start()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        let slow = RecorderSystemAudioTap()
+        slow.holdStart = true
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: slow)
+        guard await waitFor({ slow.startCompletion != nil }) else { return }
+        starting.stop()
+        suite.expect(starting.phase == .stopping, "stop waits for an in-flight audio start")
+        slow.startCompletion?.resume(returning: true)
+        _ = await waitFor { starting.phase == .idle }
+        suite.expect(slow.stops == 1 && starting.overlay.shows == 0,
+                     "a cancelled in-flight reader is released without showing captions")
+
+        let conflictDuringStart = Service()
+        conflictDuringStart.start()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        ScreenRecorderService.shared.hasActiveCapture = true
+        let conflictedTap = RecorderSystemAudioTap()
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: conflictedTap)
+        _ = await waitFor { conflictDuringStart.phase == .failed(.recorderRunning) }
+        suite.expect(conflictedTap.starts == 0 && conflictedTap.stops == 1,
+                     "recorder becoming active during creation prevents caption reader start")
+        ScreenRecorderService.shared.hasActiveCapture = false
+
+        let permission = Service()
+        SFSpeechRecognizer.authorization = .notDetermined
+        permission.start()
+        let reply = Permissions.shared.completion
+        permission.stop()
+        reply?(.granted)
+        suite.expect(RecorderSystemAudioTap.pending.isEmpty,
+                     "cancelled permission reply cannot begin audio capture")
+        SFSpeechRecognizer.authorization = .authorized
+
+        ScreenRecorderService.shared.hasActiveCapture = true
+        let conflict = Service()
+        conflict.start()
+        suite.expect(conflict.phase == .failed(.recorderRunning)
+                        && RecorderSystemAudioTap.pending.isEmpty,
+                     "recorder preparation and finalization exclude caption startup")
+        ScreenRecorderService.shared.hasActiveCapture = false
+
+        for cancelRestart in [false, true] {
+            let language = Service()
+            language.start()
+            guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+            let languageTap = RecorderSystemAudioTap()
+            languageTap.holdStop = true
+            RecorderSystemAudioTap.pending.removeFirst().resume(returning: languageTap)
+            _ = await waitFor { language.phase == .listening }
+            language.setLocale(Locale(identifier: "fr-FR"))
+            _ = await waitFor { languageTap.stopCompletion != nil }
+            if cancelRestart { language.stop() }
+            languageTap.stopCompletion?.resume()
+            if cancelRestart {
+                _ = await waitFor { language.phase == .idle }
+                suite.expect(RecorderSystemAudioTap.pending.isEmpty,
+                             "explicit stop cancels a deferred language restart")
+            } else {
+                guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else {
+                    suite.expect(false, "language change restarts after draining"); return
+                }
+                suite.expect(languageTap.stops == 1 && language.phase == .starting,
+                             "language restart waits for complete tap release")
+                language.stop()
+                RecorderSystemAudioTap.pending.removeFirst().resume(returning: nil)
+                _ = await waitFor { language.phase == .idle }
+            }
+        }
+
+        let finalized = Service()
+        finalized.start()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: .init())
+        _ = await waitFor { finalized.phase == .listening }
+        finalized.recognizer?.onPartial?("confirmed")
+        finalized.recognizer?.onFinal?([.init(start: 0, end: 1, text: "confirmed")])
+        finalized.stop()
+        _ = await waitFor { finalized.phase == .idle }
+        suite.expect(finalized.finished.last?.segments.count == 1
+                        && finalized.finished.last?.segments.first?.end == 1,
+                     "stopping after a final does not append or extend the displayed final")
+    }
+}

@@ -75,6 +75,10 @@ struct CaptionSection: View {
                 }
             }
             Spacer(minLength: 8)
+            if service.phase == .failed(.audioUnavailable) {
+                Button(l10n.s.permissionOpenSettings) { permissions.openAudioCaptureSettings() }
+                    .controlSize(.small)
+            }
             if !permissions.speechRecognition.isGranted {
                 Button(l10n.s.permissionRequired) { requestSpeech() }
                     .controlSize(.small)
@@ -85,7 +89,7 @@ struct CaptionSection: View {
                 .controlSize(.small)
                 .buttonStyle(.borderedProminent)
                 .tint(service.isListening ? .red : .accentColor)
-                .disabled(service.isBusy)
+                .disabled(service.phase == .stopping)
             }
         }
     }

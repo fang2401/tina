@@ -6,6 +6,14 @@ import Foundation
 /// Runs the production startup and cancellation methods with controlled writer
 /// completions. No capture, permissions, windows or recording folders are used.
 enum RecorderPreparationTests {
+    // Caption exclusion is exercised by CaptionLifecycleTests; these scenarios
+    // keep that independent capture source idle.
+    struct CaptionService {
+        enum Phase { case idle, stopping }
+        static let shared = Self()
+        let isListening = false
+        let phase = Phase.idle
+    }
     enum AppFeature {
         case screenRecorder
         static var available = true

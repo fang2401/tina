@@ -8,6 +8,8 @@ import Foundation
 /// a window or Speech, so the suite runs in CI.
 enum CaptionTests {
     static func run(_ suite: TestSuite) {
+        CaptionLifecycleTests.run(suite)
+        CaptionRecognizerLifecycleTests.run(suite)
         textAndTimeline(suite)
         exports(suite)
         store(suite)

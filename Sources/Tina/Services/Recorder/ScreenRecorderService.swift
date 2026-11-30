@@ -525,6 +525,11 @@ final class ScreenRecorderService: ObservableObject {
     }
 
     func prepareForSelection() -> Bool {
+        guard !CaptionService.shared.isListening, CaptionService.shared.phase != .stopping else {
+            QuickToolHUD.show(icon: "captions.bubble",
+                              message: FeatureStrings.captions(L10n.shared.language).recorderConflict)
+            return false
+        }
         guard AppFeature.screenRecorder.isAvailable, !isFinishing,
               session == nil, countdown == nil, !isAwaitingMicrophone,
               !isPreparingRecording else { return false }
