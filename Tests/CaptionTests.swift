@@ -140,26 +140,47 @@ enum CaptionTests {
     private static func recognitionFinals(_ suite: TestSuite) {
         var filter = CaptionFinalDeduplicator()
         let first = [CaptionSpeechSegment(timestamp: 1, duration: 1, text: "Agreed.")]
-        suite.expect(filter.acceptFinal(text: "Agreed.", pieces: first), "first final is accepted")
-        suite.expect(!filter.acceptFinal(text: "Agreed.", pieces: first),
+        suite.expect(filter.newFinalPieces(text: "Agreed.", pieces: first) != nil, "first final is accepted")
+        suite.expect(filter.newFinalPieces(text: "Agreed.", pieces: first) == nil,
                      "the same timed final callback is ignored")
         let correction = [CaptionSpeechSegment(timestamp: 1, duration: 1.1, text: "Agreed!")]
-        suite.expect(!filter.acceptFinal(text: "Agreed!", pieces: correction),
+        suite.expect(filter.newFinalPieces(text: "Agreed!", pieces: correction) == nil,
                      "punctuation or duration changes alone do not create a second final")
         let later = [CaptionSpeechSegment(timestamp: 3, duration: 1, text: "Agreed.")]
-        suite.expect(filter.acceptFinal(text: "Agreed.", pieces: later),
+        suite.expect(filter.newFinalPieces(text: "Agreed.", pieces: later) != nil,
                      "identical text with later raw timing in one request is new speech")
         suite.expect(!filter.acceptPartial(text: "Agreed."), "a final is not flushed again as partial")
 
         filter = CaptionFinalDeduplicator()
-        suite.expect(filter.acceptFinal(text: "Agreed.", pieces: first),
+        suite.expect(filter.newFinalPieces(text: "Agreed.", pieces: first) != nil,
                      "a fresh recognition request accepts the same words and relative timing")
-        suite.expect(!filter.acceptFinal(text: " ", pieces: []), "empty finals are never committed")
+        suite.expect(filter.newFinalPieces(text: " ", pieces: []) == nil, "empty finals are never committed")
         suite.expect(!filter.acceptPartial(text: " "), "empty partials are never committed")
 
+        var cumulativeFilter = CaptionFinalDeduplicator()
+        var timeline: [CaptionSegment] = []
+        let words = [
+            CaptionSpeechSegment(timestamp: 1, duration: 1, text: "hello"),
+            CaptionSpeechSegment(timestamp: 2, duration: 1, text: "there"),
+            CaptionSpeechSegment(timestamp: 3, duration: 1, text: "hello"),
+        ]
+        for count in 1...words.count {
+            let pieces = Array(words.prefix(count))
+            let text = pieces.map(\.text).joined(separator: " ")
+            if let newPieces = cumulativeFilter.newFinalPieces(text: text, pieces: pieces) {
+                let mapped = CaptionSupport.segments(from: newPieces, base: 0,
+                                                     measuredFrom: timeline.last?.end ?? 0)
+                timeline = CaptionSupport.appending(mapped, to: timeline)
+            }
+        }
+        suite.expect(timeline.map(\.text) == ["hello", "there", "hello"],
+                     "cumulative finals append only new words while retaining a later repeat")
+        suite.expect(timeline.map(\.start) == [1, 2, 3] && timeline.map(\.end) == [2, 3, 4],
+                     "cumulative finals do not shift already-committed words into the future")
+
         filter = CaptionFinalDeduplicator()
-        suite.expect(filter.acceptFinal(text: "同意。", pieces: []), "untimed final is accepted")
-        suite.expect(!filter.acceptFinal(text: "同意！", pieces: []),
+        suite.expect(filter.newFinalPieces(text: "同意。", pieces: []) != nil, "untimed final is accepted")
+        suite.expect(filter.newFinalPieces(text: "同意！", pieces: []) == nil,
                      "untimed duplicates in one request are suppressed conservatively")
         filter = CaptionFinalDeduplicator()
         suite.expect(filter.acceptPartial(text: "同意。"),

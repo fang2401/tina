@@ -180,7 +180,9 @@ final class CaptionRecognizer: @unchecked Sendable {
             CaptionSpeechSegment(timestamp: $0.timestamp, duration: $0.duration,
                                  text: $0.substring)
         }
-        var segments = CaptionSupport.segments(from: pieces, base: requestBase,
+        currentPartial = ""
+        guard let newPieces = finalDeduplicator.newFinalPieces(text: text, pieces: pieces) else { return }
+        var segments = CaptionSupport.segments(from: newPieces, base: requestBase,
                                                measuredFrom: committedEnd)
         if segments.isEmpty,
            let fallback = CaptionSupport.fallbackSegment(
@@ -190,9 +192,6 @@ final class CaptionRecognizer: @unchecked Sendable {
             segments = [fallback]
         }
         guard !segments.isEmpty else { return }
-        let joined = segments.map(\.text).joined(separator: " ")
-        currentPartial = ""
-        guard finalDeduplicator.acceptFinal(text: joined, pieces: pieces) else { return }
         committedEnd = max(committedEnd, segments.map(\.end).max() ?? committedEnd)
         DispatchQueue.main.async { [weak self] in self?.onFinal?(segments) }
     }

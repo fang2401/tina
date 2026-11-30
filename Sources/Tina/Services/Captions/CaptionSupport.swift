@@ -273,16 +273,28 @@ struct CaptionSpeechSegment: Equatable {
 /// can move a repeated callback forward and make it look like new speech.
 struct CaptionFinalDeduplicator {
     private var lastText: String?
-    private var lastTimestamps: [TimeInterval] = []
+    private var committedPieces: [CaptionSpeechSegment] = []
 
-    mutating func acceptFinal(text: String, pieces: [CaptionSpeechSegment]) -> Bool {
-        guard !CaptionSupport.normalizedText(text).isEmpty else { return false }
+    /// nil means duplicate; an empty array means an accepted untimed result.
+    /// Cumulative results can repeat earlier words before adding new ones.
+    mutating func newFinalPieces(text: String, pieces: [CaptionSpeechSegment]) -> [CaptionSpeechSegment]? {
+        guard !CaptionSupport.normalizedText(text).isEmpty else { return nil }
         let key = CaptionSupport.speechKey(text)
-        let timestamps = pieces.map(\.timestamp)
-        guard key != lastText || timestamps != lastTimestamps else { return false }
+        if pieces.isEmpty {
+            guard key != lastText else { return nil }
+            lastText = key
+            return []
+        }
+        let newPieces = pieces.filter { piece in
+            !committedPieces.contains {
+                $0.timestamp == piece.timestamp
+                    && CaptionSupport.speechKey($0.text) == CaptionSupport.speechKey(piece.text)
+            }
+        }
+        guard !newPieces.isEmpty else { return nil }
+        committedPieces.append(contentsOf: newPieces)
         lastText = key
-        lastTimestamps = timestamps
-        return true
+        return newPieces
     }
 
     /// A partial has no reliable timing. Within this request, do not flush
@@ -292,7 +304,6 @@ struct CaptionFinalDeduplicator {
         let key = CaptionSupport.speechKey(text)
         guard key != lastText else { return false }
         lastText = key
-        lastTimestamps = []
         return true
     }
 }
