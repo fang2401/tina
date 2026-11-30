@@ -108,25 +108,26 @@ enum CaptionSupport {
         }
     }
 
-    /// Appends finalized lines without repeating one the engine already
-    /// reported. Around a request restart the engine emits the same sentence
-    /// twice, sometimes with the punctuation the second copy added; the
-    /// session should read it once. A copy that continues the previous line
-    /// replaces it instead of stacking a prefix in front of it.
+    /// Only overlapping copies can correct an earlier line. Identical words
+    /// spoken later (including at the previous line's end) are new content.
+    /// A continuation also needs a whole-word boundary; a character prefix
+    /// alone is ambiguous, especially for text without spaces.
     static func appending(_ incoming: [CaptionSegment], to existing: [CaptionSegment]) -> [CaptionSegment] {
         var result = existing
         for segment in incoming where !segment.isEmpty {
-            guard let last = result.last, segment.start >= last.start else {
+            guard let last = result.last, segment.start >= last.start,
+                  segment.start < last.end, segment.end > last.start else {
                 result.append(segment)
                 continue
             }
             let oldKey = speechKey(last.text)
             let newKey = speechKey(segment.text)
-            if oldKey == newKey {
+            if !oldKey.isEmpty, oldKey == newKey {
+                result[result.count - 1].text = segment.text
                 result[result.count - 1].end = max(last.end, segment.end)
                 continue
             }
-            if !oldKey.isEmpty, newKey.hasPrefix(oldKey) {
+            if !oldKey.isEmpty, newKey.hasPrefix(oldKey + " ") {
                 result[result.count - 1].text = segment.text
                 result[result.count - 1].end = max(last.end, segment.end)
                 continue
@@ -265,6 +266,46 @@ struct CaptionSpeechSegment: Equatable {
     let timestamp: TimeInterval
     let duration: TimeInterval
     let text: String
+}
+
+/// Duplicate callbacks belong to one recognition request, not the whole
+/// listening session. Compare original word timestamps before timeline repair
+/// can move a repeated callback forward and make it look like new speech.
+struct CaptionFinalDeduplicator {
+    private var lastText: String?
+    private var committedPieces: [CaptionSpeechSegment] = []
+
+    /// nil means duplicate; an empty array means an accepted untimed result.
+    /// Cumulative results can repeat earlier words before adding new ones.
+    mutating func newFinalPieces(text: String, pieces: [CaptionSpeechSegment]) -> [CaptionSpeechSegment]? {
+        guard !CaptionSupport.normalizedText(text).isEmpty else { return nil }
+        let key = CaptionSupport.speechKey(text)
+        if pieces.isEmpty {
+            guard key != lastText else { return nil }
+            lastText = key
+            return []
+        }
+        let newPieces = pieces.filter { piece in
+            !committedPieces.contains {
+                $0.timestamp == piece.timestamp
+                    && CaptionSupport.speechKey($0.text) == CaptionSupport.speechKey(piece.text)
+            }
+        }
+        guard !newPieces.isEmpty else { return nil }
+        committedPieces.append(contentsOf: newPieces)
+        lastText = key
+        return newPieces
+    }
+
+    /// A partial has no reliable timing. Within this request, do not flush
+    /// the final text a second time; a fresh request gets a fresh filter.
+    mutating func acceptPartial(text: String) -> Bool {
+        guard !CaptionSupport.normalizedText(text).isEmpty else { return false }
+        let key = CaptionSupport.speechKey(text)
+        guard key != lastText else { return false }
+        lastText = key
+        return true
+    }
 }
 
 /// Reads and writes sessions in one folder. The default folder is inside the

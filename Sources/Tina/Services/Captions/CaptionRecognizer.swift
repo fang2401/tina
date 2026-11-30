@@ -54,7 +54,7 @@ final class CaptionRecognizer: @unchecked Sendable {
     private var requestBase: TimeInterval = 0
     private var committedEnd: TimeInterval = 0
     private var currentPartial = ""
-    private var lastCommittedText = ""
+    private var finalDeduplicator = CaptionFinalDeduplicator()
     private var consecutiveRestarts = 0
     private var stopped = false
     private var rotationTimer: DispatchSourceTimer?
@@ -125,6 +125,7 @@ final class CaptionRecognizer: @unchecked Sendable {
         requestStartedAt = Date()
         requestBase = elapsed()
         currentPartial = ""
+        finalDeduplicator = CaptionFinalDeduplicator()
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         // The issue's promise: the Mac's sound is recognized here and never
@@ -179,7 +180,9 @@ final class CaptionRecognizer: @unchecked Sendable {
             CaptionSpeechSegment(timestamp: $0.timestamp, duration: $0.duration,
                                  text: $0.substring)
         }
-        var segments = CaptionSupport.segments(from: pieces, base: requestBase,
+        currentPartial = ""
+        guard let newPieces = finalDeduplicator.newFinalPieces(text: text, pieces: pieces) else { return }
+        var segments = CaptionSupport.segments(from: newPieces, base: requestBase,
                                                measuredFrom: committedEnd)
         if segments.isEmpty,
            let fallback = CaptionSupport.fallbackSegment(
@@ -189,12 +192,6 @@ final class CaptionRecognizer: @unchecked Sendable {
             segments = [fallback]
         }
         guard !segments.isEmpty else { return }
-        let joined = segments.map(\.text).joined(separator: " ")
-        let key = CaptionSupport.speechKey(joined)
-        // A final arriving twice around a rotation is one line, not two.
-        guard key != lastCommittedText else { return }
-        lastCommittedText = key
-        currentPartial = ""
         committedEnd = max(committedEnd, segments.map(\.end).max() ?? committedEnd)
         DispatchQueue.main.async { [weak self] in self?.onFinal?(segments) }
     }
@@ -204,15 +201,13 @@ final class CaptionRecognizer: @unchecked Sendable {
     /// request.
     private func flushPartial() {
         let text = CaptionSupport.normalizedText(currentPartial)
-        let key = CaptionSupport.speechKey(text)
-        guard !text.isEmpty, key != lastCommittedText else { return }
+        currentPartial = ""
+        guard finalDeduplicator.acceptPartial(text: text) else { return }
         let start = max(committedEnd, requestBase)
         let end = max(start + 0.5, elapsed())
         guard let segment = CaptionSupport.fallbackSegment(text: text, start: start, end: end)
         else { return }
-        lastCommittedText = key
         committedEnd = max(committedEnd, segment.end)
-        currentPartial = ""
         DispatchQueue.main.async { [weak self] in self?.onFinal?([segment]) }
     }
 
