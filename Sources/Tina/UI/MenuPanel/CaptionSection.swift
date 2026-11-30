@@ -127,6 +127,12 @@ struct CaptionSection: View {
                 Button(strings.exportSRT) { export(session, .srt) }
                 Button(strings.exportMarkdown) { export(session, .markdown) }
                 Button(strings.exportPlainText) { export(session, .plainText) }
+                Button(FeatureStrings.captionMeetingNotes(l10n.language).title) {
+                    CaptionMeetingNotesPrompt.present(
+                        exportMarkdown: {
+                            service.export(session, as: .markdown)
+                        }, language: l10n.language)
+                }
                 Divider()
                 Button(strings.copyAll) { service.copyAllText(session) }
                 Divider()

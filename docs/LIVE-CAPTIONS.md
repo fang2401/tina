@@ -86,6 +86,13 @@ with its start and end time, the recognition language and the session start.
 - Exported files are named from the session start time, written beside the
   session, and revealed in Finder after export.
 - **Copy all text** puts the whole transcript on the clipboard.
+- **Prepare meeting notes…** exports the saved session as local Markdown and
+  opens a selectable, structured meeting-notes prompt containing that file's
+  exact path. Tina automatically copies the prompt and confirms only when the
+  copy succeeds; **Copy prompt** retries, or you can select and copy it manually.
+  An export failure leaves the clipboard unchanged. Tina does not call an AI
+  service or send the transcript anywhere. You choose whether to use your own
+  tool and share the file; a path alone does not let a remote tool read it.
 - **Delete session** removes its JSON file after confirmation. **Clear history**
   in Settings removes all session JSON files; exported files you created are
   left alone.
@@ -105,9 +112,9 @@ account.
   playback) cannot be captioned.
 - **Network and mic audio** are not sources in this version; only the Mac's own
   output mix is heard.
-- **No translation or meeting summary.** Bilingual captions are tracked
-  separately in issue #39 and deliberately deferred. AI meeting notes are
-  rejected in issue #41; export Markdown and use the AI tool of your choice.
+- **No automatic translation or meeting summary.** Bilingual captions are
+  tracked separately in issue #20. The local prompt handoff in issue #22 helps
+  you use your own tool; Tina does not generate or upload meeting notes.
 - **Recognition quality** is the system model's. Punctuation and proper nouns
   vary by language and audio quality.
 - **Battery.** Continuous recognition and an audio tap use power. Stop
@@ -129,4 +136,4 @@ account.
 - [#38 — live captions](https://github.com/zbl-jerry/tina/issues/38)
 - [#40 — session save and export](https://github.com/zbl-jerry/tina/issues/40)
 - [#39 — translated captions (deferred)](https://github.com/zbl-jerry/tina/issues/39)
-- [#41 — AI meeting notes (rejected)](https://github.com/zbl-jerry/tina/issues/41)
+- [#22 — local meeting-notes prompt handoff](https://github.com/zbl-jerry/tina/issues/22)
