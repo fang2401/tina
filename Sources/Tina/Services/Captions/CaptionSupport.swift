@@ -347,42 +347,110 @@ struct CaptionSessionStore {
     func save(_ session: CaptionSession) throws -> URL? {
         guard session.hasContent else { return nil }
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent(fileName(for: session))
+        // Keep a genuine legacy file in place. A different session with the
+        // same old short prefix must never become this session's destination.
+        let existing = try ownedFiles().first {
+            $0.session.id == session.id && matchesManagedName($0.url.lastPathComponent, session: session)
+        }
+        let url = existing?.url ?? directory.appendingPathComponent(fileName(for: session))
+        if (try? fileManager.attributesOfItem(atPath: url.path)) != nil,
+            ownedSession(at: url)?.id != session.id
+        {
+            throw CocoaError(.fileWriteFileExists)
+        }
         let data = try Self.encoder().encode(session)
         try data.write(to: url, options: .atomic)
         return url
     }
 
     func loadAll(limit: Int? = nil) -> [CaptionSession] {
-        let urls = (try? fileManager.contentsOfDirectory(at: directory,
-                                                         includingPropertiesForKeys: nil,
-                                                         options: [.skipsHiddenFiles])) ?? []
-        let decoder = Self.decoder()
-        let sessions = urls
-            .filter { $0.pathExtension.lowercased() == "json" }
-            .compactMap { url -> CaptionSession? in
-                guard let data = try? Data(contentsOf: url) else { return nil }
-                return try? decoder.decode(CaptionSession.self, from: data)
-            }
+        // Old timezone-dependent saves can leave more than one file for one
+        // full identity. Show the newest snapshot without migrating/deleting it.
+        var seen = Set<UUID>()
+        let sessions = ((try? ownedFiles()) ?? [])
+            .map(\.session)
+            .filter { seen.insert($0.id).inserted }
             .sorted { $0.startedAt > $1.startedAt }
         guard let limit else { return sessions }
         return Array(sessions.prefix(max(0, limit)))
     }
 
     func delete(_ session: CaptionSession) throws {
-        let url = directory.appendingPathComponent(fileName(for: session))
-        if fileManager.fileExists(atPath: url.path) {
-            try fileManager.removeItem(at: url)
+        guard fileManager.fileExists(atPath: directory.path) else { return }
+        for file in try ownedFiles() where file.session.id == session.id {
+            // Recheck the actual URL, never a filename recomputed in today's timezone.
+            guard ownedSession(at: file.url)?.id == session.id else { continue }
+            try fileManager.removeItem(at: file.url)
         }
     }
 
     func deleteAll() throws {
         guard fileManager.fileExists(atPath: directory.path) else { return }
-        let urls = try fileManager.contentsOfDirectory(at: directory,
-                                                       includingPropertiesForKeys: nil,
-                                                       options: [.skipsHiddenFiles])
-        for url in urls where url.pathExtension.lowercased() == "json" {
-            try fileManager.removeItem(at: url)
+        for file in try ownedFiles() {
+            guard ownedSession(at: file.url)?.id == file.session.id else { continue }
+            try fileManager.removeItem(at: file.url)
+        }
+    }
+
+    /// The same ownership boundary applies to listing, updates, and deletion.
+    /// Arbitrary JSON, copies, invalid files, directories and links are not ours.
+    private func ownedSession(at url: URL) -> CaptionSession? {
+        let name = url.lastPathComponent
+        guard name.hasPrefix("caption-"), name.hasSuffix(".json"),
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true,
+            let data = try? Data(contentsOf: url),
+            let session = try? Self.decoder().decode(CaptionSession.self, from: data),
+            session.hasContent
+        else { return nil }
+        return matchesManagedName(name, session: session) ? session : nil
+    }
+
+    private func matchesManagedName(_ name: String, session: CaptionSession) -> Bool {
+        if name == fileName(for: session) { return true }
+        // Historical names used local wall time and the first eight UUID digits.
+        // Parse strictly, then check that startedAt could produce that wall time
+        // in a supported fixed-offset timezone, independently of the current zone.
+        guard
+            name.range(
+                of: #"^caption-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[0-9A-F]{8}\.json$"#,
+                options: .regularExpression) != nil,
+            name.hasSuffix("-\(session.id.uuidString.prefix(8)).json")
+        else { return false }
+        let stamp = String(name.dropFirst("caption-".count).prefix(17))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        formatter.isLenient = false
+        guard let wallTime = formatter.date(from: stamp), formatter.string(from: wallTime) == stamp else {
+            return false
+        }
+        let offset = wallTime.timeIntervalSince1970 - floor(session.startedAt.timeIntervalSince1970)
+        guard offset.isFinite, abs(offset) <= 18 * 3600,
+            let zone = TimeZone(secondsFromGMT: Int(offset))
+        else { return false }
+        formatter.timeZone = zone
+        return formatter.string(from: session.startedAt) == stamp
+    }
+
+    private func ownedFiles() throws -> [(url: URL, session: CaptionSession)] {
+        let urls = try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles])
+        return urls.compactMap { entry in
+            let url = directory.appendingPathComponent(entry.lastPathComponent)
+            return ownedSession(at: url).map { (url: url, session: $0) }
+        }.sorted { lhs, rhs in
+            let leftDate = lhs.session.endedAt ?? lhs.session.startedAt
+            let rightDate = rhs.session.endedAt ?? rhs.session.startedAt
+            if leftDate != rightDate { return leftDate > rightDate }
+            if lhs.session.segments.count != rhs.session.segments.count {
+                return lhs.session.segments.count > rhs.session.segments.count
+            }
+            return lhs.url.lastPathComponent < rhs.url.lastPathComponent
         }
     }
 
@@ -407,13 +475,8 @@ struct CaptionSessionStore {
         return url
     }
 
-    /// The stable on-disk identity. The session id keeps two runs started in
-    /// the same second from replacing one another.
+    /// New files use full identity only: no timezone, timestamp or short-ID collisions.
     func fileName(for session: CaptionSession) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
-        return "caption-\(formatter.string(from: session.startedAt))-\(session.id.uuidString.prefix(8)).json"
+        "caption-\(session.id.uuidString).json"
     }
 }

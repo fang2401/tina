@@ -15,6 +15,7 @@ enum CaptionTests {
         recognitionFinals(suite)
         exports(suite)
         store(suite)
+        CaptionSessionStoreTests.run(suite)
         catalog(suite)
         localization(suite)
         backup(suite)
@@ -306,8 +307,8 @@ enum CaptionTests {
         try? store.deleteAll()
         suite.expect(store.loadAll().isEmpty, "clearing history removes every session")
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        suite.expect(leftovers.allSatisfy { !$0.hasSuffix(".json") },
-                     "clearing history leaves no session JSON behind")
+        suite.expect(leftovers.filter { $0.hasSuffix(".json") } == ["broken.json"],
+                     "clearing history removes owned sessions but preserves unowned invalid JSON")
         suite.expect(!(leftovers.isEmpty),
                      "clearing history keeps the exported files the user asked for")
     }
