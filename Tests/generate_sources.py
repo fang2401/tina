@@ -258,6 +258,14 @@ def main():
                         "    private func handle(error:", "    private func scheduleRestart("])
           + "}\n}\n")
     captions = "Sources/Tina/Services/Captions/CaptionService.swift"
+    write("CaptionPersistence.swift", "import Foundation\n"
+          + "extension CaptionPersistenceTests {\nfinal class Service: Fixture {\n"
+          + "".join(declaration(captions, prefix).replace("    private ", "    ", 1)
+                    for prefix in ["    func stop()", "    private func finalizeSession()",
+                                   "    private func persistIncrementally(", "    func refreshRecent()",
+                                   "    func export(", "    func delete(", "    func clearHistory()",
+                                   "    func needsSaveRetry(", "    func retrySave("])
+          + "}\n}\n")
     write("CaptionLifecycle.swift", "import CoreMedia\nimport Foundation\n"
           + "extension CaptionLifecycleTests {\n"
           + "final class ScreenRecorderService: RecorderFixture {\nstatic let shared = ScreenRecorderService()\n"

@@ -66,8 +66,9 @@ stopped, with the reason shown.
 
 Recognition runs on this Mac. Audio is not recorded to disk, is not sent to a
 server, and no account, API key or network request is involved. The session
-transcript is written only to the local captions folder and is deleted when
-you delete the session.
+transcript is written only to the local captions folder. Deleting a session
+removes its managed files in the currently selected folder; Tina does not
+search other folders or remove exported copies.
 
 ## Sessions and export
 
@@ -93,9 +94,18 @@ with its start and end time, the recognition language and the session start.
   An export failure leaves the clipboard unchanged. Tina does not call an AI
   service or send the transcript anywhere. You choose whether to use your own
   tool and share the file; a path alone does not let a remote tool read it.
-- **Delete session** removes its JSON file after confirmation. **Clear history**
-  in Settings removes all session JSON files; exported files you created are
-  left alone.
+- **Delete session** removes its managed JSON files in the current folder after
+  confirmation. **Clear history** removes only verified Tina session files in
+  that folder, leaving unrelated JSON, invalid files, links, and exports alone.
+  New session files use the full session ID; genuine older files remain usable
+  after a time-zone change without an automatic migration.
+- If auto-save fails, Tina keeps the completed transcript in memory and shows
+  a warning. Its row still supports **Copy all text**, export, and **Retry saving**.
+  Restore access or choose a writable folder before retrying or exporting, and
+  recover it before quitting Tina. Changing folders does not move or remove
+  earlier checkpoints in the previous folder; history operations affect only
+  the currently selected folder. Explicit delete/clear also discards the
+  retained recovery text, even if an inaccessible disk file cannot be removed.
 - A session that never produced a finalized line writes no file, and a failed
   recognition run never leaves an empty or half-written session.
 
