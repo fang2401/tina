@@ -36,6 +36,10 @@ struct CaptionSettingsCard: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            Button(FeatureStrings.hub(l10n.language).permAudioCapture) {
+                permissions.openAudioCaptureSettings()
+            }
+            .controlSize(.small)
             if permissions.speechRecognition != .granted {
                 PermissionRow(kind: .speechRecognition)
             }

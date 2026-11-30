@@ -17,7 +17,7 @@ import Speech
 /// caption bar and the session file. Starting creates all four, stopping
 /// releases them together, and a feature uninstall follows the same path.
 /// Main-thread confined: the audio callback touches only the atomic sound
-/// stamp, and the async tap startup hops back through the main queue before
+/// stamp, and async tap startup/teardown resume on the main actor before
 /// mutating anything. `@unchecked Sendable` states that confinement for the
 /// startup Task's capture checks.
 final class CaptionService: ObservableObject, @unchecked Sendable {
@@ -67,12 +67,15 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     private var recognizer: CaptionRecognizer?
     private var sessionStartedAt: Date?
     private var silenceTimer: Timer?
-    private var recorderCancellable: AnyCancellable?
     private var persistedSegmentCount = 0
     /// Invalidates a start that is still waiting for permission or for the
     /// audio tap when the user stops it. Without this, the late continuation
     /// would install a tap nobody asked for.
     private var startToken = 0
+    private var startTask: Task<Void, Never>?
+    private var restartAfterStop = false
+    /// Displayed finals stay visible, but only unfinalized text is flushed on Stop.
+    private var pendingPartial = ""
     private var customDirectory: URL?
     private var customDirectoryAccess = false
     private lazy var sessionStore = resolveSessionStore()
@@ -104,21 +107,6 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         if localeIdentifier != resolved { localeIdentifier = resolved }
     }
 
-    /// A recording started from anywhere else is the one conflict this
-    /// feature cannot share the tap with. Subscribed only while listening, so
-    /// an idle caption feature never instantiates the recorder.
-    private func observeRecorder() {
-        recorderCancellable = ScreenRecorderService.shared.$isRecording
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] recording in
-                guard let self, recording, self.isListening else { return }
-                self.stop()
-                self.phase = .failed(.recorderRunning)
-                self.notice = self.message(for: .recorderRunning)
-            }
-    }
-
     // MARK: - Availability
 
     /// Called whenever the hub availability or a caption preference changes.
@@ -126,6 +114,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         let defaults = UserDefaults.standard
         guard AppFeature.captions.isAvailable,
               defaults.bool(forKey: DefaultsKey.captionsEnabled) else {
+            restartAfterStop = false
             if isListening || phase == .stopping { stop() }
             unregisterHotkey()
             return
@@ -148,7 +137,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     func start() {
-        guard AppFeature.captions.isAvailable else { return }
+        guard AppFeature.captions.isAvailable, !isListening, phase != .stopping else { return }
         guard UserDefaults.standard.bool(forKey: DefaultsKey.captionsEnabled) else {
             // The master switch lives in Settings; starting from the panel is
             // still one click, so it turns that switch on rather than doing
@@ -157,12 +146,11 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             start()
             return
         }
-        guard !isListening, phase != .stopping else { return }
         guard #available(macOS 14.4, *) else {
             fail(.osTooOld)
             return
         }
-        guard !ScreenRecorderService.shared.isRecording else {
+        guard !ScreenRecorderService.shared.hasActiveCapture else {
             fail(.recorderRunning)
             return
         }
@@ -176,7 +164,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         case .notDetermined:
             phase = .starting
             Permissions.shared.requestSpeechRecognition { [weak self] state in
-                guard let self, self.startToken == token, self.phase == .starting else { return }
+                guard let self, self.canContinueStart(token: token) else { return }
                 if state == .granted {
                     self.beginListening(token: token)
                 } else {
@@ -191,7 +179,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     private func beginListening(token: Int) {
-        guard startToken == token, phase == .starting else { return }
+        guard canContinueStart(token: token) else { return }
         let started = Date()
         let locale = resolvedLocale()
         guard let recognizer = CaptionRecognizer(locale: locale, sessionStartedAt: started) else {
@@ -203,48 +191,63 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             return
         }
         let newSession = CaptionSession(startedAt: started, localeIdentifier: locale.identifier)
-        Task { [weak self] in
+        startTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard self.canContinueStart(token: token) else { return }
             guard let tap = await RecorderSystemAudioTap.make(hearing: nil) else {
-                DispatchQueue.main.async { self?.fail(.audioUnavailable) }
+                if self.canContinueStart(token: token) { self.fail(.audioUnavailable) }
                 return
             }
-            let reading = await tap.start(synchronizingTo: CMClockGetHostTimeClock())
-            DispatchQueue.main.async {
-                guard let self, self.startToken == token, self.phase == .starting else {
-                    Task { await tap.stop() }
-                    return
-                }
-                guard reading else {
-                    Task { await tap.stop() }
-                    self.fail(.audioUnavailable)
-                    return
-                }
-                // A recording may have started while the tap was being built.
-                guard !ScreenRecorderService.shared.isRecording else {
-                    Task { await tap.stop() }
-                    self.fail(.recorderRunning)
-                    return
-                }
-                self.tap = tap
-                self.recognizer = recognizer
-                self.session = newSession
-                self.sessionStartedAt = started
-                self.localeIdentifier = locale.identifier
-                self.persistedSegmentCount = 0
-                self.liveText = ""
-                self.phase = .listening
-                self.lastSoundHost.value = mach_absolute_time()
-                self.bind(recognizer: recognizer, tap: tap)
-                recognizer.start()
-                self.observeRecorder()
-                self.startSilenceTimer()
-                self.overlay.show(service: self)
-                self.notice = nil
+            guard self.canContinueStart(token: token) else {
+                await tap.stop()
+                return
             }
+            // The tap snapshots onSample when it constructs its reader.
+            self.bind(recognizer: recognizer, tap: tap, token: token)
+            let reading = await tap.start(synchronizingTo: CMClockGetHostTimeClock())
+            guard self.canContinueStart(token: token) else {
+                await tap.stop()
+                return
+            }
+            guard reading else {
+                await tap.stop()
+                if self.canContinueStart(token: token) { self.fail(.audioUnavailable) }
+                return
+            }
+            self.tap = tap
+            self.recognizer = recognizer
+            self.session = newSession
+            self.sessionStartedAt = started
+            self.localeIdentifier = locale.identifier
+            self.persistedSegmentCount = 0
+            self.liveText = ""
+            self.pendingPartial = ""
+            self.phase = .listening
+            self.lastSoundHost.value = mach_absolute_time()
+            recognizer.start()
+            self.startSilenceTimer()
+            self.overlay.show(service: self)
+            self.notice = nil
         }
     }
 
-    private func bind(recognizer: CaptionRecognizer, tap: RecorderSystemAudioTap) {
+    /// Recheck preferences at every suspension boundary, even before their
+    /// notification has reached syncWithPreferences.
+    private func canContinueStart(token: Int) -> Bool {
+        guard startToken == token, phase == .starting else { return false }
+        guard AppFeature.captions.isAvailable,
+              UserDefaults.standard.bool(forKey: DefaultsKey.captionsEnabled) else {
+            stop()
+            return false
+        }
+        guard !ScreenRecorderService.shared.hasActiveCapture else {
+            fail(.recorderRunning)
+            return false
+        }
+        return true
+    }
+
+    private func bind(recognizer: CaptionRecognizer, tap: RecorderSystemAudioTap, token: Int) {
         let lastSoundHost = self.lastSoundHost
         // The audio callback runs on the audio system's thread. It touches
         // only the atomic sound stamp and hands the copied buffer to the
@@ -258,17 +261,19 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         }
         tap.onReaderLost = { [weak self] in
             DispatchQueue.main.async {
-                guard let self, self.isListening else { return }
+                guard let self, self.startToken == token, self.isListening else { return }
                 self.fail(.audioUnavailable)
             }
         }
         recognizer.onPartial = { [weak self] text in
-            guard let self, self.phase == .listening else { return }
+            guard let self, self.startToken == token, self.phase == .listening else { return }
+            self.pendingPartial = text
             self.show(text)
         }
         recognizer.onFinal = { [weak self] segments in
-            guard let self, self.phase == .listening else { return }
+            guard let self, self.startToken == token, self.phase == .listening else { return }
             guard var current = self.session else { return }
+            self.pendingPartial = ""
             current.segments = CaptionSupport.appending(segments, to: current.segments)
             self.session = current
             let text = segments.map(\.text).joined(separator: " ")
@@ -276,7 +281,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             self.persistIncrementally(current)
         }
         recognizer.onFailure = { [weak self] failure in
-            guard let self else { return }
+            guard let self, self.startToken == token, self.phase == .listening else { return }
             switch failure {
             case .denied: self.fail(.speechDenied)
             case .unavailable: self.fail(.speechUnavailable)
@@ -293,53 +298,69 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     func stop() {
+        restartAfterStop = false
+        guard phase != .stopping else { return }
         guard phase != .idle || tap != nil || recognizer != nil else { return }
         startToken += 1
         phase = .stopping
         commitLiveLine()
-        teardown()
+        teardown(endingWith: .idle)
         finalizeSession()
-        phase = .idle
         notice = nil
     }
 
     private func fail(_ failure: Failure) {
         startToken += 1
-        let wasRunning = tap != nil || recognizer != nil
-        if wasRunning {
-            phase = .stopping
-            commitLiveLine()
-            teardown()
-            finalizeSession()
-        }
-        phase = .failed(failure)
+        phase = .stopping
+        // Failed recognition must not turn speculative words into a final.
+        teardown(endingWith: .failed(failure))
+        finalizeSession()
         notice = message(for: failure)
     }
 
-    private func teardown() {
+    private func teardown(endingWith terminalPhase: Phase) {
         silenceTimer?.invalidate()
         silenceTimer = nil
-        recorderCancellable = nil
         recognizer?.stop()
         recognizer = nil
-        if let tap {
-            Task { await tap.stop() }
-        }
+        let pendingStart = startTask
+        startTask = nil
+        let stoppingTap = tap
         tap = nil
         overlay.hide()
+        pendingPartial = ""
         if !liveText.isEmpty { liveText = "" }
+        guard pendingStart != nil || stoppingTap != nil else {
+            phase = terminalPhase
+            return
+        }
+        let token = startToken
+        Task { @MainActor [weak self] in
+            // A cancelled creation/start owns its local tap until it returns.
+            // Do not advertise idle or permit recorder capture before then.
+            await pendingStart?.value
+            await stoppingTap?.stop()
+            guard let self, self.startToken == token else { return }
+            self.phase = terminalPhase
+            if self.restartAfterStop {
+                self.restartAfterStop = false
+                if AppFeature.captions.isAvailable,
+                   UserDefaults.standard.bool(forKey: DefaultsKey.captionsEnabled) {
+                    self.start()
+                }
+            }
+        }
     }
 
-    /// The newest partial line is the only copy of the last words when Stop
-    /// arrives, so it is committed before the recognizer is torn down. The
-    /// recognizer's own flush then merges into the same line rather than
-    /// adding a second one.
+    /// Only an unfinalized partial is committed on an explicit Stop. The
+    /// recognizer's later flush belongs to the invalidated generation, so a
+    /// displayed final is never appended again during teardown.
     private func commitLiveLine() {
-        guard var current = session, !liveText.isEmpty else { return }
+        guard var current = session, !pendingPartial.isEmpty else { return }
         let start = current.segments.last?.end
             ?? max(0, Date().timeIntervalSince(current.startedAt) - 1)
         let end = max(start + 0.5, Date().timeIntervalSince(current.startedAt))
-        guard let segment = CaptionSupport.fallbackSegment(text: liveText, start: start, end: end)
+        guard let segment = CaptionSupport.fallbackSegment(text: pendingPartial, start: start, end: end)
         else { return }
         current.segments = CaptionSupport.appending([segment], to: current.segments)
         session = current
@@ -433,7 +454,12 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         localeIdentifier = locale.identifier
         if isListening {
             stop()
-            start()
+            if phase == .stopping {
+                restartAfterStop = true
+            } else if phase == .idle {
+                // Permission-only startup has no asynchronous resources to drain.
+                start()
+            }
         }
     }
 

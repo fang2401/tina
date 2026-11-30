@@ -250,6 +250,28 @@ def main():
                        "screenObservers = observeScreenChanges(in: desktop.notificationCenter)")
               .replace("NotificationCenter.default.removeObserver", "desktop.notificationCenter.removeObserver")
           + "}\n")
+    write("CaptionRecognizerLifecycle.swift", "import Foundation\n"
+          + "extension CaptionRecognizerLifecycleTests {\n"
+          + "final class Recognizer: Fixture, @unchecked Sendable {\n"
+          + "".join(declaration("Sources/Tina/Services/Captions/CaptionRecognizer.swift", prefix)
+                    .replace("    private ", "    ", 1) for prefix in [
+                        "    private func handle(error:", "    private func scheduleRestart("])
+          + "}\n}\n")
+    captions = "Sources/Tina/Services/Captions/CaptionService.swift"
+    write("CaptionLifecycle.swift", "import CoreMedia\nimport Foundation\n"
+          + "extension CaptionLifecycleTests {\n"
+          + "final class ScreenRecorderService: RecorderFixture {\nstatic let shared = ScreenRecorderService()\n"
+          + declaration(recorder, "    func prepareForSelection()")
+          + "}\n"
+          + "final class Service: Fixture, @unchecked Sendable {\nstatic var shared = Service()\n"
+          + "".join(declaration(captions, prefix).replace("    private ", "    ", 1)
+                    for prefix in ["    enum Phase:", "    enum Failure:",
+                                   "    func syncWithPreferences()", "    func setLocale(", "    func start()",
+                                   "    private func beginListening(", "    private func canContinueStart(",
+                                   "    private func bind(",
+                                   "    func stop()", "    private func fail(",
+                                   "    private func teardown(", "    private func commitLiveLine("])
+          + "}\n}\n")
     write("RecorderSystemAudioTapLifecycle.swift", "import CoreAudio\nimport Foundation\n"
           + "extension RecorderSystemAudioTapLifecycleTests {\nfinal class Tap: Fixture, @unchecked Sendable {\n"
           + declaration("Sources/Tina/Services/Recorder/RecorderSystemAudioTap.swift", "    func stop() async")

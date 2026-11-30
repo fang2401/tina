@@ -98,9 +98,11 @@ account.
 ## Limits
 
 - **Screen recording conflicts.** Live captions and screen recording both read
-  the system audio tap. They are mutually exclusive: starting a recording stops
-  captions with an explanation, and starting captions while recording is
-  refused. This avoids two taps fighting over one output.
+  the system audio tap. They are mutually exclusive: stop captions and wait for
+  them to finish stopping before starting a recording. Recording entry points
+  refuse while captions are starting, listening or releasing audio; captions
+  refuse while the recorder is preparing, recording or finishing. This avoids
+  two taps fighting over one output.
 - **Protected audio.** Audio that macOS itself withholds from taps (some DRM
   playback) cannot be captioned.
 - **Network and mic audio** are not sources in this version; only the Mac's own

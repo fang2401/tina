@@ -225,11 +225,12 @@ final class CaptionRecognizer: @unchecked Sendable {
         }
         let nsError = error as NSError
         let isEngineError = nsError.domain == "kAFAssistantErrorDomain"
-        // 1101/216 are requests we closed; the rotation already committed
-        // their partial. The others end the request early, so its partial is
-        // the only copy of the last words.
+        // 1101/216 are requests we closed; rotation already handled them.
         if isEngineError, [1101, 216].contains(nsError.code) { return }
-        flushPartial()
+        // A failed hypothesis is not a confirmed transcript. Clear both the
+        // request and service copy so Stop during a retry cannot persist it.
+        currentPartial = ""
+        DispatchQueue.main.async { [weak self] in self?.onPartial?("") }
         // 1110: no speech was recognized; 203: the engine asks for a retry.
         if isEngineError, [203, 1110].contains(nsError.code) {
             if !stopped, request != nil {
@@ -248,9 +249,10 @@ final class CaptionRecognizer: @unchecked Sendable {
     }
 
     private func scheduleRestart(generation: ObjectIdentifier) {
+        // Retain the scheduled request so its identifier cannot be reused.
         let request = self.request
         queue.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            guard let self, !self.stopped, let request,
+            guard let self, !self.stopped, let request, self.request === request,
                   ObjectIdentifier(request) == generation else { return }
             self.endCurrentRequest()
             self.beginRequest()
