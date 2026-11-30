@@ -456,11 +456,11 @@ struct CaptionSessionStore {
 
     /// The export sits beside the session it came from, so Reveal in Finder
     /// always has one place to show. It never overwrites an earlier export
-    /// made in the same second; the session id keeps the names apart.
+    /// made by a different session in the same second; the full id keeps names apart.
     func exportURL(for session: CaptionSession, as format: CaptionExportFormat,
                    timeZone: TimeZone = .current) -> URL {
         directory.appendingPathComponent(
-            "\(CaptionSupport.exportBaseName(session, timeZone: timeZone)) \(session.id.uuidString.prefix(8)).\(format.fileExtension)"
+            "\(CaptionSupport.exportBaseName(session, timeZone: timeZone)) \(session.id.uuidString).\(format.fileExtension)"
         )
     }
 

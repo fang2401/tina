@@ -84,8 +84,10 @@ with its start and end time, the recognition language and the session start.
   - **SRT subtitles** (`.srt`), with `HH:MM:SS,mmm` cue timing;
   - **Markdown** (`.md`), with a timestamped bullet per line;
   - **plain text** (`.txt`), one line per caption.
-- Exported files are named from the session start time, written beside the
-  session, and revealed in Finder after export.
+- Exported files are named from the session start time and full session ID,
+  written beside the session, and revealed in Finder after export. Distinct
+  session IDs cannot overwrite one another through a shared short ID. Existing
+  exports are not renamed or migrated.
 - **Copy all text** puts the whole transcript on the clipboard.
 - **Prepare meeting notes…** exports the saved session as local Markdown and
   opens a selectable, structured meeting-notes prompt containing that file's

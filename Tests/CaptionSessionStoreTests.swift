@@ -12,6 +12,7 @@ enum CaptionSessionStoreTests {
         occupiedDestination(suite)
         legacyPrefixNeighbors(suite)
         changedLegacyStart(suite)
+        exportPrefixNeighbors(suite)
     }
 
     private static func withFolder(_ suite: TestSuite, _ body: (URL) throws -> Void) {
@@ -205,6 +206,30 @@ enum CaptionSessionStoreTests {
             suite.expect(
                 (try? Data(contentsOf: legacy)) == previous, "an incompatible legacy name is never overwritten")
             suite.expect(store.loadAll().first?.startedAt == value.startedAt, "updated session stays discoverable")
+        }
+    }
+
+    private static func exportPrefixNeighbors(_ suite: TestSuite) {
+        withFolder(suite) { root in
+            let store = CaptionSessionStore(directory: root)
+            let first = session()
+            var second = session("12345678-2222-4222-8222-222222222222")
+            second.segments = [CaptionSegment(start: 0, end: 1, text: "Independent transcript")]
+            for format in CaptionExportFormat.allCases {
+                let firstURL = try store.export(first, as: format)!
+                let firstBytes = try Data(contentsOf: firstURL)
+                let secondURL = try store.export(second, as: format)!
+                suite.expect(
+                    firstURL != secondURL,
+                    "\(format.rawValue) exports distinguish full UUIDs despite matching short ID and start")
+                suite.expect(
+                    (try? Data(contentsOf: firstURL)) == firstBytes,
+                    "\(format.rawValue) preserves the first session's exported bytes")
+                suite.expect(
+                    try String(contentsOf: secondURL, encoding: .utf8)
+                        == CaptionSupport.export(second, as: format),
+                    "\(format.rawValue) keeps the existing export format and complete second transcript")
+            }
         }
     }
 
