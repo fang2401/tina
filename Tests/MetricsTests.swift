@@ -83,6 +83,7 @@ struct MetricsTests {
             }),
             ("audio-priority", { AudioPriorityTests.run(suite) }),
             ("captions", { CaptionTests.run(suite) }),
+            ("caption-meeting-notes", { CaptionMeetingNotesTests.run(suite) }),
             ("shelf", { ShelfFeatureTests.run(suite) }),
             ("overlays", { OverlayPanelTests.run(suite) }),
             ("updates", {
