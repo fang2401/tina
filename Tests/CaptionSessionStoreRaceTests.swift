@@ -312,6 +312,7 @@ enum CaptionSessionStoreRaceTests {
             }
         }
         try retirementBarrier(suite, root: root, executable: executable)
+        try unreadableRemoval(suite, root: root, executable: executable)
         let incompatible = root.appendingPathComponent("incompatible-legacy")
         try FileManager.default.createDirectory(at: incompatible, withIntermediateDirectories: true)
         let legacy = incompatible.appendingPathComponent("caption-2025-10-08-213640-11223344.json")
@@ -486,6 +487,85 @@ enum CaptionSessionStoreRaceTests {
                 CaptionSessionStore(directory: folder).loadAll().first?.spokenText == "Safe retry",
                 "retry succeeds after the retirement interruption or error is resolved")
         }
+    }
+
+    private static func unreadableRemoval(_ suite: TestSuite, root: URL, executable: URL) throws {
+        guard geteuid() != 0 else { return }  // Root can read mode-000 files.
+        for operation in ["delete", "clear"] {
+            for legacy in [false, true] {
+                for recovery in [false, true] {
+                    let label = "\(operation) legacy=\(legacy) recovery=\(recovery)"
+                    let folder = root.appendingPathComponent(label)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                    let old = session()
+                    let store = CaptionSessionStore(directory: folder)
+                    let original: URL
+                    if legacy {
+                        original = folder.appendingPathComponent("caption-2025-10-08-213640-11223344.json")
+                        try CaptionSessionStore.encoder().encode(old).write(to: original)
+                    } else {
+                        original = try store.save(old)!
+                    }
+                    let unreadable: URL
+                    if recovery {
+                        let exited = try process(executable, arguments: [folder.path, "publish"])
+                        suite.expect(exited.status == 77, "\(label) leaves a public copy and an older checkpoint")
+                        let anchor = folder.appendingPathComponent(CaptionSessionFileIO.namespaceName)
+                        let stage = try FileManager.default.contentsOfDirectory(
+                            at: anchor, includingPropertiesForKeys: nil
+                        ).first!
+                        unreadable = stage.appendingPathComponent("captured")
+                    } else {
+                        unreadable = original
+                    }
+                    let unrelated = folder.appendingPathComponent("caption-unrelated.json")
+                    let unrelatedBytes = Data("unrelated text".utf8)
+                    try unrelatedBytes.write(to: unrelated)
+                    let originalBytes = try Data(contentsOf: original)
+                    let unreadableBytes = try Data(contentsOf: unreadable)
+                    let fm = FileManager.default
+                    func remove() throws {
+                        if operation == "delete" { try store.delete(old) } else { try store.deleteAll() }
+                    }
+                    try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: unrelated.path)
+                    defer { try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: unrelated.path) }
+                    try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
+                    defer { try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: unreadable.path) }
+                    var failedClosed = false
+                    do { try remove() } catch let failure as CaptionSessionFileIO.Failure {
+                        failedClosed = failure.code == EACCES
+                    }
+                    suite.expect(failedClosed, "\(label) reports read denial instead of successful removal")
+                    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: unreadable.path)
+                    suite.expect(
+                        (try? Data(contentsOf: original)) == originalBytes
+                            && (try? Data(contentsOf: unreadable)) == unreadableBytes,
+                        "\(label) preserves the public file and unreadable checkpoint on failure")
+                    try remove()
+                    suite.expect(
+                        CaptionSessionStore(directory: folder).loadAll().isEmpty,
+                        "\(label) succeeds after access returns without resurrecting history")
+                    try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: unrelated.path)
+                    suite.expect(
+                        (try? Data(contentsOf: unrelated)) == unrelatedBytes,
+                        "\(label) leaves unrelated files untouched")
+                }
+            }
+        }
+        let store = CaptionSessionStore(directory: root.appendingPathComponent("unreadable-prefix-neighbor"))
+        let requested = session()
+        let target = try store.save(requested)!
+        var neighbor = session(text: "Different full identity")
+        neighbor.id = UUID(uuidString: "11223344-2222-4222-8222-222222222222")!
+        let neighborURL = try store.save(neighbor)!
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: neighborURL.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: neighborURL.path) }
+        try store.delete(requested)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: neighborURL.path)
+        suite.expect(
+            !fm.fileExists(atPath: target.path) && store.loadAll() == [neighbor],
+            "an unreadable same-prefix public filename with a different full ID cannot block or join Delete")
     }
 
     private static func consecutiveCrashes(

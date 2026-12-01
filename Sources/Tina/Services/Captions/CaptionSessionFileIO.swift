@@ -379,9 +379,9 @@ final class CaptionSessionFileIO {
         }
     }
 
-    /// A retirement barrier may skip a missing/malformed/unowned entry, but
-    /// cannot silently skip a possibly valid checkpoint on an I/O failure.
-    private func recoveryEntry(_ name: String, maximumBytes: Int? = nil, strict: Bool) throws -> Entry? {
+    /// A destructive operation may skip known absences and invalid structures,
+    /// but cannot treat an indeterminate I/O failure as an absent checkpoint.
+    func candidateEntry(_ name: String, maximumBytes: Int? = nil, strict: Bool) throws -> Entry? {
         do { return try openEntry(name, maximumBytes: maximumBytes) } catch let failure as Failure {
             let absentLeaf = failure.operation == "open candidate" && [ENOENT, ELOOP].contains(failure.code)
             let rejectedStructure =
@@ -414,8 +414,8 @@ final class CaptionSessionFileIO {
                 if strict { throw Self.failure("indeterminate recovery stage", EPERM) }
                 continue
             }
-            let active = try stage.recoveryEntry("manifest.json", maximumBytes: 16 * 1024, strict: strict)
-            let retired = try stage.recoveryEntry("retired.json", maximumBytes: 16 * 1024, strict: strict)
+            let active = try stage.candidateEntry("manifest.json", maximumBytes: 16 * 1024, strict: strict)
+            let retired = try stage.candidateEntry("retired.json", maximumBytes: 16 * 1024, strict: strict)
             // Two competing markers are not a transaction state we create.
             // A strict retry must keep blocking until that conflict is resolved,
             // rather than letting its predecessor disappear from the barrier.
@@ -427,7 +427,7 @@ final class CaptionSessionFileIO {
                 manifest.version == 1, manifest.transaction == name,
                 manifest.kind == .update || (forCleanup && manifest.kind == .delete),
                 Self.validBasename(manifest.originalName), let expected = manifest.expected,
-                let captured = try stage.recoveryEntry("captured", strict: strict), captured.identity == expected,
+                let captured = try stage.candidateEntry("captured", strict: strict), captured.identity == expected,
                 validate(manifest.originalName, captured.data) == manifest.sessionID
             else { continue }
             try body(

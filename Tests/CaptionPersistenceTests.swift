@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import Darwin
 import Foundation
 
 /// Actual persistence methods with synthetic storage and process-only preferences.
@@ -126,6 +127,7 @@ enum CaptionPersistenceTests {
                 discard.failedSessions.isEmpty && discard.recentSessions.isEmpty,
                 "clear discards retained text even while storage is broken")
             suite.expect(discard.notice != nil, "failed disk clear remains visible")
+            try unreadableHistoryNotice(suite, root: root, session: finished)
 
             // A stale checkpoint on disk must not obscure the unsaved tail.
             let writable = root.appendingPathComponent("recovered")
@@ -226,6 +228,29 @@ enum CaptionPersistenceTests {
                 "auto-save off creates no directory or file")
         } catch {
             suite.expect(false, "synthetic persistence setup: \(error)")
+        }
+    }
+
+    private static func unreadableHistoryNotice(_ suite: TestSuite, root: URL, session: CaptionSession) throws {
+        guard geteuid() != 0 else { return }
+        for clear in [false, true] {
+            let service = Service(directory: root.appendingPathComponent("unreadable-\(clear)"))
+            let url = try service.sessionStore.save(session)!
+            let fm = FileManager.default
+            try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+            defer { try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+            func remove() {
+                if clear { service.clearHistory() } else { service.delete(session) }
+            }
+            remove()
+            suite.expect(
+                service.notice == service.strings.historyDeleteFailed,
+                "unreadable history (clear=\(clear)) shows a localized failure notice")
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            remove()
+            suite.expect(
+                service.notice == nil && service.sessionStore.loadAll().isEmpty,
+                "retry (clear=\(clear)) clears both the notice and accessible history")
         }
     }
 }

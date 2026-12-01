@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import Darwin
 import Foundation
 
 /// One finalized line of a caption session, timed on the session's own clock.
@@ -420,18 +421,22 @@ struct CaptionSessionStore {
     }
 
     private func removeSessions(id: UUID?) throws {
-        guard fileManager.fileExists(atPath: directory.path) else { return }
-        let io = try CaptionSessionFileIO(directory: directory, hook: fileIOHook)
+        let io: CaptionSessionFileIO
+        do {
+            io = try CaptionSessionFileIO(directory: directory, hook: fileIOHook)
+        } catch let failure as CaptionSessionFileIO.Failure where failure.code == ENOENT {
+            return
+        }
         _ = try io.lockNamespace(create: true)
-        // Retire ALL eligible previous checkpoints first, including ones hidden
-        // by a newer public snapshot. Delete quarantines never enter recovery.
-        try forEachRecovery(io, forCleanup: true) { recovery in
+        // An unreadable predecessor must not be left to reappear after we
+        // delete the newer public snapshot. Delete quarantines are cleanup-only.
+        try forEachRecovery(io, forCleanup: true, strict: true) { recovery in
             if id == nil || recovery.sessionID == id { try io.retire(recovery) }
         }
         // Decode and mutate one held candidate at a time. A previous listing is
         // not authority to delete a replacement at the same public basename.
-        for name in try io.names() where name.hasPrefix("caption-") && name.hasSuffix(".json") {
-            guard let entry = try? io.openEntry(name),
+        for name in try io.names() where couldMatchManagedName(name, id: id) {
+            guard let entry = try io.candidateEntry(name, strict: true),
                 let session = ownedSession(name: name, data: entry.data),
                 id == nil || session.id == id
             else { continue }
@@ -457,15 +462,27 @@ struct CaptionSessionStore {
             validate: { name, data in ownedSession(name: name, data: data)?.id }, body: body)
     }
 
+    /// Screen impossible names before a read failure can block removal. A
+    /// legacy short ID is only a candidate; decoded ownership still uses the full ID.
+    private func couldMatchManagedName(_ name: String, id: UUID?) -> Bool {
+        guard name.hasPrefix("caption-"), name.hasSuffix(".json") else { return false }
+        let token = name.dropFirst("caption-".count).dropLast(".json".count)
+        if let namedID = UUID(uuidString: String(token)), namedID.uuidString == token {
+            return id == nil || namedID == id
+        }
+        guard name.range(of: Self.legacyNamePattern, options: .regularExpression) != nil else { return false }
+        return id.map { name.hasSuffix("-\($0.uuidString.prefix(8)).json") } ?? true
+    }
+
+    private static let legacyNamePattern = #"^caption-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[0-9A-F]{8}\.json$"#
+
     private func matchesManagedName(_ name: String, session: CaptionSession) -> Bool {
         if name == fileName(for: session) { return true }
         // Historical names used local wall time and the first eight UUID digits.
         // Parse strictly, then check that startedAt could produce that wall time
         // in a supported fixed-offset timezone, independently of the current zone.
         guard
-            name.range(
-                of: #"^caption-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[0-9A-F]{8}\.json$"#,
-                options: .regularExpression) != nil,
+            name.range(of: Self.legacyNamePattern, options: .regularExpression) != nil,
             name.hasSuffix("-\(session.id.uuidString.prefix(8)).json")
         else { return false }
         let stamp = String(name.dropFirst("caption-".count).prefix(17))
