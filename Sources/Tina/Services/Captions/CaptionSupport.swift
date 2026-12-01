@@ -377,9 +377,19 @@ struct CaptionSessionStore {
                 matchesManagedName(name, session: session)
             else { throw CocoaError(.fileWriteFileExists) }
             entry = current
+            // A public checkpoint is authoritative independently of its text,
+            // date or segment count. Retire its verified predecessors while it
+            // is still public, before capture can hide that publication order.
+            // A held FD does not promise recovery from an external actor
+            // independently destroying this public checkpoint.
+            try forEachRecovery(io, strict: true) { recovery in
+                if recovery.sessionID == session.id && recovery.originalName == name {
+                    try io.retire(recovery)
+                }
+            }
         }
         try io.publish(data, name: name, sessionID: session.id, replacing: entry)
-        // Only a successfully published replacement supersedes checkpoints for
+        // Successful publication also supersedes remaining checkpoints for
         // this exact name. Other legacy names remain, just like public copies.
         try forEachRecovery(io) { recovery in
             if recovery.sessionID == session.id && recovery.originalName == name {
@@ -439,11 +449,12 @@ struct CaptionSessionStore {
     }
 
     private func forEachRecovery(
-        _ io: CaptionSessionFileIO, forCleanup: Bool = false,
+        _ io: CaptionSessionFileIO, forCleanup: Bool = false, strict: Bool = false,
         body: (CaptionSessionFileIO.Recovery) throws -> Void
     ) throws {
         try io.forEachRecovery(
-            forCleanup: forCleanup, validate: { name, data in ownedSession(name: name, data: data)?.id }, body: body)
+            forCleanup: forCleanup, strict: strict,
+            validate: { name, data in ownedSession(name: name, data: data)?.id }, body: body)
     }
 
     private func matchesManagedName(_ name: String, session: CaptionSession) -> Bool {

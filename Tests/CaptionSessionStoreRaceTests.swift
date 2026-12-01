@@ -304,6 +304,14 @@ enum CaptionSessionStoreRaceTests {
                     "\(phase)/\(legacy) explicit delete/clear cannot resurrect a prior checkpoint")
             }
         }
+        for legacy in [false, true] {
+            for equalMetadata in [false, true] {
+                try consecutiveCrashes(
+                    suite, root: root, executable: executable, legacy: legacy,
+                    equalMetadata: equalMetadata)
+            }
+        }
+        try retirementBarrier(suite, root: root, executable: executable)
         let incompatible = root.appendingPathComponent("incompatible-legacy")
         try FileManager.default.createDirectory(at: incompatible, withIntermediateDirectories: true)
         let legacy = incompatible.appendingPathComponent("caption-2025-10-08-213640-11223344.json")
@@ -317,14 +325,20 @@ enum CaptionSessionStoreRaceTests {
         try marker.write(to: occupied)
         var changed = session(text: "incompatible timestamp")
         changed.startedAt = old.startedAt.addingTimeInterval(7 * 24 * 3600)
-        var failed = false
-        do { try store.save(changed) } catch { failed = true }
-        suite.expect(
-            failed && (try? Data(contentsOf: occupied)) == marker,
-            "incompatible legacy retry never overwrites a canonical occupant")
-        suite.expect(
-            store.loadAll().first?.segments == old.segments,
-            "failed publication never retires the only incompatible legacy recovery checkpoint")
+        let unrelated = incompatible.appendingPathComponent("unrelated.txt")
+        let unrelatedBytes = Data("unrelated neighboring document".utf8)
+        try unrelatedBytes.write(to: unrelated)
+        for attempt in 1...3 {
+            var failed = false
+            do { try CaptionSessionStore(directory: incompatible).save(changed) } catch { failed = true }
+            suite.expect(
+                failed && (try? Data(contentsOf: occupied)) == marker
+                    && (try? Data(contentsOf: unrelated)) == unrelatedBytes,
+                "incompatible legacy retry \(attempt) preserves both unrelated occupants")
+            suite.expect(
+                CaptionSessionStore(directory: incompatible).loadAll() == [old],
+                "failed publication \(attempt) never retires the sole incompatible legacy recovery checkpoint")
+        }
 
         let many = root.appendingPathComponent("bounded-descriptors")
         try FileManager.default.createDirectory(at: many, withIntermediateDirectories: true)
@@ -399,6 +413,146 @@ enum CaptionSessionStoreRaceTests {
             }
             suite.expect(remaining.isEmpty, "explicit clear retries physical removal of verified delete quarantine")
         }
+    }
+
+    private static func retirementBarrier(_ suite: TestSuite, root: URL, executable: URL) throws {
+        for failureMode in ["process-exit", "retire-conflict", "unreadable"] {
+            // Permission denial is not meaningful when the runner is root.
+            if failureMode == "unreadable" && geteuid() == 0 { continue }
+            let folder = root.appendingPathComponent("barrier-\(failureMode)")
+            let store = CaptionSessionStore(directory: folder)
+            let original = try store.save(session())!
+            let firstExit = try process(executable, arguments: [folder.path, "publish"])
+            suite.expect(firstExit.status == 77, "\(failureMode) fixture leaves a public checkpoint and predecessor")
+            let publicBytes = try Data(contentsOf: original)
+            let anchor = folder.appendingPathComponent(CaptionSessionFileIO.namespaceName)
+            let stage = try FileManager.default.contentsOfDirectory(at: anchor, includingPropertiesForKeys: nil).first!
+            let captured = stage.appendingPathComponent("captured")
+            let priorBytes = try Data(contentsOf: captured)
+            let retired = stage.appendingPathComponent("retired.json")
+            if failureMode == "process-exit" {
+                let stopped = try process(executable, arguments: [folder.path, "update-retire"])
+                suite.expect(stopped.status == 77, "next update exits after retiring its predecessor, before capture")
+                suite.expect(
+                    (try? Data(contentsOf: original)) == publicBytes,
+                    "interrupted retirement leaves the authoritative public checkpoint unchanged")
+                suite.expect(
+                    CaptionSessionStore(directory: folder).loadAll().first?.spokenText == "Complete new checkpoint",
+                    "retirement interruption cannot roll history back to the predecessor")
+            } else {
+                var capturedPublic = false
+                var injected = false
+                let marker = Data("unrelated retirement destination occupant".utf8)
+                if failureMode == "unreadable" {
+                    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: captured.path)
+                }
+                defer {
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: captured.path)
+                }
+                let guarded = CaptionSessionStore(
+                    directory: folder,
+                    fileIOHook: { event in
+                        if event.operation == .capture { capturedPublic = true }
+                        guard failureMode == "retire-conflict", event.operation == .retire,
+                            event.moment == .before, !injected
+                        else { return }
+                        injected = true
+                        do { try marker.write(to: retired) } catch {
+                            suite.expect(false, "retirement conflict fixture: \(error)")
+                        }
+                    })
+                for attempt in 1...2 {
+                    var failed = false
+                    do { try guarded.save(session(text: "Not committed")) } catch { failed = true }
+                    suite.expect(
+                        failed && !capturedPublic && (try? Data(contentsOf: original)) == publicBytes,
+                        "\(failureMode) attempt\(attempt) aborts before recapturing the public checkpoint")
+                    // Keep the same unresolved marker across retries: the
+                    // second scan must not silently treat its predecessor as absent.
+                    if failureMode == "retire-conflict" {
+                        suite.expect(
+                            injected && (try? Data(contentsOf: retired)) == marker,
+                            "exclusive retirement preserves the unrelated marker")
+                    }
+                }
+                if failureMode == "retire-conflict" { try FileManager.default.removeItem(at: retired) }
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: captured.path)
+                suite.expect(
+                    (try? Data(contentsOf: captured)) == priorBytes,
+                    "uncertain or failed retirement preserves the previous checkpoint bytes")
+            }
+            try CaptionSessionStore(directory: folder).save(session(text: "Safe retry"))
+            suite.expect(
+                CaptionSessionStore(directory: folder).loadAll().first?.spokenText == "Safe retry",
+                "retry succeeds after the retirement interruption or error is resolved")
+        }
+    }
+
+    private static func consecutiveCrashes(
+        _ suite: TestSuite, root: URL, executable: URL, legacy: Bool, equalMetadata: Bool
+    ) throws {
+        let label = "consecutive-legacy=\(legacy)-equalMetadata=\(equalMetadata)"
+        let folder = root.appendingPathComponent(label)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let store = CaptionSessionStore(directory: folder)
+        var first = session(text: "First line")
+        first.endedAt = first.startedAt.addingTimeInterval(20)
+        first.segments += [
+            CaptionSegment(start: 1, end: 2, text: "Second line"),
+            CaptionSegment(start: 2, end: 3, text: "Third line"),
+        ]
+        var second = first
+        var third = first
+        if equalMetadata {
+            // Keep IDs, timestamps and counts equal; bytes and order still differ.
+            second.segments.reverse()
+            third.segments.swapAt(0, 1)
+        } else {
+            // The freshly published checkpoints must beat larger, later-dated captures.
+            second.endedAt = first.startedAt.addingTimeInterval(10)
+            second.segments = [CaptionSegment(start: 0, end: 1, text: "Complete new checkpoint")]
+            third.endedAt = first.startedAt.addingTimeInterval(5)
+            third.segments = [CaptionSegment(start: 0, end: 1, text: "Complete newest checkpoint")]
+        }
+        let original: URL
+        if legacy {
+            original = folder.appendingPathComponent("caption-2025-10-08-213640-11223344.json")
+            try CaptionSessionStore.encoder().encode(first).write(to: original)
+        } else {
+            original = try store.save(first)!
+        }
+        let snapshot = root.appendingPathComponent("\(label)-next.json")
+        func crash(_ phase: String, with value: CaptionSession, cycle: Int) throws {
+            try CaptionSessionStore.encoder().encode(value).write(to: snapshot)
+            let result = try process(executable, arguments: [folder.path, phase, snapshot.path])
+            suite.expect(result.status == 77, "\(label) cycle \(cycle) exits after \(phase): \(result.output)")
+        }
+        for (index, published) in [second, third].enumerated() {
+            let cycle = index + 1
+            try crash("publish", with: published, cycle: cycle)
+            let disk = try CaptionSessionStore.decoder().decode(CaptionSession.self, from: Data(contentsOf: original))
+            suite.expect(disk == published, "\(label) cycle \(cycle) publishes complete bytes at the original URL")
+
+            // Do not open history between child exits: the prior publication
+            // must already win when its successor captures it and then dies.
+            try crash("capture", with: first, cycle: cycle)
+            suite.expect(
+                !FileManager.default.fileExists(atPath: original.path),
+                "\(label) cycle \(cycle) dies after capture, before publishing the next payload")
+            let recovered = CaptionSessionStore(directory: folder).loadAll()
+            suite.expect(
+                recovered == [published],
+                "\(label) cycle \(cycle) recovers the exact latest publication, not its predecessor")
+        }
+        let retry = session(text: "Retry after consecutive crashes")
+        let retried = try CaptionSessionStore(directory: folder).save(retry)
+        suite.expect(
+            retried == original && CaptionSessionStore(directory: folder).loadAll() == [retry],
+            "\(label) retry uses the original URL and leaves only the new checkpoint discoverable")
+        try CaptionSessionStore(directory: folder).delete(retry)
+        suite.expect(
+            CaptionSessionStore(directory: folder).loadAll().isEmpty,
+            "\(label) explicit delete cannot resurrect older checkpoints")
     }
 
     private static func process(_ executable: URL, arguments: [String]) throws -> (status: Int32, output: String) {

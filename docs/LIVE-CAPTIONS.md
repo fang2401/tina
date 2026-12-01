@@ -116,14 +116,17 @@ with its start and end time, the recognition language and the session start.
   Keep those temporary files until you have recovered them.
 - An interrupted update can temporarily lack its usual JSON filename. On the
   next launch, Tina recognizes only verified previous update checkpoints;
-  a completed public file takes precedence. Delete/clear retires eligible
-  checkpoints so they cannot reappear. This covers application-process
+  a completed public file takes precedence. Before capturing that file for a
+  later update, Tina retires verified older checkpoints for the same session and
+  filename; uncertain reads or failed retirement stop the update before capture.
+  Delete/clear retires eligible checkpoints so they cannot reappear. This covers application-process
   interruption, not uninterrupted filename availability or power-loss durability.
   Unsupported exclusive-renaming or private-folder permissions fail closed.
   A second cooperating writer must wait until the first operation ends and retry.
   Incomplete or unverified temporary artifacts are not automatically removed.
   This does not protect against another process deliberately altering Tina's
-  private transaction folder or writing through an already-open file handle.
+  private transaction folder or writing through an already-open file handle,
+  nor reconstruct a checkpoint another program independently deleted.
 - A session that never produced a finalized line writes no file, and a failed
   recognition run never leaves an empty or half-written session.
 

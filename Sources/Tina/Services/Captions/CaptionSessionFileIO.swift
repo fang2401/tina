@@ -379,27 +379,55 @@ final class CaptionSessionFileIO {
         }
     }
 
+    /// A retirement barrier may skip a missing/malformed/unowned entry, but
+    /// cannot silently skip a possibly valid checkpoint on an I/O failure.
+    private func recoveryEntry(_ name: String, maximumBytes: Int? = nil, strict: Bool) throws -> Entry? {
+        do { return try openEntry(name, maximumBytes: maximumBytes) } catch let failure as Failure {
+            let absentLeaf = failure.operation == "open candidate" && [ENOENT, ELOOP].contains(failure.code)
+            let rejectedStructure =
+                (failure.operation == "invalid regular file" && failure.code == EINVAL)
+                || (failure.operation == "file too large" && failure.code == EFBIG)
+            if strict && !absentLeaf && !rejectedStructure { throw failure }
+            return nil
+        }
+    }
+
     /// Visit one held checkpoint at a time so history size does not consume
     /// one descriptor per session. Callers retain only a selected mutation target.
-    func forEachRecovery(forCleanup: Bool = false, validate: (String, Data) -> UUID?, body: (Recovery) throws -> Void)
-        throws
-    {
+    func forEachRecovery(
+        forCleanup: Bool = false, strict: Bool = false,
+        validate: (String, Data) -> UUID?, body: (Recovery) throws -> Void
+    ) throws {
         guard let anchor = try namespace(create: false) else { return }
         for name in try anchor.names() where name.hasPrefix(Self.stagePrefix) {
             guard UUID(uuidString: String(name.dropFirst(Self.stagePrefix.count))) != nil else { continue }
             let stageFD = openat(anchor.fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard stageFD >= 0 else { continue }
+            guard stageFD >= 0 else {
+                let error = errno
+                if strict && ![ENOENT, ELOOP, ENOTDIR].contains(error) {
+                    throw Self.failure("open recovery stage", error)
+                }
+                continue
+            }
             let stage = CaptionSessionFileIO(fd: stageFD, hook: hook)
-            guard stage.isPrivateDirectory() else { continue }
-            let active = try? stage.openEntry("manifest.json", maximumBytes: 16 * 1024)
-            let retired = try? stage.openEntry("retired.json", maximumBytes: 16 * 1024)
+            guard stage.isPrivateDirectory() else {
+                if strict { throw Self.failure("indeterminate recovery stage", EPERM) }
+                continue
+            }
+            let active = try stage.recoveryEntry("manifest.json", maximumBytes: 16 * 1024, strict: strict)
+            let retired = try stage.recoveryEntry("retired.json", maximumBytes: 16 * 1024, strict: strict)
             // Two competing markers are not a transaction state we create.
+            // A strict retry must keep blocking until that conflict is resolved,
+            // rather than letting its predecessor disappear from the barrier.
+            if strict && active != nil && retired != nil {
+                throw Self.failure("conflicting recovery markers", EEXIST)
+            }
             guard !(active != nil && retired != nil), let marker = active ?? (forCleanup ? retired : nil),
                 let manifest = try? JSONDecoder().decode(Manifest.self, from: marker.data),
                 manifest.version == 1, manifest.transaction == name,
                 manifest.kind == .update || (forCleanup && manifest.kind == .delete),
                 Self.validBasename(manifest.originalName), let expected = manifest.expected,
-                let captured = try? stage.openEntry("captured"), captured.identity == expected,
+                let captured = try stage.recoveryEntry("captured", strict: strict), captured.identity == expected,
                 validate(manifest.originalName, captured.data) == manifest.sessionID
             else { continue }
             try body(
