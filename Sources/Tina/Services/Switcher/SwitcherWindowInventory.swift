@@ -571,3 +571,10 @@ final class SwitcherWindowInventory {
         onReady?(refreshedItems)
     }
 }
+
+extension SwitcherWindowInventory {
+    func windowGroupContext(on display: CGDirectDisplayID) -> SwitcherWindowGroupActions.Context? {
+        guard isReady else { return nil }
+        return .init(inventory: remembered, display: display)
+    }
+}

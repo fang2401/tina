@@ -36,6 +36,8 @@ enum SettingsFileTests {
         let snippets = Data(#"[{"id":"00000000-0000-0000-0000-000000000001","name":"Greeting","trigger":";hi","replacement":"Hello","expansion":"immediate","enabled":true}]"#.utf8)
         do {
             defaults.set(snippets, forKey: DefaultsKey.textSnippets)
+            let privateGroups = Data("Private window titles".utf8)
+            defaults.set(privateGroups, forKey: DefaultsKey.switcherWindowGroups)
             defaults.set("light", forKey: DefaultsKey.appearance)
             let delayKey = DefaultsKey.keepAwakePowerDisconnectDelay
             defaults.set(20, forKey: delayKey)
@@ -55,6 +57,9 @@ enum SettingsFileTests {
                 defaults.removeObject(forKey: DefaultsKey.textSnippets)
                 defaults.set(5, forKey: delayKey)
                 Backup.apply(settings: exported, in: defaults)
+                suite.expect(exported[DefaultsKey.switcherWindowGroups] == nil
+                             && defaults.data(forKey: DefaultsKey.switcherWindowGroups) == privateGroups,
+                             "export and restore leave private window groups on this Mac")
                 suite.expect(defaults.integer(forKey: delayKey) == 20,
                              "restoring a backup replaces the local Keep Awake power disconnect delay")
                 let restored = TextSnippetSupport.decode(defaults.data(forKey: DefaultsKey.textSnippets))

@@ -106,6 +106,7 @@ enum DefaultsKey {
     static let middleClickExceptions = "middleClickExceptions"
     static let superKeyExceptions = "superKeyExceptions"
     static let switcherEnabled = "switcherEnabled"
+    static let switcherWindowGroups = "switcherWindowGroups" // local-only window title identities
     static let switcherTakeOverSystemShortcuts = "switcherTakeOverSystemShortcuts"
     // Machine state, never exported: the system shortcuts this process owns,
     // so a launch after a crash can restore them. The switcher-only key is
