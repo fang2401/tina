@@ -37,6 +37,50 @@ enum CaptionPersistenceTests {
         defer { try? FileManager.default.removeItem(at: root) }
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let messageService = Service(directory: root)
+            let preserved = root.appendingPathComponent("preserved item")
+            let preservation = CaptionSessionFileIO.Failure(
+                operation: "restore", code: 17, recoveryURL: preserved, recoveryLocationUnavailable: false)
+            suite.expect(
+                messageService.storageNotice(preservation, fallback: "Could not save")
+                    == "Could not save\n\(messageService.strings.preservedItem)\n\(preserved.path)",
+                "storage notice exposes the exact preserved-item path without hiding the failure")
+            let unresolved = CaptionSessionFileIO.Failure(
+                operation: "resolve", code: 2, recoveryURL: nil, recoveryLocationUnavailable: true)
+            suite.expect(
+                messageService.storageNotice(unresolved, fallback: "Could not delete")
+                    == "Could not delete\n\(messageService.strings.recoveryLocationUnavailable)",
+                "unresolved recovery location is explicit and does not invent a stale path")
+            let conflictFolder = root.appendingPathComponent("conflict")
+            let old = CaptionSession(
+                localeIdentifier: "en-US", segments: [CaptionSegment(start: 0, end: 1, text: "old")])
+            let original = try CaptionSessionStore(directory: conflictFolder).save(old)!
+            let originalBytes = try Data(contentsOf: original)
+            var injected = false
+            let conflicted = Service(directory: conflictFolder)
+            conflicted.sessionStore = CaptionSessionStore(
+                directory: conflictFolder,
+                fileIOHook: { event in
+                    guard event.operation == .publish, event.moment == .before, !injected else { return }
+                    injected = true
+                    do { try Data("foreign occupant".utf8).write(to: original) } catch {
+                        suite.expect(false, "notice fixture: \(error)")
+                    }
+                })
+            var latest = old
+            latest.segments.append(CaptionSegment(start: 1, end: 2, text: "unsaved tail"))
+            conflicted.failedSessions[latest.id] = latest
+            conflicted.retrySave(latest)
+            let reportedPath = conflicted.notice?.components(separatedBy: "\n").last
+            suite.expect(
+                injected && conflicted.notice?.contains(conflicted.strings.preservedItem) == true,
+                "actual retry failure exposes the localized preserved-item label")
+            suite.expect(
+                reportedPath != nil && (try? Data(contentsOf: URL(fileURLWithPath: reportedPath!))) == originalBytes,
+                "actual retry failure reports a readable complete previous checkpoint")
+            suite.expect(
+                conflicted.failedSessions[latest.id]?.segments == latest.segments,
+                "preservation notice does not discard the unsaved latest transcript")
             let blocked = root.appendingPathComponent("not-a-directory")
             try Data("blocked".utf8).write(to: blocked)
             let service = Service(directory: blocked)

@@ -264,7 +264,8 @@ def main():
                     for prefix in ["    func stop()", "    private func finalizeSession()",
                                    "    private func persistIncrementally(", "    func refreshRecent()",
                                    "    func export(", "    func delete(", "    func clearHistory()",
-                                   "    func needsSaveRetry(", "    func retrySave("])
+                                   "    func needsSaveRetry(", "    func retrySave(",
+                                   "    private func storageNotice("])
           + "}\n}\n")
     write("CaptionLifecycle.swift", "import CoreMedia\nimport Foundation\n"
           + "extension CaptionLifecycleTests {\n"

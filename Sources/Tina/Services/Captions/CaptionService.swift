@@ -379,7 +379,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
                 _ = try sessionStore.save(finished)
             } catch {
                 failedSessions[finished.id] = finished
-                if notice == nil { notice = strings.saveFailed }
+                notice = storageNotice(error, fallback: notice ?? strings.saveFailed)
             }
         }
         refreshRecent()
@@ -396,7 +396,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             _ = try sessionStore.save(copy)
             persistedSegmentCount = current.segments.count
         } catch {
-            notice = strings.saveFailed
+            notice = storageNotice(error, fallback: strings.saveFailed)
         }
     }
 
@@ -488,6 +488,17 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         if !failed.isEmpty, notice == nil { notice = strings.saveFailed }
     }
 
+    private func storageNotice(_ error: Error, fallback: String) -> String {
+        guard let failure = error as? CaptionSessionFileIO.Failure else { return fallback }
+        if let url = failure.recoveryURL {
+            return "\(fallback)\n\(strings.preservedItem)\n\(url.path)"
+        }
+        if failure.recoveryLocationUnavailable {
+            return "\(fallback)\n\(strings.recoveryLocationUnavailable)"
+        }
+        return fallback
+    }
+
     func needsSaveRetry(_ session: CaptionSession) -> Bool {
         failedSessions[session.id] != nil
     }
@@ -500,7 +511,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             notice = nil
             refreshRecent()
         } catch {
-            notice = strings.saveFailed
+            notice = storageNotice(error, fallback: strings.saveFailed)
         }
     }
 
@@ -532,7 +543,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             try sessionStore.delete(session)
             notice = nil
         } catch {
-            notice = strings.historyDeleteFailed
+            notice = storageNotice(error, fallback: strings.historyDeleteFailed)
         }
         refreshRecent()
     }
@@ -543,7 +554,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             try sessionStore.deleteAll()
             notice = nil
         } catch {
-            notice = strings.historyDeleteFailed
+            notice = storageNotice(error, fallback: strings.historyDeleteFailed)
         }
         refreshRecent()
     }

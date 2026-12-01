@@ -108,6 +108,22 @@ with its start and end time, the recognition language and the session start.
   earlier checkpoints in the previous folder; history operations affect only
   the currently selected folder. Explicit delete/clear also discards the
   retained recovery text, even if an inaccessible disk file cannot be removed.
+- Session updates use a hidden, owner-only `.tina-caption-transactions` folder
+  beside the JSON files. Tina publishes complete files without overwriting a
+  concurrently created entry. A changed entry is restored rather than deleted;
+  if its original name is occupied, both items are preserved and the warning
+  shows the preserved item's current path (or explicitly says it is unavailable).
+  Keep those temporary files until you have recovered them.
+- An interrupted update can temporarily lack its usual JSON filename. On the
+  next launch, Tina recognizes only verified previous update checkpoints;
+  a completed public file takes precedence. Delete/clear retires eligible
+  checkpoints so they cannot reappear. This covers application-process
+  interruption, not uninterrupted filename availability or power-loss durability.
+  Unsupported exclusive-renaming or private-folder permissions fail closed.
+  A second cooperating writer must wait until the first operation ends and retry.
+  Incomplete or unverified temporary artifacts are not automatically removed.
+  This does not protect against another process deliberately altering Tina's
+  private transaction folder or writing through an already-open file handle.
 - A session that never produced a finalized line writes no file, and a failed
   recognition run never leaves an empty or half-written session.
 

@@ -23,6 +23,7 @@ struct CaptionSection: View {
                 statusRow
                 if let notice = service.notice {
                     Text(notice)
+                        .textSelection(.enabled)
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)

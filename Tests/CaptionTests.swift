@@ -16,6 +16,7 @@ enum CaptionTests {
         exports(suite)
         store(suite)
         CaptionSessionStoreTests.run(suite)
+        CaptionSessionStoreRaceTests.run(suite)
         CaptionPersistenceTests.run(suite)
         catalog(suite)
         localization(suite)

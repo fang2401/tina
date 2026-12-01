@@ -110,6 +110,7 @@ enum CaptionSessionStoreTests {
                 store.loadAll().count == 1 && store.loadAll().first?.segments == original.segments,
                 "legacy update preserves the complete transcript without a second session")
             let duplicates = try FileManager.default.contentsOfDirectory(atPath: root.path)
+                .filter { $0 != CaptionSessionFileIO.namespaceName }
             suite.expect(
                 duplicates == [legacy.lastPathComponent], "legacy save does not eagerly migrate or duplicate files")
             let otherZone = root.appendingPathComponent(legacyName(original, offset: 14 * 3600))

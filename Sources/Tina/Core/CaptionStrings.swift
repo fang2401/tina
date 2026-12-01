@@ -44,6 +44,8 @@ struct CaptionFeatureStrings {
     let saveFailed: String
     let retrySave: String
     let historyDeleteFailed: String
+    let preservedItem: String
+    let recoveryLocationUnavailable: String
     let exportFailed: String
 }
 
@@ -110,6 +112,9 @@ extension CaptionFeatureStrings {
         retrySave: "Retry saving",
         historyDeleteFailed:
             "Could not remove saved session files from the current folder. The requested unsaved recovery copies were discarded.",
+        preservedItem: "Preserved item:",
+        recoveryLocationUnavailable:
+            "Tina could not determine the recovery location. Keep temporary caption files and restore folder access before retrying.",
         exportFailed: "The session could not be exported. Check the save folder and try again."
     )
 
@@ -153,6 +158,9 @@ extension CaptionFeatureStrings {
         retrySave: "Tentar salvar novamente",
         historyDeleteFailed:
             "Não foi possível remover os arquivos de sessão da pasta atual. As cópias de recuperação não salvas solicitadas foram descartadas.",
+        preservedItem: "Item preservado:",
+        recoveryLocationUnavailable:
+            "O Tina não conseguiu determinar o local de recuperação. Mantenha os arquivos temporários de legendas e restaure o acesso à pasta antes de tentar novamente.",
         exportFailed: "Não foi possível exportar a sessão. Verifique a pasta de salvamento e tente novamente."
     )
 
@@ -196,6 +204,9 @@ extension CaptionFeatureStrings {
         retrySave: "Kaydetmeyi yeniden dene",
         historyDeleteFailed:
             "Kayıtlı oturum dosyaları geçerli klasörden kaldırılamadı. İstenen kaydedilmemiş kurtarma kopyaları silindi.",
+        preservedItem: "Korunan öğe:",
+        recoveryLocationUnavailable:
+            "Tina kurtarma konumunu belirleyemedi. Yeniden denemeden önce geçici altyazı dosyalarını saklayın ve klasöre erişimi yeniden sağlayın.",
         exportFailed: "Oturum dışa aktarılamadı. Kayıt klasörünü kontrol edip yeniden deneyin."
     )
 
@@ -239,6 +250,9 @@ extension CaptionFeatureStrings {
         retrySave: "Повторить сохранение",
         historyDeleteFailed:
             "Не удалось удалить сохранённые файлы сеансов из текущей папки. Указанные несохранённые копии для восстановления удалены.",
+        preservedItem: "Сохранённый элемент:",
+        recoveryLocationUnavailable:
+            "Tina не удалось определить расположение данных для восстановления. Не удаляйте временные файлы субтитров и восстановите доступ к папке перед повторной попыткой.",
         exportFailed: "Не удалось экспортировать сеанс. Проверьте папку сохранения и повторите попытку."
     )
 
@@ -282,6 +296,9 @@ extension CaptionFeatureStrings {
         retrySave: "Reintentar guardado",
         historyDeleteFailed:
             "No se pudieron eliminar los archivos de sesión de la carpeta actual. Se descartaron las copias de recuperación sin guardar solicitadas.",
+        preservedItem: "Elemento conservado:",
+        recoveryLocationUnavailable:
+            "Tina no pudo determinar la ubicación de recuperación. Conserva los archivos temporales de subtítulos y restablece el acceso a la carpeta antes de volver a intentarlo.",
         exportFailed: "No se pudo exportar la sesión. Comprueba la carpeta de guardado e inténtalo de nuevo."
     )
 
@@ -325,6 +342,9 @@ extension CaptionFeatureStrings {
         retrySave: "Znova uložiť",
         historyDeleteFailed:
             "Uložené súbory relácií sa nepodarilo odstrániť z aktuálneho priečinka. Požadované neuložené kópie na obnovenie boli zahodené.",
+        preservedItem: "Zachovaná položka:",
+        recoveryLocationUnavailable:
+            "Tina nedokázala určiť, kde sa nachádza položka na obnovenie. Ponechajte si dočasné súbory titulkov a pred ďalším pokusom obnovte prístup k priečinku.",
         exportFailed: "Reláciu sa nepodarilo exportovať. Skontrolujte priečinok na ukladanie a skúste to znova."
     )
 
@@ -368,6 +388,9 @@ extension CaptionFeatureStrings {
         retrySave: "Speichern erneut versuchen",
         historyDeleteFailed:
             "Gespeicherte Sitzungsdateien konnten nicht aus dem aktuellen Ordner entfernt werden. Die angeforderten ungespeicherten Wiederherstellungskopien wurden verworfen.",
+        preservedItem: "Aufbewahrtes Objekt:",
+        recoveryLocationUnavailable:
+            "Tina konnte den Ort für die Wiederherstellung nicht ermitteln. Behalte die temporären Untertiteldateien und stelle den Ordnerzugriff wieder her, bevor du es erneut versuchst.",
         exportFailed: "Die Sitzung konnte nicht exportiert werden. Prüfe den Speicherordner und versuche es erneut."
     )
 
@@ -411,6 +434,9 @@ extension CaptionFeatureStrings {
         retrySave: "Réessayer l’enregistrement",
         historyDeleteFailed:
             "Impossible de supprimer les fichiers de session du dossier actuel. Les copies de récupération non enregistrées demandées ont été supprimées.",
+        preservedItem: "Élément conservé :",
+        recoveryLocationUnavailable:
+            "Tina n’a pas pu déterminer l’emplacement de l’élément à récupérer. Conservez les fichiers temporaires de sous-titres et rétablissez l’accès au dossier avant de réessayer.",
         exportFailed: "La session n’a pas pu être exportée. Vérifiez le dossier d’enregistrement et réessayez."
     )
 
@@ -454,6 +480,9 @@ extension CaptionFeatureStrings {
         retrySave: "Riprova a salvare",
         historyDeleteFailed:
             "Impossibile rimuovere i file delle sessioni dalla cartella attuale. Le copie di recupero non salvate richieste sono state eliminate.",
+        preservedItem: "Elemento conservato:",
+        recoveryLocationUnavailable:
+            "Tina non è riuscita a individuare l’elemento da recuperare. Conserva i file temporanei dei sottotitoli e ripristina l’accesso alla cartella prima di riprovare.",
         exportFailed: "Impossibile esportare la sessione. Controlla la cartella di salvataggio e riprova."
     )
 
@@ -495,6 +524,9 @@ extension CaptionFeatureStrings {
         saveFailed: "セッションを保存できませんでした。Tina を終了するまでテキストは保持されます。書き込み可能な保存先フォルダを選び、保存を再試行するか書き出してください。",
         retrySave: "保存を再試行",
         historyDeleteFailed: "現在のフォルダから保存済みセッションファイルを削除できませんでした。指定された未保存の復元用コピーは破棄されました。",
+        preservedItem: "保持された項目：",
+        recoveryLocationUnavailable:
+            "Tina は復元用の項目がどこにあるか特定できませんでした。一時字幕ファイルは削除せず、フォルダへのアクセスを復旧してからもう一度お試しください。",
         exportFailed: "セッションを書き出せませんでした。保存先フォルダを確認して、もう一度お試しください。"
     )
 
@@ -536,6 +568,9 @@ extension CaptionFeatureStrings {
         saveFailed: "세션을 저장하지 못했습니다. Tina를 종료할 때까지 텍스트가 유지됩니다. 쓰기 가능한 저장 폴더를 선택한 뒤 저장을 다시 시도하거나 내보내세요.",
         retrySave: "저장 다시 시도",
         historyDeleteFailed: "현재 폴더에서 저장된 세션 파일을 삭제하지 못했습니다. 요청한 저장되지 않은 복구 사본은 삭제되었습니다.",
+        preservedItem: "보존된 항목:",
+        recoveryLocationUnavailable:
+            "Tina가 복구 위치를 확인할 수 없습니다. 임시 자막 파일을 보관하고 폴더에 다시 접근할 수 있게 한 다음 다시 시도하세요.",
         exportFailed: "세션을 내보낼 수 없습니다. 저장 폴더를 확인하고 다시 시도하세요."
     )
 
@@ -577,6 +612,8 @@ extension CaptionFeatureStrings {
         saveFailed: "无法保存会话。文字将保留至 Tina 退出。请选择可写入的保存文件夹，然后重试保存或导出。",
         retrySave: "重试保存",
         historyDeleteFailed: "无法从当前文件夹删除已保存的会话文件。指定的未保存恢复副本已丢弃。",
+        preservedItem: "已保留的项目：",
+        recoveryLocationUnavailable: "Tina 无法确定恢复位置。请保留临时字幕文件，恢复对文件夹的访问权限后再试。",
         exportFailed: "无法导出会话。请检查保存文件夹后重试。"
     )
 
@@ -618,6 +655,8 @@ extension CaptionFeatureStrings {
         saveFailed: "無法儲存工作階段。文字將保留至 Tina 結束。請選擇可寫入的儲存資料夾，然後重試儲存或匯出。",
         retrySave: "重試儲存",
         historyDeleteFailed: "無法從目前資料夾刪除已儲存的工作階段檔案。指定的未儲存復原副本已捨棄。",
+        preservedItem: "已保留的項目：",
+        recoveryLocationUnavailable: "Tina 無法確定復原位置。請保留暫存字幕檔案，恢復資料夾的存取權限後再試一次。",
         exportFailed: "無法匯出工作階段。請檢查儲存資料夾後再試一次。"
     )
 
@@ -659,6 +698,8 @@ extension CaptionFeatureStrings {
         saveFailed: "無法儲存工作階段。文字將保留至 Tina 結束。請選擇可寫入的儲存資料夾，然後重試儲存或匯出。",
         retrySave: "重試儲存",
         historyDeleteFailed: "無法從目前資料夾刪除已儲存的工作階段檔案。指定的未儲存復原副本已捨棄。",
+        preservedItem: "已保留的項目：",
+        recoveryLocationUnavailable: "Tina 無法確定復原位置。請保留暫存字幕檔案，恢復資料夾的存取權限後再試一次。",
         exportFailed: "無法匯出工作階段。請檢查儲存資料夾後再試一次。"
     )
 
@@ -702,6 +743,9 @@ extension CaptionFeatureStrings {
         retrySave: "Повторити збереження",
         historyDeleteFailed:
             "Не вдалося видалити збережені файли сеансів із поточної папки. Зазначені незбережені копії для відновлення відкинуто.",
+        preservedItem: "Збережений елемент:",
+        recoveryLocationUnavailable:
+            "Tina не вдалося визначити розташування даних для відновлення. Не видаляйте тимчасові файли субтитрів і відновіть доступ до папки, перш ніж спробувати ще раз.",
         exportFailed: "Не вдалося експортувати сеанс. Перевірте папку збереження й спробуйте ще раз."
     )
 }
