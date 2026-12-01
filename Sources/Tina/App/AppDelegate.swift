@@ -203,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 FeatureRuntime.shared.sync([
                     .scrollInverter, .scrollHorizontal, .scrollZoom, .scrollSpeed, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseNavigation, .switcher,
                     .dockPreview, .finderCutPaste, .finderRename, .autoQuit, .dockClick,
-                    .middleClick, .windowMaximizer, .keyboardDebounce, .windowLayout, .windowPinning,
+                    .middleClick, .windowMaximizer, .keyboardDebounce, .typingSounds, .windowLayout, .windowPinning,
                     .textSnippets, .brightness, .radialMenu, .mouseButtonShortcuts, .inputRemapping,
                     .mouseClickDebounce, .superKey, .layoutFix, .quitWindowProtection, .mixer, .musicBlock, .notch,
                 ])

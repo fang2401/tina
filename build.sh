@@ -618,6 +618,11 @@ if (( TEST )); then
         Sources/Tina/Services/QuickTools/ScreenshotSharingSupport.swift
         Sources/Tina/Services/QuickTools/WindowActivationPolicy.swift
         Sources/Tina/Services/KeyboardDebounce/KeyboardDebounceSupport.swift
+        Sources/Tina/Core/TypingSoundStrings.swift
+        Sources/Tina/Services/TypingSounds/TypingSoundInput.swift
+        Sources/Tina/Services/TypingSounds/TypingSoundEventTap.swift
+        Sources/Tina/Services/TypingSounds/TypingSoundPack.swift
+        Sources/Tina/Services/TypingSounds/TypingSoundPlayback.swift
         Sources/Tina/Services/SuperKey/SuperKeySupport.swift
         Sources/Tina/Services/LayoutFix/LayoutFixSupport.swift
         Sources/Tina/Services/SuperKey/SuperKeyMappingGuard.swift
@@ -840,6 +845,7 @@ cp "build/$FAN_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$FAN_HELPER_ID
 mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
+cp -R Resources/TypingSounds "$STAGE/Contents/Resources/"
 cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
 # The post-update What's New window reads this from the bundle. A build
 # without it would ship a window that lists no changes, so stop here instead.

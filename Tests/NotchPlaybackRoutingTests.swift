@@ -553,6 +553,18 @@ enum NotchPlaybackRoutingTests {
         Adapter.sourceStates = [10: 2, 20: 1]
         Adapter.sourceMetadata[20]?["kMRMediaRemoteNowPlayingInfoPlaybackRate"] = 0
         suite.expect(Adapter.select()?.pid == 20, "a player that says it plays before its rate catches up is followed")
+
+        Adapter.selection = Adapter.sources.first { $0.pid == 10 }?.selection
+        suite.expect(Adapter.select(playbackOnly: true) == nil && Adapter.anyPlaying == true,
+                     "typing sounds see playing clients even if the Notch source is manually set to a paused client")
+        Adapter.sourceStates = [10: 2, 20: 2]
+        _ = Adapter.select(playbackOnly: true)
+        suite.expect(Adapter.anyPlaying == false, "the playback-only scan reports stopped after both clients pause")
+        Adapter.sourceStates = [10: 2]
+        Adapter.sourceMetadata[20] = [:]
+        _ = Adapter.select(playbackOnly: true)
+        suite.expect(Adapter.anyPlaying == nil, "a client without a playback state or rate leaves the scan unknown")
+        Adapter.selection = nil
     }
 
     private static func sourceDiscovery(_ suite: TestSuite) {

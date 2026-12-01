@@ -1576,7 +1576,9 @@ def main():
           + declaration(playback_adapter, "    static var target:")
           + declaration(playback_adapter, "    static var sourceReply:")
           + declaration(playback_adapter, "    static func choose(")
-          + declaration(playback_adapter, "    static func select()")
+          + "private static var observedPlayback: Bool?\n"
+          + declaration(playback_adapter, "    static var anyPlaying:")
+          + declaration(playback_adapter, "    static func select(playbackOnly:")
             .replace("ProcessInfo.processInfo.systemUptime", "uptime")
           + declaration(playback_adapter, "    static func publish(").replace("    static func", "    @discardableResult\n    static func", 1)
           + declaration(playback_adapter, "    static func updatePlayPauseCommand(")

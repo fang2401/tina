@@ -1,0 +1,53 @@
+{
+  "id": "4023c54d-9bd3-44cc-bdda-b935f2411ce7",
+  "metadata": {
+    "name": "Tina",
+    "brand": "Tina",
+    "author": "Tina contributors",
+    "category": "keyboard",
+    "supportsKeyUp": true
+  },
+  "license": {
+    "type": "CC0-1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "sounds": {
+    "default": {
+      "down": [
+        "default-down-1.wav",
+        "default-down-2.wav"
+      ],
+      "up": [
+        "default-up-1.wav",
+        "default-up-2.wav"
+      ]
+    },
+    "large": {
+      "down": [
+        "large-down-1.wav",
+        "large-down-2.wav"
+      ],
+      "up": [
+        "large-up-1.wav"
+      ]
+    },
+    "navigation": {
+      "down": [
+        "navigation-down-1.wav",
+        "navigation-down-2.wav"
+      ],
+      "up": [
+        "navigation-up-1.wav"
+      ]
+    },
+    "modifier": {
+      "down": [
+        "modifier-down-1.wav",
+        "modifier-down-2.wav"
+      ],
+      "up": [
+        "modifier-up-1.wav"
+      ]
+    }
+  }
+}
