@@ -82,8 +82,6 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     private var startToken = 0
     private var startTask: Task<Void, Never>?
     private var restartAfterStop = false
-    /// Displayed finals stay visible, but only unfinalized text is flushed on Stop.
-    private var pendingPartial = ""
     private var customDirectory: URL?
     private var customDirectoryAccess = false
     private lazy var sessionStore = resolveSessionStore()
@@ -229,7 +227,6 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             self.localeIdentifier = locale.identifier
             self.persistedSegmentCount = 0
             self.liveText = ""
-            self.pendingPartial = ""
             self.phase = .listening
             self.lastSoundHost.value = mach_absolute_time()
             recognizer.start()
@@ -275,15 +272,15 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         }
         recognizer.onPartial = { [weak self] text in
             guard let self, self.startToken == token, self.phase == .listening else { return }
-            self.pendingPartial = text
             self.show(text)
         }
         recognizer.onFinal = { [weak self] segments in
-            guard let self, self.startToken == token, self.phase == .listening else { return }
-            guard var current = self.session else { return }
-            self.pendingPartial = ""
+            guard let self, self.startToken == token,
+                  self.phase == .listening || self.phase == .stopping,
+                  var current = self.session else { return }
             current.segments = CaptionSupport.appending(segments, to: current.segments)
             self.session = current
+            guard self.phase == .listening else { return }
             let text = segments.map(\.text).joined(separator: " ")
             self.show(text)
             self.persistIncrementally(current)
@@ -309,12 +306,22 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         restartAfterStop = false
         guard phase != .stopping else { return }
         guard phase != .idle || tap != nil || recognizer != nil else { return }
-        startToken += 1
         phase = .stopping
-        commitLiveLine()
-        teardown(endingWith: .idle)
-        notice = nil
-        finalizeSession()
+        let token = startToken
+        let finish = { [weak self] in
+            guard let self, self.startToken == token else { return }
+            self.startToken += 1
+            self.recognizer = nil
+            self.teardown(endingWith: .idle)
+            self.notice = nil
+            self.finalizeSession()
+        }
+        if let recognizer {
+            recognizer.stop(afterFinals: finish)
+        } else {
+            // Invalidate permission or tap startup synchronously.
+            finish()
+        }
     }
 
     private func fail(_ failure: Failure) {
@@ -336,7 +343,6 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         let stoppingTap = tap
         tap = nil
         overlay.hide()
-        pendingPartial = ""
         if !liveText.isEmpty { liveText = "" }
         guard pendingStart != nil || stoppingTap != nil else {
             phase = terminalPhase
@@ -358,20 +364,6 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
                 }
             }
         }
-    }
-
-    /// Only an unfinalized partial is committed on an explicit Stop. The
-    /// recognizer's later flush belongs to the invalidated generation, so a
-    /// displayed final is never appended again during teardown.
-    private func commitLiveLine() {
-        guard var current = session, !pendingPartial.isEmpty else { return }
-        let start = current.segments.last?.end
-            ?? max(0, Date().timeIntervalSince(current.startedAt) - 1)
-        let end = max(start + 0.5, Date().timeIntervalSince(current.startedAt))
-        guard let segment = CaptionSupport.fallbackSegment(text: pendingPartial, start: start, end: end)
-        else { return }
-        current.segments = CaptionSupport.appending([segment], to: current.segments)
-        session = current
     }
 
     private func finalizeSession() {
@@ -489,10 +481,14 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
 
     func refreshRecent() {
         let failed = failedSessions.values.sorted { $0.startedAt > $1.startedAt }
-        let loaded = sessionStore.loadAll().filter { failedSessions[$0.id] == nil }.prefix(10)
+        var invalidTiming = false
+        let loaded = sessionStore.loadAll { invalidTiming = true }
+            .filter { failedSessions[$0.id] == nil }.prefix(10)
         let combined = failed + loaded
         if combined != recentSessions { recentSessions = combined }
         if !failed.isEmpty, notice == nil { notice = strings.saveFailed }
+        if invalidTiming, notice == nil { notice = strings.historyTimingInvalid }
+        if !invalidTiming, notice == strings.historyTimingInvalid { notice = nil }
     }
 
     private func storageNotice(_ error: Error, fallback: String) -> String {

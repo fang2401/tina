@@ -43,6 +43,7 @@ struct CaptionFeatureStrings {
     let privacyNote: String
     let saveFailed: String
     let retrySave: String
+    let historyTimingInvalid: String
     let historyDeleteFailed: String
     let preservedItem: String
     let recoveryLocationUnavailable: String
@@ -110,6 +111,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "The session could not be saved. Its text is kept until Tina quits. Choose a writable save folder, then retry saving or export it.",
         retrySave: "Retry saving",
+        historyTimingInvalid: "Some saved sessions have invalid timing. Their files were kept.",
         historyDeleteFailed:
             "Could not remove saved session files from the current folder. The requested unsaved recovery copies were discarded.",
         preservedItem: "Preserved item:",
@@ -156,6 +158,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "Não foi possível salvar a sessão. O texto será mantido até o Tina encerrar. Escolha uma pasta gravável e tente salvar novamente ou exporte.",
         retrySave: "Tentar salvar novamente",
+        historyTimingInvalid: "Algumas sessões salvas têm tempos inválidos. Os arquivos foram preservados.",
         historyDeleteFailed:
             "Não foi possível remover os arquivos de sessão da pasta atual. As cópias de recuperação não salvas solicitadas foram descartadas.",
         preservedItem: "Item preservado:",
@@ -202,6 +205,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "Oturum kaydedilemedi. Metin Tina kapanana kadar tutulur. Yazılabilir bir kayıt klasörü seçip yeniden kaydedin veya dışa aktarın.",
         retrySave: "Kaydetmeyi yeniden dene",
+        historyTimingInvalid: "Kaydedilmiş bazı oturumların zaman bilgisi geçersiz. Dosyaları korundu.",
         historyDeleteFailed:
             "Kayıtlı oturum dosyaları geçerli klasörden kaldırılamadı. İstenen kaydedilmemiş kurtarma kopyaları silindi.",
         preservedItem: "Korunan öğe:",
@@ -248,6 +252,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "Не удалось сохранить сеанс. Текст хранится до выхода из Tina. Выберите папку с правом записи и повторите сохранение или экспортируйте текст.",
         retrySave: "Повторить сохранение",
+        historyTimingInvalid: "В некоторых сохранённых сеансах неверные отметки времени. Их файлы сохранены.",
         historyDeleteFailed:
             "Не удалось удалить сохранённые файлы сеансов из текущей папки. Указанные несохранённые копии для восстановления удалены.",
         preservedItem: "Сохранённый элемент:",
@@ -294,6 +299,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "No se pudo guardar la sesión. El texto se conserva hasta cerrar Tina. Elige una carpeta con permiso de escritura y vuelve a guardar o exporta el texto.",
         retrySave: "Reintentar guardado",
+        historyTimingInvalid: "Algunas sesiones guardadas tienen tiempos no válidos. Sus archivos se conservaron.",
         historyDeleteFailed:
             "No se pudieron eliminar los archivos de sesión de la carpeta actual. Se descartaron las copias de recuperación sin guardar solicitadas.",
         preservedItem: "Elemento conservado:",
@@ -340,6 +346,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "Reláciu sa nepodarilo uložiť. Text zostane zachovaný do ukončenia Tiny. Vyberte priečinok s právom zápisu a skúste uloženie znova alebo text exportujte.",
         retrySave: "Znova uložiť",
+        historyTimingInvalid: "Niektoré uložené relácie majú neplatné časovanie. Ich súbory zostali zachované.",
         historyDeleteFailed:
             "Uložené súbory relácií sa nepodarilo odstrániť z aktuálneho priečinka. Požadované neuložené kópie na obnovenie boli zahodené.",
         preservedItem: "Zachovaná položka:",
@@ -386,6 +393,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "Die Sitzung konnte nicht gespeichert werden. Der Text bleibt bis zum Beenden von Tina erhalten. Wähle einen beschreibbaren Ordner und speichere erneut oder exportiere den Text.",
         retrySave: "Speichern erneut versuchen",
+        historyTimingInvalid: "Einige gespeicherte Sitzungen haben ungültige Zeitangaben. Ihre Dateien wurden beibehalten.",
         historyDeleteFailed:
             "Gespeicherte Sitzungsdateien konnten nicht aus dem aktuellen Ordner entfernt werden. Die angeforderten ungespeicherten Wiederherstellungskopien wurden verworfen.",
         preservedItem: "Aufbewahrtes Objekt:",
@@ -432,6 +440,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "Impossible d’enregistrer la session. Le texte est conservé jusqu’à la fermeture de Tina. Choisissez un dossier accessible en écriture, puis réessayez ou exportez le texte.",
         retrySave: "Réessayer l’enregistrement",
+        historyTimingInvalid: "Certaines sessions enregistrées ont des repères temporels non valides. Leurs fichiers ont été conservés.",
         historyDeleteFailed:
             "Impossible de supprimer les fichiers de session du dossier actuel. Les copies de récupération non enregistrées demandées ont été supprimées.",
         preservedItem: "Élément conservé :",
@@ -478,6 +487,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "Impossibile salvare la sessione. Il testo resta disponibile fino alla chiusura di Tina. Scegli una cartella scrivibile e riprova a salvare oppure esporta il testo.",
         retrySave: "Riprova a salvare",
+        historyTimingInvalid: "Alcune sessioni salvate contengono tempi non validi. I loro file sono stati conservati.",
         historyDeleteFailed:
             "Impossibile rimuovere i file delle sessioni dalla cartella attuale. Le copie di recupero non salvate richieste sono state eliminate.",
         preservedItem: "Elemento conservato:",
@@ -523,6 +533,7 @@ extension CaptionFeatureStrings {
         privacyNote: "認識はこの Mac 上で実行されます。字幕と保存したセッションが外部に送信されることはありません。",
         saveFailed: "セッションを保存できませんでした。Tina を終了するまでテキストは保持されます。書き込み可能な保存先フォルダを選び、保存を再試行するか書き出してください。",
         retrySave: "保存を再試行",
+        historyTimingInvalid: "保存済みの一部のセッションに無効な時刻情報があります。ファイルは保持されています。",
         historyDeleteFailed: "現在のフォルダから保存済みセッションファイルを削除できませんでした。指定された未保存の復元用コピーは破棄されました。",
         preservedItem: "保持された項目：",
         recoveryLocationUnavailable:
@@ -567,6 +578,7 @@ extension CaptionFeatureStrings {
         privacyNote: "인식은 이 Mac에서 실행됩니다. 자막과 저장된 세션은 외부로 전송되지 않습니다.",
         saveFailed: "세션을 저장하지 못했습니다. Tina를 종료할 때까지 텍스트가 유지됩니다. 쓰기 가능한 저장 폴더를 선택한 뒤 저장을 다시 시도하거나 내보내세요.",
         retrySave: "저장 다시 시도",
+        historyTimingInvalid: "일부 저장된 세션의 시간 정보가 잘못되었습니다. 파일은 보존되었습니다.",
         historyDeleteFailed: "현재 폴더에서 저장된 세션 파일을 삭제하지 못했습니다. 요청한 저장되지 않은 복구 사본은 삭제되었습니다.",
         preservedItem: "보존된 항목:",
         recoveryLocationUnavailable:
@@ -611,6 +623,7 @@ extension CaptionFeatureStrings {
         privacyNote: "识别在本机完成。字幕和保存的会话不会离开这台 Mac。",
         saveFailed: "无法保存会话。文字将保留至 Tina 退出。请选择可写入的保存文件夹，然后重试保存或导出。",
         retrySave: "重试保存",
+        historyTimingInvalid: "部分已保存会话的时间信息无效。原文件已保留。",
         historyDeleteFailed: "无法从当前文件夹删除已保存的会话文件。指定的未保存恢复副本已丢弃。",
         preservedItem: "已保留的项目：",
         recoveryLocationUnavailable: "Tina 无法确定恢复位置。请保留临时字幕文件，恢复对文件夹的访问权限后再试。",
@@ -654,6 +667,7 @@ extension CaptionFeatureStrings {
         privacyNote: "辨識在本機完成。字幕和儲存的工作階段不會離開這台 Mac。",
         saveFailed: "無法儲存工作階段。文字將保留至 Tina 結束。請選擇可寫入的儲存資料夾，然後重試儲存或匯出。",
         retrySave: "重試儲存",
+        historyTimingInvalid: "部分已儲存工作階段的時間資訊無效。原始檔案已保留。",
         historyDeleteFailed: "無法從目前資料夾刪除已儲存的工作階段檔案。指定的未儲存復原副本已捨棄。",
         preservedItem: "已保留的項目：",
         recoveryLocationUnavailable: "Tina 無法確定復原位置。請保留暫存字幕檔案，恢復資料夾的存取權限後再試一次。",
@@ -697,6 +711,7 @@ extension CaptionFeatureStrings {
         privacyNote: "辨識在本機完成。字幕和儲存的工作階段不會離開這台 Mac。",
         saveFailed: "無法儲存工作階段。文字將保留至 Tina 結束。請選擇可寫入的儲存資料夾，然後重試儲存或匯出。",
         retrySave: "重試儲存",
+        historyTimingInvalid: "部分已儲存工作階段的時間資訊無效。原始檔案已保留。",
         historyDeleteFailed: "無法從目前資料夾刪除已儲存的工作階段檔案。指定的未儲存復原副本已捨棄。",
         preservedItem: "已保留的項目：",
         recoveryLocationUnavailable: "Tina 無法確定復原位置。請保留暫存字幕檔案，恢復資料夾的存取權限後再試一次。",
@@ -741,6 +756,7 @@ extension CaptionFeatureStrings {
         saveFailed:
             "Не вдалося зберегти сеанс. Текст зберігається до виходу з Tina. Виберіть папку з правом запису та повторіть збереження або експортуйте текст.",
         retrySave: "Повторити збереження",
+        historyTimingInvalid: "Деякі збережені сеанси мають недійсні часові позначки. Їхні файли збережено.",
         historyDeleteFailed:
             "Не вдалося видалити збережені файли сеансів із поточної папки. Зазначені незбережені копії для відновлення відкинуто.",
         preservedItem: "Збережений елемент:",

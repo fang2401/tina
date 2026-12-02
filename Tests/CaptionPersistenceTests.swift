@@ -19,7 +19,7 @@ enum CaptionPersistenceTests {
         var restartAfterStop = false
         var startToken = 0
         var tap: Int?
-        var recognizer: Int?
+        var recognizer: CaptionLifecycleTests.CaptionRecognizer?
         var notice: String?
         var session: CaptionSession?
         var sessionStartedAt: Date?
@@ -29,7 +29,6 @@ enum CaptionPersistenceTests {
         var sessionStore: CaptionSessionStore
         let strings = FeatureStrings.captions(.enUS)
         init(directory: URL) { sessionStore = CaptionSessionStore(directory: directory) }
-        func commitLiveLine() {}
         func teardown(endingWith phase: Phase) { self.phase = phase }
     }
 

@@ -49,6 +49,11 @@ enum CaptionTests {
 
         suite.expect(CaptionSupport.clock(0) == "00:00:00", "zero clock")
         suite.expect(CaptionSupport.clock(3661.9) == "01:01:01", "clock floors seconds")
+        for invalid in [Double.infinity, .nan, 1e300, Double(Int.max)] {
+            suite.expect(CaptionSupport.clock(invalid) == "00:00:00"
+                         && CaptionSupport.srtTimestamp(invalid) == "00:00:00,000",
+                         "time formatting handles values outside representable seconds")
+        }
         suite.expect(CaptionSupport.srtTimestamp(3661.257) == "01:01:01,257",
                      "SRT timestamp keeps milliseconds")
         suite.expect(CaptionSupport.srtTimestamp(-4) == "00:00:00,000",

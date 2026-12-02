@@ -2,12 +2,39 @@
 // Copyright (C) 2026 Vorssaint
 
 import Foundation
+import Darwin
 
 enum CaptionMeetingNotesTests {
     static func run(_ suite: TestSuite) {
         localExport(suite)
+        publicationFailure(suite)
         failuresAndRetry(suite)
         localization(suite)
+    }
+
+    private static func publicationFailure(_ suite: TestSuite) {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("caption-notes-failure-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = CaptionSession(localeIdentifier: "en-US",
+                                     segments: [CaptionSegment(start: 0, end: 1, text: "Transcript")])
+        var intercepted = false
+        let store = CaptionSessionStore(directory: root, fileIOHook: { event in
+            guard event.operation == .publish, event.moment == .before else { return }
+            intercepted = unlinkat(event.sourceDirectoryFD, event.sourceName, 0) == 0
+        })
+        var copied = false
+        do {
+            _ = try CaptionMeetingNotesHandoff.prepare(strings: FeatureStrings.captionMeetingNotes(.enUS),
+                exportMarkdown: { try store.export(session, as: .markdown) },
+                copy: { _ in copied = true; return true })
+            suite.expect(false, "a failed publication cannot produce a handoff")
+        } catch {
+            let files = FileManager.default.enumerator(atPath: root.path)?.allObjects as? [String] ?? []
+            suite.expect(intercepted && !copied, "publication failure leaves the clipboard untouched")
+            suite.expect(files.allSatisfy { !$0.contains("/") && !$0.hasSuffix(".md") },
+                         "publication failure cleans staging and leaves no export")
+        }
     }
 
     private static func localExport(_ suite: TestSuite) {
@@ -24,6 +51,9 @@ enum CaptionMeetingNotesTests {
         var copiedText: String?
         var exportFinished = false
         do {
+            let editedURL = try store.export(session, as: .markdown)!
+            let edits = Data("User-edited meeting notes".utf8)
+            try edits.write(to: editedURL)
             let handoff = try CaptionMeetingNotesHandoff.prepare(
                 strings: strings,
                 exportMarkdown: {
@@ -37,8 +67,8 @@ enum CaptionMeetingNotesTests {
                     return true
                 })
             suite.expect(
-                handoff.fileURL == store.exportURL(for: session, as: .markdown),
-                "the handoff uses the actual session export URL")
+                handoff.fileURL != editedURL && (try? Data(contentsOf: editedURL)) == edits,
+                "the handoff preserves an edited export and uses a fresh URL")
             suite.expect(handoff.fileURL.pathExtension == "md", "handoff exports Markdown")
             let markdown = try String(contentsOf: handoff.fileURL, encoding: .utf8)
             suite.expect(

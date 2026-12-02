@@ -255,7 +255,7 @@ def main():
           + "final class Recognizer: Fixture, @unchecked Sendable {\n"
           + "".join(declaration("Sources/Tina/Services/Captions/CaptionRecognizer.swift", prefix)
                     .replace("    private ", "    ", 1) for prefix in [
-                        "    private func handle(error:", "    private func scheduleRestart("])
+                        "    func stop(afterFinals", "    private func handle(error:", "    private func scheduleRestart("])
           + "}\n}\n")
     captions = "Sources/Tina/Services/Captions/CaptionService.swift"
     write("CaptionPersistence.swift", "import Foundation\n"
@@ -279,7 +279,7 @@ def main():
                                    "    private func beginListening(", "    private func canContinueStart(",
                                    "    private func bind(",
                                    "    func stop()", "    private func fail(",
-                                   "    private func teardown(", "    private func commitLiveLine("])
+                                   "    private func teardown("])
           + "}\n}\n")
     write("RecorderSystemAudioTapLifecycle.swift", "import CoreAudio\nimport Foundation\n"
           + "extension RecorderSystemAudioTapLifecycleTests {\nfinal class Tap: Fixture, @unchecked Sendable {\n"
