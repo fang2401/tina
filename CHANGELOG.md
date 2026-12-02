@@ -9,6 +9,21 @@ window reads the entries between the version a person updated from and the
 version they are running, so every release needs a dated `## [version]` section
 here before the version in `Resources/Info.plist` is bumped.
 
+## [3.9.0] - 2026-12-02
+
+### Added
+- Save named window groups in Switcher settings and raise matching windows in the order you choose. Remove unavailable members from a group. Group data stays on this Mac.
+- Typing Sounds plays optional keyboard and click sounds. Choose a bundled or imported sound pack, select an output device, adjust volume, and exclude individual apps.
+- Live captions offer optional on-device translation on macOS 15 and later for supported language pairs. The caption bar shows the original text while translation is pending or unavailable. Saved sessions and exports still use the original transcript.
+- Prepare meeting notes from a saved caption session by exporting a local Markdown transcript. Tina shows a prompt with the file path and copies it when the clipboard is available. You decide whether to share the transcript.
+
+### Changed
+- Caption session exports use distinct locations for separate sessions, even when their display names match.
+
+### Fixed
+- When autosave is enabled, stopping Live Captions saves recognized lines in order, including final results that were still waiting to appear. Repeated phrases stay in the transcript.
+- Caption history keeps files with invalid timing and skips them in the session list. You can retry failed saves, and exporting again preserves existing files and your edits.
+
 ## [3.8.1-beta.1] - 2026-11-29
 
 ### Fixed
