@@ -18,7 +18,7 @@ enum SwitcherWindowGroupActions {
         let windowIDs: [pid_t: [AXUIElement: CGWindowID]]
         let displayBounds: CGRect
 
-        init(inventory: WindowEnumerator.WindowList, display: CGDirectDisplayID) {
+        init(inventory: WindowEnumerator.WindowList, displayBounds: CGRect) {
             var windowIDs: [pid_t: [AXUIElement: CGWindowID]] = [:]
             for item in inventory.items {
                 guard let id = item.windowID, let element = inventory.accessibilityElements[id],
@@ -27,7 +27,7 @@ enum SwitcherWindowGroupActions {
                 windowIDs[item.pid, default: [:]][element] = id
             }
             self.windowIDs = windowIDs
-            displayBounds = CGDisplayBounds(display)
+            self.displayBounds = displayBounds
         }
     }
 
@@ -42,6 +42,9 @@ enum SwitcherWindowGroupActions {
     private static let queue = DispatchQueue(label: "com.tina.switcher.window-groups", qos: .userInitiated)
     private static let perAppBudget: TimeInterval = 0.25
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    private static var appRules: [String: SwitcherAppRule] {
+        SwitcherAppRule.rules(storedValue: UserDefaults.standard.dictionary(forKey: DefaultsKey.switcherAppRules))
+    }
 
     static func choices(in context: Context, isAllowed: @escaping () -> Bool,
                         completion: @escaping ([Choice]?) -> Void) {
@@ -91,7 +94,8 @@ enum SwitcherWindowGroupActions {
                 var ownerPID: pid_t = 0
                 // The app and window must still be the published objects we
                 // selected, with the same fresh identity and visible CG ID.
-                guard let liveBundle, isCurrent(),
+                guard let liveBundle, !SwitcherSupport.hidesApp(bundleIdentifier: liveBundle, appRules: appRules),
+                      isCurrent(),
                       AXUIElementGetPid(target.window, &ownerPID) == .success, ownerPID == target.pid,
                       publishedWindows(of: target.app, deadline: writeDeadline)?.contains(target.window) == true,
                       SwitcherGroupWindowReading.confirm(target.choice.id, read: {
@@ -116,10 +120,12 @@ enum SwitcherWindowGroupActions {
     private static func targets(in context: Context, bundle: String?, deadline: TimeInterval,
                                 isCurrent: () -> Bool) -> [SwitcherGroupMember: Target]? {
         guard isCurrent(), let visible = onscreenWindows(in: context.displayBounds) else { return nil }
-        let apps = DispatchQueue.main.sync { WindowEnumerator.runningApplications() }.filter {
-            $0.isRegular && $0.pid != ProcessInfo.processInfo.processIdentifier
-                && $0.bundleIdentifier != nil && (bundle == nil || $0.bundleIdentifier == bundle)
-                && visible[$0.pid] != nil
+        let rules = appRules
+        let apps = DispatchQueue.main.sync { WindowEnumerator.runningApplications() }.filter { app in
+            app.isRegular && app.pid != ProcessInfo.processInfo.processIdentifier
+                && app.bundleIdentifier != nil && (bundle == nil || app.bundleIdentifier == bundle)
+                && !SwitcherSupport.hidesApp(bundleIdentifier: app.bundleIdentifier, appRules: rules)
+                && visible[app.pid] != nil
         }
         var matches: [Target] = []
         var unreadableBundles = Set<String>()

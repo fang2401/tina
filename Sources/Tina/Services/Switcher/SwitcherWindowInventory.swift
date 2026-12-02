@@ -573,8 +573,8 @@ final class SwitcherWindowInventory {
 }
 
 extension SwitcherWindowInventory {
-    func windowGroupContext(on display: CGDirectDisplayID) -> SwitcherWindowGroupActions.Context? {
-        guard isReady else { return nil }
-        return .init(inventory: remembered, display: display)
+    func windowGroupContext(in displayBounds: CGRect) -> SwitcherWindowGroupActions.Context? {
+        guard isReady, !displayBounds.isEmpty else { return nil }
+        return .init(inventory: remembered, displayBounds: displayBounds)
     }
 }

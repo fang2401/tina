@@ -68,6 +68,16 @@ enum SwitcherWindowGroupTests {
         }, activate: { visited.append($0) })
         suite.expect(visited.isEmpty, "scope change while resolving cancels the pending write")
 
+        var routingGeneration: UInt64 = 7
+        let groupGeneration = routingGeneration
+        visited = []
+        SwitcherWindowGroups.visit(delivery, isCurrent: { routingGeneration == groupGeneration },
+                                   resolve: { candidates[$0]?.1 }, activate: {
+            visited.append($0)
+            routingGeneration += 1 // A newer Switcher shortcut supersedes this group.
+        })
+        suite.expect(visited == [5], "a new Switcher gesture prevents later group members from raising")
+
         func reading(_ title: String?, bundle: String = first.bundleIdentifier,
                      role: Bool? = true, fullscreen: Bool? = false) -> SwitcherGroupWindowReading {
             .classify(bundleIdentifier: bundle, isWindow: role, isFullscreen: fullscreen, title: title)
@@ -130,6 +140,17 @@ enum SwitcherWindowGroupTests {
                      && switcher.contains("sessionScope != .frontmostApp")
                      && switcher.contains("windowInventory.windowGroupContext"),
                      "group activation is a separate click entry point with switcher availability and inventory guards")
+        let groupActivation = switcher.components(separatedBy: "func activateWindowGroup").dropFirst().first?
+            .components(separatedBy: "func commitSession").first ?? ""
+        suite.expect(groupActivation.contains("let generation = sessionOrigin?.generation")
+                     && groupActivation.contains("self.sessionStartGeneration == generation"),
+                     "the production write guard compares the initiating group's generation against the live tap generation")
+        suite.expect(switcher.contains("sessionOrigin?.displayScope")
+                     && groupActivation.contains("let bounds = windowGroupActivationBounds"),
+                     "group activation uses the same captured display restriction as the current Switcher session")
+        suite.expect(actions.contains("SwitcherSupport.hidesApp(bundleIdentifier: app.bundleIdentifier")
+                     && actions.contains("SwitcherSupport.hidesApp(bundleIdentifier: liveBundle"),
+                     "the group chooser and the final target revalidation honor hidden app rules")
         suite.expect(actions.contains(".optionOnScreenOnly") && actions.contains("kAXRaiseAction")
                      && actions.contains("activeSpaceDidChangeNotification")
                      && actions.contains("publishedWindows(of: target.app")
