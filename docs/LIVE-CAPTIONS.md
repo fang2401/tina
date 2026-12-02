@@ -88,6 +88,9 @@ with its start and end time, the recognition language and the session start.
   written beside the session, and revealed in Finder after export. If the
   filename is in use, Tina adds a number to the new export and preserves the
   existing file, including your edits.
+  Exports need a folder that supports private staging and exclusive renames.
+  For reliable local exports, choose a writable APFS folder on a volume with
+  ownership enabled or use the default save folder.
 - **Copy all text** puts the whole transcript on the clipboard.
 - **Prepare meeting notes…** exports the saved session as local Markdown and
   opens a selectable, structured meeting-notes prompt containing that file's
@@ -164,7 +167,7 @@ account.
 | "Could not read your Mac's sound" | System Settings → Privacy & Security → Screen & System Audio Recording → enable Tina, then try again. |
 | No text but the bar says listening | Check that the app is actually playing audio, that the output is not muted, and that Dictation is on (macOS 14–15). |
 | A recording refuses to start captions | Stop the screen recording first; the two cannot share the tap. |
-| Export fails | Check that the chosen save folder still exists and is writable, then choose it again. |
+| Export fails | In **Settings → Live captions → Save folder**, choose a writable local APFS folder on a volume with ownership enabled or use the default folder. |
 
 ## Related
 

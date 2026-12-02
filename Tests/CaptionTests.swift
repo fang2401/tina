@@ -363,6 +363,8 @@ enum CaptionTests {
         let hub = FeatureStrings.hub(.enUS)
         for language in AppLanguage.allCases {
             let strings = FeatureStrings.captions(language)
+            suite.expect(strings.exportFailed.contains("APFS"),
+                         "\(language.rawValue) export failure identifies a supported local filesystem")
             let mirror = Mirror(reflecting: strings)
             for child in mirror.children {
                 let name = child.label ?? "field"
