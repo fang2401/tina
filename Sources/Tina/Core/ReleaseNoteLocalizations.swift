@@ -58,8 +58,8 @@ enum ReleaseNoteLocalization {
         "Live captions offer optional on-device translation on macOS 15 and later for supported language pairs. The caption bar shows the original text while translation is pending or unavailable. Saved sessions and exports still use the original transcript.": "在 macOS 15 及更高版本上，实时字幕可为受支持的语言组合启用设备端翻译。等待翻译或无法翻译时，字幕条会显示原文。保存的会话和导出文件仍使用原始转录文本。",
         "Prepare meeting notes from a saved caption session by exporting a local Markdown transcript. Tina shows a prompt with the file path and copies it when the clipboard is available. You decide whether to share the transcript.": "可以将已保存的字幕会话导出为本地 Markdown 转录文件，用来准备会议纪要。Tina 会显示包含文件路径的提示词，并在剪贴板可用时复制提示词。是否共享转录文件由你决定。",
         "Caption session exports use distinct locations for separate sessions, even when their display names match.": "各字幕会话会导出到独立的位置，即使显示名称相同也不会共用位置。",
-        "Live captions handle rapid start and stop requests without leaving an old capture running. Speech recognition preserves repeated phrases when final results arrive.": "快速启动和停止实时字幕时，旧的音频捕获会正确结束。语音识别收到最终结果时会保留实际重复说出的短语。",
-        "Caption history reports unreadable sessions and failed autosaves so you can retry. Saving overlapping sessions keeps the other transcripts intact.": "字幕历史会提示无法读取的会话和自动保存失败的情况，方便重试。同时保存多个会话时，其他转录文本也会保留。",
+        "When autosave is enabled, stopping Live Captions saves recognized lines in order, including final results that were still waiting to appear. Repeated phrases stay in the transcript.": "启用自动保存后，停止实时字幕时，已识别的内容会按顺序保存，包括尚未显示的最终结果。实际重复说出的内容也会保留在转录文本中。",
+        "Caption history keeps files with invalid timing and skips them in the session list. You can retry failed saves, and exporting again preserves existing files and your edits.": "字幕历史会保留时间信息无效的文件，但不会在会话列表中显示它们。保存失败时可以重试，再次导出也会保留已有文件及其中的修改。",
 
         // 3.8.1-beta.1
         "Shortcut recording leaves keys that were already held with their original handlers, so mapped keys can release normally.": "录制快捷键时，已按住的按键仍由原来的处理逻辑接收，映射键因此可以正常释放。",
@@ -150,8 +150,8 @@ enum ReleaseNoteLocalization {
         "Live captions offer optional on-device translation on macOS 15 and later for supported language pairs. The caption bar shows the original text while translation is pending or unavailable. Saved sessions and exports still use the original transcript.": "在 macOS 15 及更新版本上，即時字幕可為支援的語言組合啟用裝置端翻譯。等待翻譯或無法翻譯時，字幕列會顯示原文。儲存的工作階段和匯出檔案仍使用原始逐字稿。",
         "Prepare meeting notes from a saved caption session by exporting a local Markdown transcript. Tina shows a prompt with the file path and copies it when the clipboard is available. You decide whether to share the transcript.": "你可以將已儲存的字幕工作階段匯出成所用 Mac 上的 Markdown 逐字稿，藉此準備會議記錄。Tina 會顯示含檔案路徑的提示詞，並在剪貼板可用時加以複製。是否分享逐字稿由你決定。",
         "Caption session exports use distinct locations for separate sessions, even when their display names match.": "各字幕工作階段會匯出至各自的位置，即使顯示名稱相同也不會共用位置。",
-        "Live captions handle rapid start and stop requests without leaving an old capture running. Speech recognition preserves repeated phrases when final results arrive.": "快速啟動和停止即時字幕時，舊的音訊擷取會正常結束。語音辨識收到最終結果時會保留實際重複說出的語句。",
-        "Caption history reports unreadable sessions and failed autosaves so you can retry. Saving overlapping sessions keeps the other transcripts intact.": "字幕記錄會提示無法讀取的工作階段和自動儲存失敗的情況，方便重試。同時儲存多個工作階段時，其他逐字稿也會保留。",
+        "When autosave is enabled, stopping Live Captions saves recognized lines in order, including final results that were still waiting to appear. Repeated phrases stay in the transcript.": "啟用自動儲存後，停止即時字幕時，已辨識的內容會依序儲存，包括尚未顯示的最終結果。實際重複說出的語句也會保留在逐字稿中。",
+        "Caption history keeps files with invalid timing and skips them in the session list. You can retry failed saves, and exporting again preserves existing files and your edits.": "字幕記錄會保留時間資訊無效的檔案，但不會在工作階段清單中顯示。儲存失敗時可以重試，再次匯出也會保留現有檔案及其中的修改。",
 
         // 3.8.1-beta.1
         "Shortcut recording leaves keys that were already held with their original handlers, so mapped keys can release normally.": "錄製快速鍵時，已按住的按鍵仍由原本的處理邏輯接收，映射鍵因此可以正常放開。",

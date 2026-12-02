@@ -21,8 +21,8 @@ here before the version in `Resources/Info.plist` is bumped.
 - Caption session exports use distinct locations for separate sessions, even when their display names match.
 
 ### Fixed
-- Live captions handle rapid start and stop requests without leaving an old capture running. Speech recognition preserves repeated phrases when final results arrive.
-- Caption history reports unreadable sessions and failed autosaves so you can retry. Saving overlapping sessions keeps the other transcripts intact.
+- When autosave is enabled, stopping Live Captions saves recognized lines in order, including final results that were still waiting to appear. Repeated phrases stay in the transcript.
+- Caption history keeps files with invalid timing and skips them in the session list. You can retry failed saves, and exporting again preserves existing files and your edits.
 
 ## [3.8.1-beta.1] - 2026-11-29
 
