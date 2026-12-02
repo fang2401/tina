@@ -132,6 +132,7 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 - **Auto clear clipboard.** Clear the system clipboard after a delay, sleep or lock, while keeping saved history.
 - **Paste as plain text.** Paste without formatting while preserving the original clipboard content.
 - **Shelf.** Park files, text and links near your cursor while dragging, then drop or share them later.
+- **New File in Finder.** Create documents from built-in or custom templates through the Finder context menu. Enable the optional Finder extension in System Settings. See [Finder New File](docs/FINDER-NEW-FILE.md).
 - **Finder shortcuts.** Move files with ⌘X and ⌘V, rename with F2, or paste copied images as PNG files.
 - **Clean URL.** Remove tracking parameters from links, manually or automatically.
 - **Disk image installer.** Install an app from a mounted disk image and eject it, with optional download cleanup. Place an empty `.tina-no-install` file in a build folder to skip prompts for images in that folder and its subfolders. Removing the file restores prompts. Hidden mounts and images in system temporary folders are always skipped. Other visible mounts can prompt, including scripted mounts in unmarked folders. For an untagged image outside Downloads, moving it to Trash requires selecting that option for the current install.
@@ -172,7 +173,7 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 ### Energy and display
 
 - **Keep awake.** Keep your Mac working on a timer, with the lid closed, or while selected apps, power or external displays are present.
-- **Displays.** Control individual displays and brightness, with hardware control where supported, half or quarter steps for the brightness keys, optional extra dimming below a monitor's minimum, software dimming as a fallback, and the volume and mute of a monitor's built-in speakers. Display presets save each display's resolution, brightness, speaker volume and the main display, then restore the arrangement from the panel, a global shortcut, or when a chosen display connects or disconnects.
+- **Displays.** Control individual displays and brightness, with hardware control where supported, half or quarter steps for the brightness keys, optional extra dimming below a monitor's minimum, software dimming as a fallback, and the volume and mute of a monitor's built-in speakers. Display presets save each display's resolution, brightness, speaker volume and the main display, then restore the arrangement from the panel, a global shortcut, or when a chosen display connects or disconnects. Give compatible external monitors a custom name in Energy settings to tell their brightness sliders apart.
 - **Extra brightness.** Use a MacBook Pro XDR display's HDR headroom to go beyond its normal maximum brightness.
 - **Night warmth.** Warm every display after sunset and return to daytime colours in the morning, with an optional bedtime temperature, presets, pause until sunrise and Warmer or Cooler nudges. Uses gamma tables only, asks for no permission, and restores the original colours when turned off.
 - **Bluetooth on sleep.** Disconnect Bluetooth during sleep and restore it on wake only if Tina turned it off.
@@ -232,4 +233,4 @@ See [troubleshooting](docs/TROUBLESHOOTING.md) for launch problems, permissions 
 
 ## License
 
-[MIT](LICENSE). The license covers the source code.
+Tina’s original source code is [MIT-licensed](LICENSE). Imported files marked `GPL-3.0-or-later` retain their [upstream license](LICENSES/GPL-3.0-or-later.txt).

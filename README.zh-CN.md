@@ -230,4 +230,4 @@ Tina 不运营任何托管式的截图／录屏分享或反馈后端。本地的
 
 ## 许可证
 
-[MIT](LICENSE)。许可证覆盖源代码。
+Tina 的原创源代码采用 [MIT 许可证](LICENSE)。标有 `GPL-3.0-or-later` 的上游文件保留其[原许可证](LICENSES/GPL-3.0-or-later.txt)。

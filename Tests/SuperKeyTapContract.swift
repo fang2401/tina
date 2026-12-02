@@ -26,6 +26,7 @@ enum SuperKeyTapContract {
     }
     final class Queue {
         static let main = Queue()
+        static func global(qos: DispatchQoS.QoSClass) -> Queue { main }
         var pending: [() -> Void] = []
         var delayed: [DispatchWorkItem] = []
         func async(execute: @escaping () -> Void) { pending.append(execute) }
@@ -206,6 +207,7 @@ enum SuperKeyTapContract {
         static var runLoopSource: CFRunLoopSource?
         static var drainWatchdog: DispatchWorkItem?
         static var ownedKeyCodes: Set<Int64> = []
+        static var drainGeneration = 0
         static var superState = SuperKeySupport.State()
         static var superKeyTap: CFMachPort?
         static var observingSession = false
@@ -540,9 +542,31 @@ enum SuperKeyTapContract {
         pipeline.send(repeatKey(6))
         suite.expect(deadline?.isCancelled == true && RecordingState.drainWatchdog != nil
                      && !forwarded.contains(6), "an owned repeat refreshes the drain deadline without escaping")
+        let generation = RecordingState.drainGeneration
+        pipeline.send(repeatKey(6))
+        ShortcutRecordingTap.applyKeyboardSnapshot(released: [6], generation: generation)
+        suite.expect(RecordingState.ownedKeyCodes == [6] && RecordingState.tap != nil,
+                     "a stale snapshot never drops ownership after a newer repeat")
+        ShortcutRecordingTap.applyKeyboardSnapshot(released: [], generation: RecordingState.drainGeneration)
+        suite.expect(RecordingState.tap != nil && RecordingState.drainWatchdog != nil,
+                     "a snapshot that finds the key held keeps its drain active")
         pipeline.send(key(6)) // The earlier up was missed; a new physical down is not a repeat.
         suite.expect(RecordingState.tap == nil && forwarded.last == 6 && captured == [2, 3, 6],
                      "a fresh down during drain forwards and discards stale ownership")
+        guard let snapshotPort = CFMachPortCreate(nil, { _, _, _, _ in }, nil, nil) else {
+            suite.expect(false, "the lost-release fixture can allocate its tap")
+            return
+        }
+        RecordingState.tap = snapshotPort
+        _ = ShortcutRecordingTap.begin(capture)
+        pipeline.send(key(6))
+        pipeline.send(key(7))
+        ShortcutRecordingTap.end()
+        ShortcutRecordingTap.applyKeyboardSnapshot(released: [6], generation: RecordingState.drainGeneration)
+        suite.expect(RecordingState.ownedKeyCodes == [7] && RecordingState.tap != nil,
+                     "a current snapshot retires only keys whose releases were lost")
+        ShortcutRecordingTap.applyKeyboardSnapshot(released: [7], generation: RecordingState.drainGeneration)
+        suite.expect(RecordingState.tap == nil, "the last lost release settles the drain")
     }
 
     private static func checkKeyboardWait(_ suite: TestSuite) {

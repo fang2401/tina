@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import ApplicationServices
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
@@ -48,6 +49,7 @@ enum ShortcutRecordingTap {
             observingSession = true
             SessionActivity.shared.onChange { if !$0 { tearDown(); ShortcutCapture.end() } }
         }
+        drainGeneration += 1  // a re-begin owns the drain's next generation
         // A tap the system disabled behind our back reads as dead; rebuild.
         if let tap, !CGEvent.tapIsEnabled(tap: tap) {
             tearDown()
@@ -81,6 +83,7 @@ enum ShortcutRecordingTap {
     static func end() {
         handler = nil
         guard tap != nil else { return }
+        drainGeneration += 1
         if ownedKeyCodes.isEmpty {
             tearDown()
         } else {
@@ -88,15 +91,48 @@ enum ShortcutRecordingTap {
         }
     }
 
-    /// The drain must outlive the key, not the clock: each swallowed
-    /// autorepeat pushes the deadline back, so the tap dies after a second of
-    /// silence instead of mid-hold, where the key's remaining repeats would
-    /// reach the frontmost app as fresh presses of the recorded combination.
+    /// Wait for a quiet period before asking the keyboard about any releases
+    /// that may have been lost during a session switch.
     private static func armDrainWatchdog() {
         drainWatchdog?.cancel()
-        let watchdog = DispatchWorkItem { tearDown() }
+        let watchdog = DispatchWorkItem { watchdogPass() }
         drainWatchdog = watchdog
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: watchdog)
+    }
+
+    /// A lost release must not leave a held key held forever, and a long
+    /// pause between autorepeats must not drop it mid-hold: the deadline asks
+    /// the keyboard itself. A key no longer held has a lost keyUp; a key still
+    /// down keeps the tap up.
+    /// `keyState` waits on a lock the main run loop itself has to service,
+    /// so the read hops off main — a main-thread call here would deadlock
+    /// the app, the same trap `SuperKeyService` documents — and its answer
+    /// comes back to `applyKeyboardSnapshot` under the generation it was
+    /// asked under.
+    private static func watchdogPass() {
+        guard tap != nil, handler == nil, !ownedKeyCodes.isEmpty else { return }
+        let keyCodes = ownedKeyCodes
+        let generation = drainGeneration
+        DispatchQueue.global(qos: .userInitiated).async {
+            let released = keyCodes.filter { !CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) }
+            DispatchQueue.main.async {
+                ShortcutRecordingTap.applyKeyboardSnapshot(released: released, generation: generation)
+            }
+        }
+    }
+
+    /// A new capture or any owned event during the keyboard query invalidates
+    /// its answer. A quiet, current snapshot can retire just the released keys.
+    private static var drainGeneration = 0
+
+    private static func applyKeyboardSnapshot(released: Set<Int64>, generation: Int) {
+        guard tap != nil, handler == nil, generation == drainGeneration else { return }
+        ownedKeyCodes.subtract(released)
+        if ownedKeyCodes.isEmpty {
+            tearDown()
+        } else {
+            armDrainWatchdog()
+        }
     }
 
     private static func tearDown() {
@@ -105,6 +141,7 @@ enum ShortcutRecordingTap {
         ownedKeyCodes.removeAll()
         handler = nil
         resetSuperKey()
+        drainGeneration += 1
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap)
@@ -143,14 +180,16 @@ enum ShortcutRecordingTap {
             ownedKeyCodes.insert(keyCode)
         } else {
             // A new down is not a drain tail, even if an earlier up was lost.
-            ownedKeyCodes.remove(keyCode)
-            if ownedKeyCodes.isEmpty { tearDown() }
+            if ownedKeyCodes.remove(keyCode) != nil {
+                drainGeneration += 1
+                if ownedKeyCodes.isEmpty { tearDown() } else { armDrainWatchdog() }
+            }
             return Unmanaged.passUnretained(event)
         }
 
         guard let handler else {
-            if ownedKeyCodes.isEmpty { tearDown() }
-            else if isRepeat { armDrainWatchdog() }
+            drainGeneration += 1
+            if ownedKeyCodes.isEmpty { tearDown() } else { armDrainWatchdog() }
             return nil
         }
 

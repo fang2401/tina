@@ -539,7 +539,7 @@ def main():
           + "final class Service: Fixture {\nstatic var shared = Service()\n"
           + "".join(declaration(brightness, prefix).replace("private func", "func", 1) for prefix in [
               "    func syncWithPreferences(", "    func stop(",
-              "    private func invalidateSpeakerRoutes(",
+              "    private func acceptRebuildForPublication(", "    private func invalidateSpeakerRoutes(",
               "    private func cancelPendingAudio(",
               "    func requestSpeakers(", "    private func acceptsSpeakerTarget(", "    private func drainPendingAudio(",
               "    private func isCurrentSpeakerChange(", "    private func confirmSliderWrite(",
@@ -630,7 +630,7 @@ def main():
           + "".join(declaration(preview_provider, prefix) for prefix in [
               "    func refreshPreviews(", "    static func captureViaWindowServer(", "    func cachedPreview(",
               "    private func store(", "    private static func rectifiedStripCapture(",
-              "    private static func bitmapCopy(", "    private struct PreviewTarget {",
+              "    private struct PreviewTarget {",
               "    private static func bestWindowMatch(", "    private static func titlesMatch(",
               "    private static func frameDistance("])
           + "}\n")
@@ -835,7 +835,8 @@ def main():
           + declaration(clipboard, "    func updateText(")
           + "".join(declaration(clipboard, prefix).replace("private ", "", 1) for prefix in [
               "    func togglePin(", "    func clearRecent(", "    var recentEntries:", "    var recentEntriesSnapshot:",
-              "    func copy(_ entry:", "    func copy(_ selectedEntries:", "    private func touch(",
+              "    func copy(_ entry:", "    func copy(_ selectedEntries:", "    private func copyRecordingChangeCount(",
+              "    private func touch(",
               "    private var firstRecentIndex:", "    private func normalizeEntryOrder(",
               "    func cancelSearch(", "    func filteredEntries(", "    var filteredQuickEntries:", "    var selectedQuickEntry:",
               "    private func scheduleDeferredSearch(",
@@ -876,6 +877,12 @@ def main():
     write("CommandBarTermination.swift", "import AppKit\nimport Foundation\n"
           + "extension CommandBarTerminationContract {\nfinal class Host: Fixture {\n"
           + declaration("Sources/Tina/App/AppDelegate.swift", "    func applicationShouldTerminate(")
+          + "}\n}\n")
+    feature_runtime = "Sources/Tina/App/FeatureRuntime.swift"
+    write("FinderRelaunch.swift", "import Foundation\n"
+          + "extension CommandBarTerminationContract {\nfinal class RelaunchHost: RelaunchFixture {\n"
+          + declaration(feature_runtime, "    func relaunchApp(")
+          + declaration(feature_runtime, "    func prepareRelaunchIfRequested(")
           + "}\n}\n")
     ports = "Sources/Tina/Services/PortManager/PortManagerService.swift"
     write("PortManagerRefresh.swift", "import Darwin\nimport Foundation\n"
@@ -953,11 +960,13 @@ def main():
               + "}\n")
     write("QuickPaste.swift", "import Foundation\n"
           + "extension ClipboardFeatureTests.QuickPasteHost {\n"
-          + declaration("Sources/Tina/Services/Clipboard/ClipboardHistoryService.swift",
-                        "    private func pasteIntoPreviousApp(").replace("private func", "func", 1)
-          + "".join(declaration("Sources/Tina/Services/Clipboard/ClipboardHistoryService.swift", prefix)
-                    .replace("private func", "func", 1)
-                    for prefix in ["    private func afterShelfLeaves(", "    private func shelfDidLeave("])
+          + "".join(declaration(clipboard, prefix) for prefix in [
+              "    func selectQuickEntry(", "    func copyQuickEntry(_ entry:", "    func copyQuickEntries("])
+          + declaration(clipboard, "    private var anotherWindowHasKeys:").replace("private var", "var", 1)
+          + declaration(clipboard, "    private func pasteIntoPreviousApp(").replace("private func", "func", 1)
+          + "".join(declaration(clipboard, prefix).replace("private func", "func", 1)
+                    for prefix in ["    private func afterShelfLeaves(", "    private func shelfDidLeave(",
+                                   "    private func pasteStillLands("])
           + "}\n")
     write("ClipboardPanelPlacement.swift", "import AppKit\n"
           + "extension ClipboardFeatureTests.PanelPlacementHost {\n"
@@ -1310,7 +1319,7 @@ def main():
             "output: UnsafeMutablePointer<AudioBufferList>) {\n" + callback + "}\n}\n")
     write("MixerUniversalRouting.swift", "import CoreAudio\nimport Foundation\n"
           + "extension MixerUniversalRoutingContract {\n"
-          + declaration(mixer, "struct MixerApp:") + "}\n"
+          + declaration(mixer, "struct MixerApp:") + declaration(mixer, "struct MixerHiddenApp:") + "}\n"
           + "extension MixerUniversalRoutingContract.Mixer {\n"
           + "".join(declaration(mixer, prefix).replace("private ", "", 1) for prefix in [
               "    private var universalOutputDeviceUID:",
@@ -1529,6 +1538,7 @@ def main():
           + "".join(declaration("Sources/Tina/Services/ShortcutRecordingTap.swift", prefix)
                     .replace("private static func", "static func", 1)
                     for prefix in ["    static func begin(", "    static func end()", "    private static func armDrainWatchdog()",
+                                   "    private static func watchdogPass()", "    private static func applyKeyboardSnapshot(",
                                    "    private static func tearDown()", "    static func resetSuperKey()", "    private static func handle("])
             .replace("CGEvent.tapCreate(", "Tap.create(")
             .replace("CGEvent.tapEnable(", "Tap.enable(")
@@ -1654,7 +1664,12 @@ def main():
           + declaration(shelf, "    struct Item:")
           + "var items: [Item] = []\nvar selection: Set<UUID> = []\n"
           + "var activeInternalDragIDs: [UUID] = []\nvar internalDragHoldsPackageContent = false\n"
-          + "static let dragFileQueue = DispatchQueue(label: \"shelf-drag-test\")\n"
+          + "static let fileResolutionQueue = DispatchQueue(label: \"shelf-file-resolution-test\")\n"
+          + "static let menuPreparationQueue = DispatchQueue(label: \"shelf-menu-preparation-test\")\n"
+          + "var pendingFileActions = ShelfActionFlights<ShelfActionRequest>()\n"
+          + "var menuRequests = ShelfContextMenuRequests<ShelfActionRequest, NSEvent>()\n"
+          + "var menuResolution: ShelfFileResolution.Cancellation?\nvar menuApplications: DispatchWorkItem?\n"
+          + "func noteInteraction() {}\n"
           + "weak var internalDragWindow: NSWindow?\nvar internalDragWasMerged = false\n"
           + "var panel: NSWindow?\nvar dockedPanel: NSWindow?\n"
           + "var isPinned = false\nvar isVisible = false\nvar dockedVisible = false\n"
@@ -1663,7 +1678,7 @@ def main():
           + "func beginInteraction() {}\nfunc endInteraction() {}\n"
           + "func toggleBatchExpansion(_ id: UUID) { preconditionFailure() }\n"
           + "func extendSelection(to id: UUID) { preconditionFailure() }\n"
-          + "func toggleSelection(_ id: UUID) { preconditionFailure() }\n"
+          + "func toggleSelection(_ id: UUID) { selection.formSymmetricDifference([id]) }\n"
           + "func removeItems(_ ids: [UUID]) { removed += ids }\n"
           + "var replacements: [Item] = []\nfunc replaceItem(_ item: Item) { replacements.append(item) }\n"
           + "func hide() { floatingClosures += 1; isVisible = false }\n"
@@ -1674,8 +1689,11 @@ def main():
               "    private func item(withID id: UUID)", "    private func item(withID id: UUID,",
               "    func dragItemsForTile(", "    struct PreparedDrag", "    func prepareDrag(",
               "    private static func readDragFiles(", "    func finishPreparingDrag(",
+              "    func resolveActionFiles(", "    private var selectionOrEverything:", "    private func retireMissing(",
+              "    private static func actionLeaves(", "    func resolveTileMenu(", "    private func applyHealedFiles(",
               "    private static func resolvedBookmarkPath(",
-              "    private static func rebookedItem(", "    func pasteboardWriter(",
+              "    private static func resolutionCandidates(", "    private static func applying(",
+              "    func pasteboardWriter(",
               "    func sourceOperationMask("])
           + declaration(shelf, "    func beginInternalDrag(")
           + declaration(shelf, "    func internalDragMoved(")
@@ -1689,6 +1707,8 @@ def main():
           + declaration(shelf_tiles, "    static func rebuildTiles(")
           + "}\nfinal class Tile: TileState {\n"
           + declaration(shelf_tiles, "    fileprivate func updateContent(")
+          + declaration(shelf_tiles, "    override func mouseDown(", scope="final class ShelfTileView:")
+              .replace("override func", "func", 1)
           + declaration(shelf_tiles, "    override func mouseDragged(").replace("override func", "func", 1)
           + declaration(shelf_tiles, "    override func mouseUp(").replace("override func", "func", 1)
           + declaration(shelf_tiles, "    private func cancelDragPreparation(")
@@ -2426,6 +2446,8 @@ def main():
                     for prefix in ["    private var standardPanel:", "    private var iconRowPanel:",
                                    "    private var iconRowPanelSize:"])
           + declaration(switcher, "    private var searchChip:").replace("    private var", "    @ViewBuilder var", 1)
+          + declaration(switcher, "    private var searchChipLabel:").replace("private ", "", 1)
+          + declaration(switcher, "    private var searchChipPlacement:").replace("private ", "", 1)
           + "}\n")
     service = "Sources/Tina/Services/QuickTools/QuickLauncherService.swift"
     view = "Sources/Tina/UI/QuickLauncher/QuickLauncherView.swift"
@@ -2518,7 +2540,9 @@ def main():
     screenshot_service = "Sources/Tina/Services/QuickTools/ScreenshotService.swift"
     write("ScreenshotAutoCopy.swift", "import Foundation\nextension ScreenshotAutoCopyTests {\n"
           + "@MainActor final class Service: State {\n"
-          + declaration(screenshot_service, "    private func autoCopy(").replace("private func", "func", 1)
+          + "".join(declaration(screenshot_service, prefix).replace("private func", "func", 1)
+                    for prefix in ["    private func cancelPendingAutoCopy()",
+                                   "    private func autoCopy("])
           + "}\n}\n")
     write("ScreenshotShortcutCompletion.swift", "import Foundation\n"
           + "extension ScreenshotShareCompletionTests {\n@MainActor final class Uploader: UploadState {\n"
@@ -2543,7 +2567,7 @@ def main():
           + "extension ScreenshotPreviewHoverTests {\nfinal class Controller: State {\n"
           + "".join(declaration(preview, prefix).replace("private func", "func", 1)
                     for prefix in ["    private func hoverChanged(", "    private func scheduleAutoDismiss(",
-                                   "    private func perform("])
+                                   "    private func perform(", "    static func disabledActions("])
           + "}\nstruct Preview {\nlet embedded: Bool\nlet hoverChanged: (Bool) -> Void\n"
           + declaration(preview, "    private func previewHoverChanged(").replace("private func", "func", 1)
           + "}\n}\n")
@@ -3028,6 +3052,11 @@ def main():
           + declaration(self_uninstall, "    private static func removeSudoersRuleIfPresent(")
           + declaration(self_uninstall, "    private static func resetTCC(")
             .replace("private static", "@discardableResult static", 1)
+          + "}\n"
+          + "enum FanControlRemoval {\n"
+          + declaration(fan_control, "    static var hasRegisteredHelperForRemoval:")
+          + declaration(fan_control, "    static func restoreAndUnregisterForRemoval()")
+          + declaration(fan_control, "    private static func unregisterForRemoval(")
           + "}\n}\n")
 
     downloads = "Sources/Tina/Services/Notch/NotchDownloadService.swift"
@@ -3285,8 +3314,51 @@ def main():
     checks = "Tests/Fixtures/QuitProtectionRoutingChecks.swift"
     write("QuitProtectionRouting.swift", "import AppKit\nimport ApplicationServices\nimport Combine\n"
           + "extension QuitProtectionRoutingContract {\n"
+          # Model an active, trusted session; every fixture tap uses a local Mach port.
           + declaration(service, "final class QuitProtectionService:")
+              .replace("tapCreation: EventTap.Creation = .live", "tapCreation: EventTap.Creation = EventTapInstallationTests.localCreation()")
+              .replace("AXIsProcessTrusted()", "true")
           + "}\n" + f'#sourceLocation(file: {json.dumps(checks)}, line: 1)\n'
+          + (ROOT / checks).read_text() + "\n#sourceLocation()\n")
+
+    # The mouse-navigation tap answers the same refusal: its resync has to
+    # replace a tap that ended before the deferred teardown ran, and the
+    # refusal names the tap it released so a newer one is left alone.
+    mouse = "Sources/Tina/Services/MouseNavigation/MouseNavigationService.swift"
+    mouse_start = declaration(mouse, "    private func start()")
+    mouse_stop = declaration(mouse, "    private func stop()")
+    mouse_sync = declaration(mouse, "    func syncWithPreferences()")
+    mouse_refused = declaration(mouse, "    private func tapWasRefused(")
+    if ("tapWasRefused($0)" not in mouse_start
+            or "syncWithPreferences()" not in mouse_refused
+            or "stop()" not in mouse_refused):
+        raise ValueError("Expected the mouse-navigation tap to be released before it is synced again")
+    checks = "Tests/Fixtures/MouseNavigationTapTransitionChecks.swift"
+    write("MouseNavigationTapTransition.swift",
+          "import AppKit\nimport Carbon.HIToolbox\nimport Combine\nimport CoreGraphics\n"
+          + "enum MouseNavigationTapTransitionContract {\n"
+          + "enum AppFeature {\ncase mouseNavigation\nvar isAvailable: Bool { true }\n}\n"
+          + "enum UserDefaults {\n"
+          + 'static let standard = Foundation.UserDefaults(suiteName: "vorss.tests.mouse-nav-transition")!\n}\n'
+          + "final class SessionActivity {\nstatic let shared = SessionActivity()\nlet isActive = true\n}\n"
+          + "}\nextension MouseNavigationTapTransitionContract {\n"
+          + "final class MouseNavigationService {\n"
+          + "let tapCreation: EventTap.Creation\n"
+          + "init(tapCreation: EventTap.Creation) { self.tapCreation = tapCreation }\n"
+          + "var isRunning = false\nvar eventTap: EventTap?\n"
+          + "var passThroughButtons: Set<Int64> = []\nvar keyboardObserver: NSObjectProtocol?\n"
+          + "var webURLHandlers: Set<String> = []\nvar webHandlerObservers: [NSObjectProtocol] = []\n"
+          + "var webHandlerRefreshWork: DispatchWorkItem?\nvar webHandlerRefreshGeneration = 0\n"
+          + "func observeWebHandlerChanges() {}\n"
+          + "static func registeredWebURLHandlers() -> Set<String> { [] }\n"
+          + "func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {\n"
+          + "Unmanaged.passUnretained(event)\n}\n"
+          + mouse_start.replace("private func start()", "func start()", 1)
+              .replace("AXIsProcessTrusted()", "true")
+          + mouse_stop.replace("private func stop()", "func stop()", 1)
+          + mouse_sync.replace("AXIsProcessTrusted()", "true")
+          + mouse_refused.replace("private func tapWasRefused(", "func tapWasRefused(", 1)
+          + "}\n}\n" + f'#sourceLocation(file: {json.dumps(checks)}, line: 1)\n'
           + (ROOT / checks).read_text() + "\n#sourceLocation()\n")
     hud = "Sources/Tina/UI/QuitProtection/QuitProtectionHUD.swift"
     checks = "Tests/Fixtures/QuitProtectionHUDChecks.swift"

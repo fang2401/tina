@@ -13,6 +13,7 @@ struct ShortcutsSettings: View {
     @ObservedObject private var router = SettingsRouter.shared
     @ObservedObject private var audit = ShortcutRegistrationAudit.shared
     @AppStorage(DefaultsKey.keyboardBrightnessShortcutsEnabled) private var keyboardBrightnessShortcutsEnabled = false
+    @AppStorage(DefaultsKey.commandBarDisabledSources) private var commandBarDisabledSources = ""
     @AppStorage(DefaultsKey.keepAwakeShortcut) private var keepAwakeShortcut = GlobalShortcut.keepAwakeDefault.storageValue
     @AppStorage(DefaultsKey.snippetLibraryShortcut) private var snippetLibraryShortcut = GlobalShortcut.snippetLibraryDefault.storageValue
     /// Keyed by group too: brightness has a row in two groups, and each opens on its own.
@@ -261,9 +262,7 @@ struct ShortcutsSettings: View {
                          reservesClearButtonSpace: Bool = false) -> some View {
         let title = role.title(l10n.s)
         let featureTitle = role.feature.hubTitle(l10n.s, hub: hub)
-        let active = hasAssignedShortcut(role) && role.requiredEnableKeys.allSatisfy {
-            UserDefaults.standard.bool(forKey: $0)
-        }
+        let active = shortcutIsActive(role)
         return ShortcutPreferenceRow(
             role: role,
             isEnabled: !role.isKeyboardBrightness || keyboardBrightnessShortcutsEnabled,
@@ -309,24 +308,20 @@ struct ShortcutsSettings: View {
            WindowLayoutAction.shortcutActions.contains(where: { $0.savedShortcut != nil }) {
             return true
         }
-        return roles.contains { role in
-            hasAssignedShortcut(role)
-                && role.requiredEnableKeys.allSatisfy { UserDefaults.standard.bool(forKey: $0) }
+        return roles.contains(where: shortcutIsActive)
+    }
+
+    private func storedShortcutPreference(_ key: String) -> String? {
+        switch key {
+        case DefaultsKey.keepAwakeShortcut: return keepAwakeShortcut
+        case DefaultsKey.snippetLibraryShortcut: return snippetLibraryShortcut
+        case DefaultsKey.commandBarDisabledSources: return commandBarDisabledSources
+        default: return UserDefaults.standard.string(forKey: key)
         }
     }
 
-    private func assignedShortcut(_ role: GlobalShortcutRole) -> GlobalShortcut? {
-        role.assignedShortcut(storedValue: { key in
-            switch key {
-            case DefaultsKey.keepAwakeShortcut: return keepAwakeShortcut
-            case DefaultsKey.snippetLibraryShortcut: return snippetLibraryShortcut
-            default: return UserDefaults.standard.string(forKey: key)
-            }
-        })
-    }
-
-    private func hasAssignedShortcut(_ role: GlobalShortcutRole) -> Bool {
-        assignedShortcut(role) != nil
+    private func shortcutIsActive(_ role: GlobalShortcutRole) -> Bool {
+        role.isActive(storedValue: storedShortcutPreference)
     }
 
     /// A saved combination can start colliding with a macOS shortcut after a
@@ -335,8 +330,8 @@ struct ShortcutsSettings: View {
     /// reported here.
     private func refreshMacOSConflicts() {
         macOSConflicts = Set(availableRoles.compactMap { role in
-            guard !SystemShortcutTakeover.isTakenOver(role.storageKey),
-                  let shortcut = assignedShortcut(role),
+            guard let shortcut = role.assignedShortcut(storedValue: storedShortcutPreference),
+                  !SystemShortcutTakeover.isTakenOver(role.storageKey, for: shortcut),
                   SystemShortcutTakeover.conflictsWithMacOS(shortcut, for: role) else {
                 return nil
             }

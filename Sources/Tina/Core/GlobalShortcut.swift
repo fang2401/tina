@@ -261,6 +261,10 @@ struct GlobalShortcut: Equatable, Hashable {
 
     static let screenRecorderDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_5),
                                                       modifiers: [.control, .option, .command])
+    // The emoji grid's key: the system picker's own ⌃⌘Space, so the person who
+    // takes it over keeps the muscle memory and only the grid changes.
+    static let commandBarEmojiDefault = GlobalShortcut(keyCode: Int64(kVK_Space),
+                                                       modifiers: [.control, .command])
 
     static func saved(for key: String, fallback: GlobalShortcut) -> GlobalShortcut {
         if let raw = UserDefaults.standard.string(forKey: key),
@@ -747,6 +751,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
     case snippetLibrary
     case commandBar
     case commandBarMenus
+    case commandBarEmoji
     case screenRecorder
     case captions
     case typingSounds
@@ -790,6 +795,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .snippetLibrary: return DefaultsKey.snippetLibraryShortcut
         case .commandBar: return DefaultsKey.commandBarShortcut
         case .commandBarMenus: return DefaultsKey.commandBarMenusShortcut
+        case .commandBarEmoji: return DefaultsKey.commandBarEmojiShortcut
         case .screenRecorder: return DefaultsKey.recorderShortcut
         case .captions: return DefaultsKey.captionsShortcut
         case .typingSounds: return DefaultsKey.typingSoundsShortcut
@@ -833,6 +839,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .snippetLibrary: return .snippetLibraryDefault
         case .commandBar: return .commandBarDefault
         case .commandBarMenus: return .commandBarMenusDefault
+        case .commandBarEmoji: return .commandBarEmojiDefault
         case .screenRecorder: return .screenRecorderDefault
         case .captions: return .captionsDefault
         case .typingSounds: return .typingSoundsDefault
@@ -862,6 +869,11 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
 
     /// The switcher's event tap can handle its native combinations without
     /// changing the system takeover setting. Other system actions stay reserved.
+    /// The emoji grid's default key is the system picker's own ⌃⌘Space, but it
+    /// is not pre-permitted: taking the picker's key over is an offer the
+    /// person must accept, so until the claim is held the combination stays
+    /// macOS's and the recorder asks. Permitted ids name shortcuts a feature
+    /// answers without any take-over at all, which the picker's key is not.
     var permittedSystemShortcutIDs: Set<Int32> {
         switch self {
         case .switcher:
@@ -916,6 +928,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .snippetLibrary: return FeatureStrings.snippets(L10n.shared.language).libraryTitle
         case .commandBarMenus: return FeatureStrings.commandBar(L10n.shared.language).kindMenu
         case .commandBar: return FeatureStrings.commandBar(L10n.shared.language).pageTitle
+        case .commandBarEmoji: return FeatureStrings.commandBar(L10n.shared.language).sourceEmoji
         case .screenRecorder: return FeatureStrings.recorder(L10n.shared.language).pageTitle
         case .captions: return FeatureStrings.captions(L10n.shared.language).title
         case .typingSounds: return TypingSoundStrings(L10n.shared.language).title
@@ -988,6 +1001,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .snippetLibrary: return [DefaultsKey.snippetLibraryEnabled]
         case .commandBarMenus: return [DefaultsKey.commandBarMenusShortcutEnabled]
         case .commandBar: return [DefaultsKey.commandBarShortcutEnabled]
+        case .commandBarEmoji: return [DefaultsKey.commandBarEmojiShortcutEnabled]
         case .screenRecorder: return [DefaultsKey.recorderShortcutEnabled]
         case .captions: return [DefaultsKey.captionsEnabled,
                                 DefaultsKey.captionsShortcutEnabled]
@@ -1026,7 +1040,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .scratchpad: return .scratchpad
         case .launchpad: return .launchpad
         case .snippetLibrary: return .textSnippets
-        case .commandBar, .commandBarMenus: return .commandBar
+        case .commandBar, .commandBarMenus, .commandBarEmoji: return .commandBar
         case .screenRecorder: return .screenRecorder
         case .captions: return .captions
         case .typingSounds: return .typingSounds
@@ -1099,9 +1113,15 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
                             storedValue: (String) -> String? = { UserDefaults.standard.string(forKey: $0) })
         -> [GlobalShortcutRole] {
         allCases.filter { role in
-            role.isAvailable(using: isAvailable) && role.requiredEnableKeys.allSatisfy(isOn)
-                && role.assignedShortcut(storedValue: storedValue) != nil
+            role.isAvailable(using: isAvailable) && role.isActive(isOn: isOn, storedValue: storedValue)
         }
+    }
+
+    func isActive(isOn: (String) -> Bool = { UserDefaults.standard.bool(forKey: $0) },
+                  storedValue: (String) -> String? = { UserDefaults.standard.string(forKey: $0) }) -> Bool {
+        guard requiredEnableKeys.allSatisfy(isOn), assignedShortcut(storedValue: storedValue) != nil else { return false }
+        guard self == .commandBarEmoji else { return true }
+        return CommandBarPreferences.isEnabled(.emoji, disabledRaw: storedValue(DefaultsKey.commandBarDisabledSources) ?? "")
     }
 
     /// Every shortcut belonging to an installed feature, including choices
