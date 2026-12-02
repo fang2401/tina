@@ -2113,7 +2113,7 @@ final class AppSwitcher: ObservableObject {
         guard showsWindowGroupShelf, tapIsWanted, closingItemIDs.isEmpty,
               let generation = sessionOrigin?.generation,
               let bounds = windowGroupActivationBounds,
-              let context = windowInventory.windowGroupContext(in: bounds),
+              let context = windowInventory.windowGroupContext(in: bounds, scope: sessionOrigin?.displayScope),
               let group = windowGroups.first(where: { $0.id == id }),
               !group.members.isEmpty else { return }
         endSession()

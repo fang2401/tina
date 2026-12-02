@@ -573,8 +573,9 @@ final class SwitcherWindowInventory {
 }
 
 extension SwitcherWindowInventory {
-    func windowGroupContext(in displayBounds: CGRect) -> SwitcherWindowGroupActions.Context? {
+    func windowGroupContext(in displayBounds: CGRect, scope: WindowEnumerator.DisplayScope? = nil)
+        -> SwitcherWindowGroupActions.Context? {
         guard isReady, !displayBounds.isEmpty else { return nil }
-        return .init(inventory: remembered, displayBounds: displayBounds)
+        return .init(inventory: remembered, displayBounds: displayBounds, scope: scope)
     }
 }

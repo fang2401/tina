@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import CoreGraphics
 import Foundation
 
 enum SwitcherWindowGroupTests {
@@ -78,6 +79,17 @@ enum SwitcherWindowGroupTests {
         })
         suite.expect(visited == [5], "a new Switcher gesture prevents later group members from raising")
 
+        let firstDisplay = CGRect(x: 0, y: 0, width: 1200, height: 1000)
+        let secondDisplay = CGRect(x: 1200, y: 0, width: 1200, height: 600)
+        let spanning = CGRect(x: 875, y: 200, width: 700, height: 700)
+        let displays = [firstDisplay, secondDisplay]
+        suite.expect(SwitcherWindowGroups.containsWindow(spanning, on: firstDisplay, scope: (displays, 0))
+                     && !SwitcherWindowGroups.containsWindow(spanning, on: secondDisplay, scope: (displays, 1)),
+                     "a scoped group assigns a spanning window to the display with the greatest overlap")
+        suite.expect(SwitcherWindowGroups.containsWindow(spanning, on: secondDisplay, scope: nil)
+                     && !SwitcherWindowGroups.containsWindow(spanning, on: firstDisplay, scope: nil),
+                     "without a display filter the group uses the panel display and window midpoint")
+
         func reading(_ title: String?, bundle: String = first.bundleIdentifier,
                      role: Bool? = true, fullscreen: Bool? = false) -> SwitcherGroupWindowReading {
             .classify(bundleIdentifier: bundle, isWindow: role, isFullscreen: fullscreen, title: title)
@@ -145,8 +157,8 @@ enum SwitcherWindowGroupTests {
         suite.expect(groupActivation.contains("let generation = sessionOrigin?.generation")
                      && groupActivation.contains("self.sessionStartGeneration == generation"),
                      "the production write guard compares the initiating group's generation against the live tap generation")
-        suite.expect(switcher.contains("sessionOrigin?.displayScope")
-                     && groupActivation.contains("let bounds = windowGroupActivationBounds"),
+        suite.expect(groupActivation.contains("scope: sessionOrigin?.displayScope")
+                     && actions.contains("SwitcherWindowGroups.containsWindow(frame"),
                      "group activation uses the same captured display restriction as the current Switcher session")
         suite.expect(actions.contains("SwitcherSupport.hidesApp(bundleIdentifier: app.bundleIdentifier")
                      && actions.contains("SwitcherSupport.hidesApp(bundleIdentifier: liveBundle"),

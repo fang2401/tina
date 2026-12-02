@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import CoreGraphics
 import Foundation
 
 /// A window-server ID is only an action target, never a saved identity. Use
@@ -81,6 +82,14 @@ enum SwitcherWindowGroups {
     static let maxGroups = 16
     static let maxMembers = 16
     static let maxNameLength = 80
+
+    static func containsWindow(_ frame: CGRect, on display: CGRect,
+                               scope: (bounds: [CGRect], targetIndex: Int)?) -> Bool {
+        if let scope {
+            return SwitcherSupport.displayIndex(showingMostOf: frame, displayBounds: scope.bounds) == scope.targetIndex
+        }
+        return display.contains(CGPoint(x: frame.midX, y: frame.midY))
+    }
 
     static func sanitized(_ groups: [SwitcherWindowGroup]) -> [SwitcherWindowGroup] {
         var ids = Set<UUID>()

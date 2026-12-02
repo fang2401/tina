@@ -17,8 +17,9 @@ enum SwitcherWindowGroupActions {
     struct Context {
         let windowIDs: [pid_t: [AXUIElement: CGWindowID]]
         let displayBounds: CGRect
+        let scope: WindowEnumerator.DisplayScope?
 
-        init(inventory: WindowEnumerator.WindowList, displayBounds: CGRect) {
+        init(inventory: WindowEnumerator.WindowList, displayBounds: CGRect, scope: WindowEnumerator.DisplayScope?) {
             var windowIDs: [pid_t: [AXUIElement: CGWindowID]] = [:]
             for item in inventory.items {
                 guard let id = item.windowID, let element = inventory.accessibilityElements[id],
@@ -28,6 +29,7 @@ enum SwitcherWindowGroupActions {
             }
             self.windowIDs = windowIDs
             self.displayBounds = displayBounds
+            self.scope = scope
         }
     }
 
@@ -101,7 +103,7 @@ enum SwitcherWindowGroupActions {
                       SwitcherGroupWindowReading.confirm(target.choice.id, read: {
                           readWindow(target.window, bundleIdentifier: liveBundle, deadline: writeDeadline)
                       }, isVisible: {
-                          isCurrent() && onscreenWindows(in: context.displayBounds)?[target.pid]?.contains(id) == true
+                          isCurrent() && onscreenWindows(in: context)?[target.pid]?.contains(id) == true
                       }),
                       ready(target.window),
                       AXUIElementPerformAction(target.window, kAXRaiseAction as CFString) == .success else { return }
@@ -119,7 +121,7 @@ enum SwitcherWindowGroupActions {
 
     private static func targets(in context: Context, bundle: String?, deadline: TimeInterval,
                                 isCurrent: () -> Bool) -> [SwitcherGroupMember: Target]? {
-        guard isCurrent(), let visible = onscreenWindows(in: context.displayBounds) else { return nil }
+        guard isCurrent(), let visible = onscreenWindows(in: context) else { return nil }
         let rules = appRules
         let apps = DispatchQueue.main.sync { WindowEnumerator.runningApplications() }.filter { app in
             app.isRegular && app.pid != ProcessInfo.processInfo.processIdentifier
@@ -190,20 +192,21 @@ enum SwitcherWindowGroupActions {
                          isFullscreen: fullscreen, title: fields[2] as? String)
     }
 
-    private static func onscreenWindows(in displayBounds: CGRect) -> [pid_t: Set<CGWindowID>]? {
+    private static func onscreenWindows(in context: Context) -> [pid_t: Set<CGWindowID>]? {
         // Public proof of visibility; window titles come only from the existing
         // Accessibility grant, not screen recording or window-server names.
-        guard !displayBounds.isEmpty,
-              let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+        guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                    kCGNullWindowID) as? [[String: Any]] else { return nil }
         var result: [pid_t: Set<CGWindowID>] = [:]
+        let scope = context.scope.map { (bounds: $0.bounds, targetIndex: $0.targetIndex) }
         for row in rows {
             guard (row[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
                   let owner = (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
                   let id = (row[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
                   let bounds = row[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-                  displayBounds.contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
+                  SwitcherWindowGroups.containsWindow(frame, on: context.displayBounds, scope: scope)
+            else { continue }
             result[owner, default: []].insert(id)
         }
         return result
