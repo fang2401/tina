@@ -2417,8 +2417,8 @@ def main():
           + "}\nextension SwitcherSearchLayoutTests.Host {\n"
           + "".join(f"typealias {name} = SwitcherSearchLayoutTests.{name}\n"
                     for name in ["SwitcherGrid", "HUDBackdrop", "SwitcherIconStyle", "SwitcherIconRowSurface"])
-          + declaration(switcher, "    var body: some View {", scope="struct SwitcherView: View {")
-              .replace("    var body:", "    @ViewBuilder var body:", 1)
+          + declaration(switcher, "    private var windowPanel: some View {", scope="struct SwitcherView: View {")
+              .replace("    private var windowPanel:", "    @ViewBuilder var body:", 1)
           + "".join(declaration(switcher, prefix).replace("private ", "", 1)
                     for prefix in ["    private var standardPanel:", "    private var iconRowPanel:",
                                    "    private var iconRowPanelSize:"])

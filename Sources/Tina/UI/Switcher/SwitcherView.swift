@@ -84,6 +84,19 @@ struct SwitcherView: View {
     @AppStorage(DefaultsKey.switcherWindowShortcut) private var switcherWindowShortcutStorage = GlobalShortcut.switcherWindowDefault.storageValue
 
     var body: some View {
+        let groups = switcher.windowGroups
+        if groups.isEmpty {
+            windowPanel
+        } else {
+            VStack(spacing: 0) {
+                windowPanel
+                SwitcherWindowGroupShelf(groups: groups, activate: switcher.activateWindowGroup)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var windowPanel: some View {
         if SwitcherSupport.usesIconRowLayout(iconRowMode: iconRowMode,
                                              simpleMode: simpleMode),
            !switcher.windows.isEmpty {

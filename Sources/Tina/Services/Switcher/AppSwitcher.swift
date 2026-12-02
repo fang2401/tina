@@ -40,6 +40,7 @@ final class AppSwitcher: ObservableObject {
 
     @Published private(set) var windows: [SwitcherItem] = []
     @Published private(set) var previews: [CGWindowID: CGImage] = [:]
+    @Published private(set) var windowGroups: [SwitcherWindowGroup] = []
     @Published private(set) var selectedIndex = 0 {
         didSet {
             guard oldValue != selectedIndex else { return }
@@ -2095,6 +2096,43 @@ final class AppSwitcher: ObservableObject {
         selectedIndex = next
     }
 
+    private var showsWindowGroupShelf: Bool { sessionActive && sessionScope != .frontmostApp }
+
+    func loadWindowGroupChoices(completion: @escaping ([SwitcherWindowGroupActions.Choice]?) -> Void) {
+        guard tapIsWanted, let display = (NSApp.keyWindow?.screen ?? NSScreen.withMouse)?.displayID,
+              let context = windowInventory.windowGroupContext(in: CGDisplayBounds(display)) else {
+            completion(nil)
+            return
+        }
+        SwitcherWindowGroupActions.choices(in: context,
+                                          isAllowed: { [weak self] in self?.tapIsWanted == true },
+                                          completion: completion)
+    }
+
+    func activateWindowGroup(_ id: UUID) {
+        guard showsWindowGroupShelf, tapIsWanted, closingItemIDs.isEmpty,
+              let generation = sessionOrigin?.generation,
+              let bounds = windowGroupActivationBounds,
+              let context = windowInventory.windowGroupContext(in: bounds, scope: sessionOrigin?.displayScope),
+              let group = windowGroups.first(where: { $0.id == id }),
+              !group.members.isEmpty else { return }
+        endSession()
+        SwitcherWindowGroupActions.activate(group, in: context, isAllowed: { [weak self] in
+            // The tap consumes newer Switcher shortcuts before AppKit can observe them.
+            guard let self, self.tapIsWanted else { return false }
+            return self.routeLock.withLock { self.sessionStartGeneration == generation }
+        })
+    }
+
+    private var windowGroupActivationBounds: CGRect? {
+        if let scope = sessionOrigin?.displayScope {
+            guard scope.bounds.indices.contains(scope.targetIndex) else { return nil }
+            return scope.bounds[scope.targetIndex]
+        }
+        guard let display = (panel?.screen ?? placementScreen)?.displayID else { return nil }
+        return CGDisplayBounds(display)
+    }
+
     /// Activates the current selection. Also used by the panel on click.
     func commitSession() {
         guard sessionActive else { return }
@@ -2226,6 +2264,7 @@ final class AppSwitcher: ObservableObject {
         sessionWindowServerSnapshot = nil
         windows = []
         previews = [:]
+        if !windowGroups.isEmpty { windowGroups = [] }
         selectedIndex = 0
         grid = .empty
         iconRowLayout = .empty
@@ -2315,10 +2354,15 @@ final class AppSwitcher: ObservableObject {
     }
 
     private func showPanel() {
+        // Snapshot once, not when a hotkey moves selection or resizes the panel.
+        if showsWindowGroupShelf,
+           let data = UserDefaults.standard.data(forKey: DefaultsKey.switcherWindowGroups) {
+            windowGroups = SwitcherWindowGroups.decode(data)
+        }
         let panel = ensurePanel()
         panel.hasShadow = !usesIconRowLayout
         hoverAnchor = NSEvent.mouseLocation
-        panel.setFrame(centeredFrame(for: currentPanelSize), display: true)
+        panel.setFrame(centeredFrame(for: displayedPanelSize), display: true)
         panel.invalidateShadow()
         let animationBehavior = panel.animationBehavior
         panel.animationBehavior = .none
@@ -2349,11 +2393,18 @@ final class AppSwitcher: ObservableObject {
     /// that animation when browsing changes the panel width.
     private func resizePanel(animated: Bool = true) {
         guard let panel else { return }
-        let frame = centeredFrame(for: currentPanelSize)
+        let frame = centeredFrame(for: displayedPanelSize)
         panel.hasShadow = !usesIconRowLayout
         guard panel.frame != frame else { return }
         panel.setFrame(frame, display: true, animate: panel.isVisible && animated)
         panel.invalidateShadow()
+    }
+
+    private var displayedPanelSize: CGSize {
+        let size = currentPanelSize
+        guard !windowGroups.isEmpty else { return size }
+        return CGSize(width: max(size.width, SwitcherWindowGroupShelf.minWidth),
+                      height: size.height + SwitcherWindowGroupShelf.height)
     }
 
     private var currentPanelSize: CGSize {

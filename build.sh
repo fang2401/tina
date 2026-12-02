@@ -590,6 +590,7 @@ if (( TEST )); then
         Sources/Tina/Core/WindowMaximizerExclusionStrings.swift
         Sources/Tina/Core/DiskExclusionStrings.swift
         Sources/Tina/Core/SwitcherAppRulesStrings.swift
+        Sources/Tina/Core/SwitcherWindowGroupStrings.swift
         Sources/Tina/Services/QuickTools/QuickToolsSupport.swift
         Sources/Tina/Services/CommandBar/CommandBarSupport.swift
         Sources/Tina/Services/CommandBar/CommandBarPreferences.swift
@@ -644,6 +645,7 @@ if (( TEST )); then
         Sources/Tina/Services/FocusFollowsMouse/FocusFollowsMouseSupport.swift
         Sources/Tina/Services/AssistiveKeyboard.swift
         Sources/Tina/Services/Switcher/SwitcherModels.swift
+        Sources/Tina/Services/Switcher/SwitcherWindowGroups.swift
         Sources/Tina/Services/Switcher/WindowServerCaptureQueue.swift
         Sources/Tina/Services/Switcher/SwitcherSupport.swift
         Sources/Tina/Services/Switcher/SwitcherExclusiveFullscreenWatch.swift

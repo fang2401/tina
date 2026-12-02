@@ -69,6 +69,8 @@ struct SwitcherSettings: View {
                         .disabled(!switcherEnabled)
                 }
                 if AppFeature.switcher.isAvailable {
+                    SwitcherWindowGroupSettings()
+                        .disabled(!switcherEnabled)
                     WindowPreviewsCard(sizeKey: DefaultsKey.switcherPreviewSize,
                                        excludedAppsKey: DefaultsKey.switcherPreviewExcludedApps)
                 }

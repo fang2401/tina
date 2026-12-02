@@ -302,6 +302,7 @@ enum SwitcherHoverSelectionTests {
         var windows: [SwitcherItem] = []
         var sessionItems: [SwitcherItem] = []
         var previews: [CGWindowID: CGImage] = [:]
+        var windowGroups: [SwitcherWindowGroup] = []
         var previewCaptureTask: Task<Void, Never>?
         var pendingPreviewUpdates: [CGWindowID: CGImage] = [:]
         var previewBatchWorkItem: DispatchWorkItem?
@@ -620,6 +621,7 @@ enum SwitcherHoverSelectionTests {
         suite.expect(normal.sessionActive && normal.selectedIndex == 3
                      && normal.windows[3].id == selectedID && normal.closingItemIDs.isEmpty,
                      "a normal close removes only its window and preserves the selected identity")
+        normal.windowGroups = [.init(name: "Project")]
         normal.closeSelectedWindow()
         normal.commitSession()
         let nextID = normal.windows[4].id
@@ -628,6 +630,8 @@ enum SwitcherHoverSelectionTests {
         Queue.advance(to: 0.4)
         suite.expect(Activator.activated == [nextID] && !normal.sessionActive,
                      "closing the selection advances it and resumes a pending release in the same session")
+        suite.expect(normal.windowGroups.isEmpty,
+                     "finishing ordinary keyboard selection releases the session's window-group snapshot")
         let retrying = fresh()
         let retryTarget = retrying.windows[2]
         retrying.closeWindow(retryTarget)

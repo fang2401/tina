@@ -133,6 +133,8 @@ enum SettingsBackupSupport {
         // Account labels are meaningless without their Keychain secrets, which
         // a settings file cannot carry.
         DefaultsKey.totpAccountsData,
+        // Group names and window titles are private to this Mac.
+        DefaultsKey.switcherWindowGroups,
         // Physical monitor UUIDs only have meaning on the originating Mac.
         DefaultsKey.windowCustomZoneLayouts,
         DefaultsKey.displaysSwitchedOff,

@@ -571,3 +571,11 @@ final class SwitcherWindowInventory {
         onReady?(refreshedItems)
     }
 }
+
+extension SwitcherWindowInventory {
+    func windowGroupContext(in displayBounds: CGRect, scope: WindowEnumerator.DisplayScope? = nil)
+        -> SwitcherWindowGroupActions.Context? {
+        guard isReady, !displayBounds.isEmpty else { return nil }
+        return .init(inventory: remembered, displayBounds: displayBounds, scope: scope)
+    }
+}
