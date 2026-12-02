@@ -13,6 +13,7 @@ enum CaptionRecognizerLifecycleTests {
         let queue = DispatchQueue(label: "test.captions.retry")
         var stopped = false
         var request: NSObject? = NSObject()
+        var rotationTimer: DispatchSourceTimer?
         var consecutiveRestarts = 0
         var currentPartial = "speculative"
         var onPartial: ((String) -> Void)?
@@ -20,7 +21,14 @@ enum CaptionRecognizerLifecycleTests {
         var flushed = 0
         var starts = 0
         var ends = 0
-        func flushPartial() { flushed += 1 }
+        var onFlush: (() -> Void)?
+        func flushPartial() {
+            if !currentPartial.isEmpty {
+                flushed += 1
+                currentPartial = ""
+                DispatchQueue.main.async { self.onFlush?() }
+            }
+        }
         func endCurrentRequest() { ends += 1; request = nil }
         func beginRequest() { starts += 1; request = NSObject() }
     }
@@ -49,8 +57,21 @@ enum CaptionRecognizerLifecycleTests {
             failed.handle(error: NSError(domain: "kAFAssistantErrorDomain", code: 203),
                           generation: ObjectIdentifier(failed.request!))
         }
+        let draining = Recognizer()
+        var events: [String] = []
+        draining.onFlush = { events.append("partial") }
+        draining.queue.async {
+            DispatchQueue.main.async { events.append("final") }
+        }
+        draining.stop { events.append("complete") }
+        let cancelled = Recognizer()
+        cancelled.stop()
         let deadline = Date().addingTimeInterval(0.6)
         while Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        suite.expect(events == ["final", "partial", "complete"],
+                     "recognizer completes Stop after delivering queued finals and the partial on main")
+        suite.expect(cancelled.queue.sync { cancelled.stopped && cancelled.ends == 1 && cancelled.flushed == 0 },
+                     "recognizer cancellation does not flush speculative speech")
         suite.expect(stale.queue.sync { stale.starts == 0 && stale.ends == 0 },
                      "a delayed retry cannot replace an already rotated request")
         suite.expect(duplicate.queue.sync { duplicate.starts == 1 && duplicate.ends == 1 },

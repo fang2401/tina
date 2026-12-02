@@ -102,19 +102,19 @@ final class CaptionRecognizer: @unchecked Sendable {
         beginRequest()
     }
 
-    /// Stops taking new audio and releases the open request. The partial line
-    /// is committed first; the final callback is not awaited, so stopping is
-    /// immediate even when the engine is slow to answer.
-    func stop() {
+    /// Stop is ordered behind accepted results on the recognizer queue. A
+    /// completion opts into flushing the remaining partial and is delivered on
+    /// main after every final already queued there. It never waits for Speech.
+    func stop(afterFinals completion: (() -> Void)? = nil) {
         queue.async { [self] in
-            guard !stopped else { return }
-            stopped = true
-            rotationTimer?.cancel()
-            rotationTimer = nil
-            flushPartial()
-            endCurrentRequest()
-            request = nil
-            task = nil
+            if !stopped {
+                stopped = true
+                rotationTimer?.cancel()
+                rotationTimer = nil
+                if completion != nil { flushPartial() }
+                endCurrentRequest()
+            }
+            if let completion { DispatchQueue.main.async { completion() } }
         }
     }
 
@@ -215,6 +215,7 @@ final class CaptionRecognizer: @unchecked Sendable {
 
     private func handle(error: Error, generation: ObjectIdentifier) {
         guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
+            currentPartial = ""
             DispatchQueue.main.async { [weak self] in self?.onFailure?(.denied) }
             return
         }
@@ -222,8 +223,8 @@ final class CaptionRecognizer: @unchecked Sendable {
         let isEngineError = nsError.domain == "kAFAssistantErrorDomain"
         // 1101/216 are requests we closed; rotation already handled them.
         if isEngineError, [1101, 216].contains(nsError.code) { return }
-        // A failed hypothesis is not a confirmed transcript. Clear both the
-        // request and service copy so Stop during a retry cannot persist it.
+        // Discard the failed hypothesis so Stop during a retry cannot persist
+        // it, and clear the displayed line.
         currentPartial = ""
         DispatchQueue.main.async { [weak self] in self?.onPartial?("") }
         // 1110: no speech was recognized; 203: the engine asks for a retry.

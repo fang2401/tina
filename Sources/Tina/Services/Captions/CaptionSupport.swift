@@ -14,13 +14,28 @@ struct CaptionSegment: Codable, Equatable, Identifiable {
     var text: String
 
     init(id: UUID = UUID(), start: TimeInterval, end: TimeInterval, text: String) {
-        let safeStart = start.isFinite ? max(0, start) : 0
-        let safeEnd = end.isFinite ? max(safeStart, end) : safeStart
+        let safeStart = CaptionSupport.isValidTime(start) ? start : 0
+        let safeEnd = CaptionSupport.isValidTime(end) ? max(safeStart, end) : safeStart
         self.id = id
         self.start = safeStart
         self.end = safeEnd
         self.text = CaptionSupport.normalizedText(text)
     }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let start = try values.decode(TimeInterval.self, forKey: .start)
+        let end = try values.decode(TimeInterval.self, forKey: .end)
+        guard CaptionSupport.isValidTime(start), CaptionSupport.isValidTime(end), start <= end else {
+            throw InvalidTiming()
+        }
+        id = try values.decode(UUID.self, forKey: .id)
+        self.start = start
+        self.end = end
+        text = try values.decode(String.self, forKey: .text)
+    }
+
+    struct InvalidTiming: Error {}
 
     var isEmpty: Bool { text.isEmpty }
 }
@@ -138,17 +153,21 @@ enum CaptionSupport {
         return result
     }
 
+    static func isValidTime(_ seconds: TimeInterval) -> Bool {
+        seconds >= 0 && Int64(exactly: seconds.rounded(.down)) != nil
+    }
+
     static func clock(_ seconds: TimeInterval) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
-        return String(format: "%02d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+        let total = Int64(isValidTime(seconds) ? seconds.rounded(.down) : 0)
+        return String(format: "%02lld:%02lld:%02lld", total / 3600, (total % 3600) / 60, total % 60)
     }
 
     /// SRT's comma before the milliseconds is the format, not a locale choice.
     static func srtTimestamp(_ seconds: TimeInterval) -> String {
-        let clamped = max(0, seconds)
+        let clamped = isValidTime(seconds) ? seconds : 0
         let milliseconds = Int((clamped - clamped.rounded(.down)) * 1000)
-        let total = Int(clamped.rounded(.down))
-        return String(format: "%02d:%02d:%02d,%03d",
+        let total = Int64(clamped.rounded(.down))
+        return String(format: "%02lld:%02lld:%02lld,%03d",
                       total / 3600, (total % 3600) / 60, total % 60,
                       min(999, max(0, milliseconds)))
     }
@@ -309,6 +328,26 @@ struct CaptionFinalDeduplicator {
     }
 }
 
+/// Keeps the selected session available if its history folder rejects exports.
+struct CaptionExportRequest {
+    enum Destination { case saveFolder, defaultFolder }
+
+    let session: CaptionSession
+    let format: CaptionExportFormat
+    let saveStore: CaptionSessionStore
+    let defaultStore: CaptionSessionStore
+
+    var canRetryInDefaultFolder: Bool {
+        saveStore.directory.resolvingSymlinksInPath().standardizedFileURL
+            != defaultStore.directory.resolvingSymlinksInPath().standardizedFileURL
+    }
+
+    func publish(to destination: Destination) throws -> URL? {
+        let store = destination == .saveFolder ? saveStore : defaultStore
+        return try store.export(session, as: format)
+    }
+}
+
 /// Reads and writes sessions in one folder. The default folder is inside the
 /// app's Application Support directory; a chosen folder is read and written
 /// through the bookmark its chooser stored.
@@ -316,6 +355,10 @@ struct CaptionSessionStore {
     let directory: URL
     private let fileManager: FileManager
     private let fileIOHook: CaptionSessionFileIO.RenameHook?
+    private struct SessionIdentity: Decodable {
+        let id: UUID
+        let startedAt: Date
+    }
 
     init(
         directory: URL = CaptionSessionStore.defaultDirectory,
@@ -400,11 +443,12 @@ struct CaptionSessionStore {
         return try io.url(for: name, preferredDirectory: directory)
     }
 
-    func loadAll(limit: Int? = nil) -> [CaptionSession] {
+    func loadAll(limit: Int? = nil, onInvalidTiming: () -> Void = {}) -> [CaptionSession] {
         guard let io = try? CaptionSessionFileIO(directory: directory, hook: fileIOHook) else { return [] }
         let includeRecovery = (try? io.lockNamespace(create: false)) == true
         var seen = Set<UUID>()
-        let sessions = ((try? ownedFiles(io, strictRecovery: false, includeRecovery: includeRecovery)) ?? [])
+        let sessions = ((try? ownedFiles(io, strictRecovery: false, includeRecovery: includeRecovery,
+                                         onInvalidTiming: onInvalidTiming)) ?? [])
             .map(\.session)
             .filter { seen.insert($0.id).inserted }
             .sorted { $0.startedAt > $1.startedAt }
@@ -445,12 +489,20 @@ struct CaptionSessionStore {
     }
 
     /// A managed name and decoded ownership must describe the same held file.
-    private func ownedSession(name: String, data: Data) -> CaptionSession? {
-        guard name.hasPrefix("caption-"), name.hasSuffix(".json"),
-            let session = try? Self.decoder().decode(CaptionSession.self, from: data),
-            session.hasContent, matchesManagedName(name, session: session)
-        else { return nil }
-        return session
+    private func ownedSession(name: String, data: Data, onInvalidTiming: () -> Void = {}) -> CaptionSession? {
+        guard couldMatchManagedName(name, id: nil) else { return nil }
+        do {
+            let session = try Self.decoder().decode(CaptionSession.self, from: data)
+            return session.hasContent && matchesManagedName(name, session: session) ? session : nil
+        } catch is CaptionSegment.InvalidTiming {
+            if let identity = try? Self.decoder().decode(SessionIdentity.self, from: data),
+               matchesManagedName(name, id: identity.id, startedAt: identity.startedAt) {
+                onInvalidTiming()
+            }
+            return nil
+        } catch {
+            return nil
+        }
     }
 
     private func forEachRecovery(
@@ -477,13 +529,17 @@ struct CaptionSessionStore {
     private static let legacyNamePattern = #"^caption-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[0-9A-F]{8}\.json$"#
 
     private func matchesManagedName(_ name: String, session: CaptionSession) -> Bool {
-        if name == fileName(for: session) { return true }
+        matchesManagedName(name, id: session.id, startedAt: session.startedAt)
+    }
+
+    private func matchesManagedName(_ name: String, id: UUID, startedAt: Date) -> Bool {
+        if name == "caption-\(id.uuidString).json" { return true }
         // Historical names used local wall time and the first eight UUID digits.
         // Parse strictly, then check that startedAt could produce that wall time
         // in a supported fixed-offset timezone, independently of the current zone.
         guard
             name.range(of: Self.legacyNamePattern, options: .regularExpression) != nil,
-            name.hasSuffix("-\(session.id.uuidString.prefix(8)).json")
+            name.hasSuffix("-\(id.uuidString.prefix(8)).json")
         else { return false }
         let stamp = String(name.dropFirst("caption-".count).prefix(17))
         let formatter = DateFormatter()
@@ -495,12 +551,12 @@ struct CaptionSessionStore {
         guard let wallTime = formatter.date(from: stamp), formatter.string(from: wallTime) == stamp else {
             return false
         }
-        let offset = wallTime.timeIntervalSince1970 - floor(session.startedAt.timeIntervalSince1970)
+        let offset = wallTime.timeIntervalSince1970 - floor(startedAt.timeIntervalSince1970)
         guard offset.isFinite, abs(offset) <= 18 * 3600,
             let zone = TimeZone(secondsFromGMT: Int(offset))
         else { return false }
         formatter.timeZone = zone
-        return formatter.string(from: session.startedAt) == stamp
+        return formatter.string(from: startedAt) == stamp
     }
 
     private struct OwnedFile {
@@ -511,12 +567,12 @@ struct CaptionSessionStore {
 
     private func ownedFiles(
         _ io: CaptionSessionFileIO, strictRecovery: Bool = true,
-        includeRecovery: Bool = true
+        includeRecovery: Bool = true, onInvalidTiming: () -> Void = {}
     ) throws -> [OwnedFile] {
         var publicFiles: [OwnedFile] = []
         for name in try io.names() where name.hasPrefix("caption-") && name.hasSuffix(".json") {
             guard let entry = try? io.openEntry(name),
-                let session = ownedSession(name: name, data: entry.data)
+                let session = ownedSession(name: name, data: entry.data, onInvalidTiming: onInvalidTiming)
             else { continue }
             publicFiles.append(OwnedFile(name: name, session: session, recoveryTransaction: nil))
         }
@@ -554,8 +610,7 @@ struct CaptionSessionStore {
     }
 
     /// The export sits beside the session it came from, so Reveal in Finder
-    /// always has one place to show. It never overwrites an earlier export
-    /// made by a different session in the same second; the full id keeps names apart.
+    /// always has one place to show. This is the preferred name for the first export.
     func exportURL(
         for session: CaptionSession, as format: CaptionExportFormat,
         timeZone: TimeZone = .current
@@ -574,8 +629,9 @@ struct CaptionSessionStore {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = exportURL(for: session, as: format, timeZone: timeZone)
         let text = CaptionSupport.export(session, as: format, timeZone: timeZone)
-        try text.write(to: url, atomically: true, encoding: .utf8)
-        return url
+        let io = try CaptionSessionFileIO(directory: directory, hook: fileIOHook)
+        let name = try io.publishExport(Data(text.utf8), preferredName: url.lastPathComponent)
+        return try io.url(for: name, preferredDirectory: directory)
     }
 
     /// New files use full identity only: no timezone, timestamp or short-ID collisions.

@@ -255,15 +255,18 @@ def main():
           + "final class Recognizer: Fixture, @unchecked Sendable {\n"
           + "".join(declaration("Sources/Tina/Services/Captions/CaptionRecognizer.swift", prefix)
                     .replace("    private ", "    ", 1) for prefix in [
-                        "    private func handle(error:", "    private func scheduleRestart("])
+                        "    func stop(afterFinals", "    private func handle(error:", "    private func scheduleRestart("])
           + "}\n}\n")
     captions = "Sources/Tina/Services/Captions/CaptionService.swift"
+    write("CaptionExportPrompt.swift", "import Foundation\nextension CaptionMeetingNotesTests {\n"
+          + declaration("Sources/Tina/UI/CaptionMeetingNotesPrompt.swift", "enum CaptionExportPrompt {")
+          + "}\n")
     write("CaptionPersistence.swift", "import Foundation\n"
           + "extension CaptionPersistenceTests {\nfinal class Service: Fixture {\n"
           + "".join(declaration(captions, prefix).replace("    private ", "    ", 1)
                     for prefix in ["    func stop()", "    private func finalizeSession()",
                                    "    private func persistIncrementally(", "    func refreshRecent()",
-                                   "    func export(", "    func delete(", "    func clearHistory()",
+                                   "    func exportRequest(", "    func delete(", "    func clearHistory()",
                                    "    func needsSaveRetry(", "    func retrySave(",
                                    "    private func storageNotice("])
           + "}\n}\n")
@@ -279,7 +282,7 @@ def main():
                                    "    private func beginListening(", "    private func canContinueStart(",
                                    "    private func bind(",
                                    "    func stop()", "    private func fail(",
-                                   "    private func teardown(", "    private func commitLiveLine("])
+                                   "    private func teardown("])
           + "}\n}\n")
     write("RecorderSystemAudioTapLifecycle.swift", "import CoreAudio\nimport Foundation\n"
           + "extension RecorderSystemAudioTapLifecycleTests {\nfinal class Tap: Fixture, @unchecked Sendable {\n"
