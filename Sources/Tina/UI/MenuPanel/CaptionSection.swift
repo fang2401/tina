@@ -23,6 +23,7 @@ struct CaptionSection: View {
                 statusRow
                 if let notice = service.notice {
                     Text(notice)
+                        .textSelection(.enabled)
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
@@ -106,7 +107,10 @@ struct CaptionSection: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                ForEach(Array(service.recentSessions.prefix(4))) { session in
+                ForEach(service.recentSessions.filter { service.needsSaveRetry($0) }) { session in
+                    sessionRow(session)
+                }
+                ForEach(Array(service.recentSessions.filter { !service.needsSaveRetry($0) }.prefix(4))) { session in
                     sessionRow(session)
                 }
             }
@@ -128,6 +132,10 @@ struct CaptionSection: View {
             }
             Spacer(minLength: 6)
             Menu {
+                if service.needsSaveRetry(session) {
+                    Button(strings.retrySave) { service.retrySave(session) }
+                    Divider()
+                }
                 Button(strings.exportSRT) { export(session, .srt) }
                 Button(strings.exportMarkdown) { export(session, .markdown) }
                 Button(strings.exportPlainText) { export(session, .plainText) }

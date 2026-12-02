@@ -13,7 +13,7 @@ enum CaptionLifecycleTests {
         struct Feature { var isAvailable = true }
     }
     enum UserDefaults {
-        static let standard = Foundation.UserDefaults(suiteName: "TinaTests.CaptionLifecycle")!
+        static let standard = Foundation.UserDefaults(suiteName: "com.tina.tests.caption-lifecycle")!
     }
     enum SFSpeechRecognizer {
         enum Authorization { case authorized, notDetermined, denied, restricted }
@@ -152,7 +152,7 @@ enum CaptionLifecycleTests {
 
     @MainActor private static func exercise(_ suite: TestSuite) async {
         UserDefaults.standard.set(true, forKey: DefaultsKey.captionsEnabled)
-        defer { UserDefaults.standard.removePersistentDomain(forName: "TinaTests.CaptionLifecycle") }
+        defer { UserDefaults.standard.removePersistentDomain(forName: "com.tina.tests.caption-lifecycle") }
 
         let gate = ScreenRecorderService.shared
         for phase in [Service.Phase.starting, .listening, .stopping] {
