@@ -52,6 +52,15 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.9.0
+        "Save named window groups in Switcher settings and raise matching windows in the order you choose. Remove unavailable members from a group. Group data stays on this Mac.": "可在切换器设置中保存命名的窗口组，并按指定顺序将匹配的窗口置于前台。可以从窗口组中移除不可用的成员。窗口组数据仅保存在这台 Mac 上。",
+        "Typing Sounds plays optional keyboard and click sounds. Choose a bundled or imported sound pack, select an output device, adjust volume, and exclude individual apps.": "打字音效可选择播放键盘声和鼠标点击声。可以使用内置音效包或导入自己的音效包、选择输出设备、调节音量，并排除指定 App。",
+        "Live captions offer optional on-device translation on macOS 15 and later for supported language pairs. The caption bar shows the original text while translation is pending or unavailable. Saved sessions and exports still use the original transcript.": "在 macOS 15 及更高版本上，实时字幕可为受支持的语言组合启用设备端翻译。等待翻译或无法翻译时，字幕条会显示原文。保存的会话和导出文件仍使用原始转录文本。",
+        "Prepare meeting notes from a saved caption session by exporting a local Markdown transcript. Tina shows a prompt with the file path and copies it when the clipboard is available. You decide whether to share the transcript.": "可以将已保存的字幕会话导出为本地 Markdown 转录文件，用来准备会议纪要。Tina 会显示包含文件路径的提示词，并在剪贴板可用时复制提示词。是否共享转录文件由你决定。",
+        "Caption session exports use distinct locations for separate sessions, even when their display names match.": "各字幕会话会导出到独立的位置，即使显示名称相同也不会共用位置。",
+        "Live captions handle rapid start and stop requests without leaving an old capture running. Speech recognition preserves repeated phrases when final results arrive.": "快速启动和停止实时字幕时，旧的音频捕获会正确结束。语音识别收到最终结果时会保留实际重复说出的短语。",
+        "Caption history reports unreadable sessions and failed autosaves so you can retry. Saving overlapping sessions keeps the other transcripts intact.": "字幕历史会提示无法读取的会话和自动保存失败的情况，方便重试。同时保存多个会话时，其他转录文本也会保留。",
+
         // 3.8.1-beta.1
         "Shortcut recording leaves keys that were already held with their original handlers, so mapped keys can release normally.": "录制快捷键时，已按住的按键仍由原来的处理逻辑接收，映射键因此可以正常释放。",
         "Launch Items can change future login behavior on macOS installations that provide stock system agents through Apple Cryptex links.": "即使 macOS 通过 Apple Cryptex 链接提供系统自带的启动代理，也可以在启动项中更改自己的代理在以后登录时的状态。",
@@ -135,6 +144,15 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.9.0
+        "Save named window groups in Switcher settings and raise matching windows in the order you choose. Remove unavailable members from a group. Group data stays on this Mac.": "可在切換器設定中儲存命名的視窗群組，並依指定順序將符合的視窗帶到前景。可以從群組中移除無法使用的成員。群組資料僅儲存在這部 Mac 上。",
+        "Typing Sounds plays optional keyboard and click sounds. Choose a bundled or imported sound pack, select an output device, adjust volume, and exclude individual apps.": "打字音效可選擇播放鍵盤聲和滑鼠點擊聲。你可以使用內建音效包或匯入自己的音效包、選擇輸出裝置、調整音量，並排除指定 App。",
+        "Live captions offer optional on-device translation on macOS 15 and later for supported language pairs. The caption bar shows the original text while translation is pending or unavailable. Saved sessions and exports still use the original transcript.": "在 macOS 15 及更新版本上，即時字幕可為支援的語言組合啟用裝置端翻譯。等待翻譯或無法翻譯時，字幕列會顯示原文。儲存的工作階段和匯出檔案仍使用原始逐字稿。",
+        "Prepare meeting notes from a saved caption session by exporting a local Markdown transcript. Tina shows a prompt with the file path and copies it when the clipboard is available. You decide whether to share the transcript.": "你可以將已儲存的字幕工作階段匯出成所用 Mac 上的 Markdown 逐字稿，藉此準備會議記錄。Tina 會顯示含檔案路徑的提示詞，並在剪貼板可用時加以複製。是否分享逐字稿由你決定。",
+        "Caption session exports use distinct locations for separate sessions, even when their display names match.": "各字幕工作階段會匯出至各自的位置，即使顯示名稱相同也不會共用位置。",
+        "Live captions handle rapid start and stop requests without leaving an old capture running. Speech recognition preserves repeated phrases when final results arrive.": "快速啟動和停止即時字幕時，舊的音訊擷取會正常結束。語音辨識收到最終結果時會保留實際重複說出的語句。",
+        "Caption history reports unreadable sessions and failed autosaves so you can retry. Saving overlapping sessions keeps the other transcripts intact.": "字幕記錄會提示無法讀取的工作階段和自動儲存失敗的情況，方便重試。同時儲存多個工作階段時，其他逐字稿也會保留。",
+
         // 3.8.1-beta.1
         "Shortcut recording leaves keys that were already held with their original handlers, so mapped keys can release normally.": "錄製快速鍵時，已按住的按鍵仍由原本的處理邏輯接收，映射鍵因此可以正常放開。",
         "Launch Items can change future login behavior on macOS installations that provide stock system agents through Apple Cryptex links.": "即使 macOS 透過 Apple Cryptex 連結提供系統內建的啟動代理程式，也可以在啟動項目中變更自己的代理程式在之後登入時的狀態。",
