@@ -44,7 +44,14 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     @Published private(set) var phase: Phase = .idle
     /// The newest partial or final line. Empty while silent, which is what
     /// fades the bar after `CaptionSupport.silenceFadeSeconds`.
-    @Published private(set) var liveText = ""
+    @Published private(set) var liveText = "" {
+        didSet {
+            if liveText != oldValue { liveTextRevision &+= 1 }
+        }
+    }
+    // A repeated line can return after another line or silence; equal text
+    // alone cannot tell an old translation response from the current one.
+    private(set) var liveTextRevision: UInt64 = 0
     @Published private(set) var session: CaptionSession?
     @Published private(set) var recentSessions: [CaptionSession] = []
     @Published private(set) var localeIdentifier = ""

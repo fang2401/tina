@@ -204,6 +204,8 @@ enum DefaultsKey {
     static let captionsLocale = "captionsLocale"          // empty = system language
     static let captionsFontSize = "captionsFontSize"
     static let captionsMaxLines = "captionsMaxLines"
+    static let captionsTranslationMode = "captionsTranslationMode"
+    static let captionsTranslationTarget = "captionsTranslationTarget"  // empty = system language
     static let captionsAutoSave = "captionsAutoSave"
     static let captionsFolderBookmark = "captionsFolderBookmark"
     static let captionsFolderPath = "captionsFolderPath"  // shown in Settings only
@@ -1555,6 +1557,8 @@ enum Defaults {
         DefaultsKey.captionsLocale: "",
         DefaultsKey.captionsFontSize: 20.0,
         DefaultsKey.captionsMaxLines: 2,
+        DefaultsKey.captionsTranslationMode: CaptionTranslationMode.original.rawValue,
+        DefaultsKey.captionsTranslationTarget: "",
         DefaultsKey.captionsAutoSave: true,
         DefaultsKey.captionsOverlayX: 0.5,
         DefaultsKey.captionsOverlayY: 0.08,
