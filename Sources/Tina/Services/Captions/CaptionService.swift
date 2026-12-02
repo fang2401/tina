@@ -68,6 +68,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     private var sessionStartedAt: Date?
     private var silenceTimer: Timer?
     private var persistedSegmentCount = 0
+    private var failedSessions: [UUID: CaptionSession] = [:]
     /// Invalidates a start that is still waiting for permission or for the
     /// audio tap when the user stops it. Without this, the late continuation
     /// would install a tap nobody asked for.
@@ -305,8 +306,8 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         phase = .stopping
         commitLiveLine()
         teardown(endingWith: .idle)
-        finalizeSession()
         notice = nil
+        finalizeSession()
     }
 
     private func fail(_ failure: Failure) {
@@ -314,8 +315,8 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         phase = .stopping
         // Failed recognition must not turn speculative words into a final.
         teardown(endingWith: .failed(failure))
-        finalizeSession()
         notice = message(for: failure)
+        finalizeSession()
     }
 
     private func teardown(endingWith terminalPhase: Phase) {
@@ -374,7 +375,12 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         persistedSegmentCount = 0
         if finished.hasContent,
            UserDefaults.standard.bool(forKey: DefaultsKey.captionsAutoSave) {
-            _ = try? sessionStore.save(finished)
+            do {
+                _ = try sessionStore.save(finished)
+            } catch {
+                failedSessions[finished.id] = finished
+                notice = storageNotice(error, fallback: notice ?? strings.saveFailed)
+            }
         }
         refreshRecent()
     }
@@ -384,10 +390,14 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     private func persistIncrementally(_ current: CaptionSession) {
         guard UserDefaults.standard.bool(forKey: DefaultsKey.captionsAutoSave),
               current.segments.count >= persistedSegmentCount + 5 else { return }
-        persistedSegmentCount = current.segments.count
         var copy = current
         copy.endedAt = Date()
-        _ = try? sessionStore.save(copy)
+        do {
+            _ = try sessionStore.save(copy)
+            persistedSegmentCount = current.segments.count
+        } catch {
+            notice = storageNotice(error, fallback: strings.saveFailed)
+        }
     }
 
     // MARK: - Silence
@@ -471,8 +481,38 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     // MARK: - Sessions
 
     func refreshRecent() {
-        let loaded = sessionStore.loadAll(limit: 10)
-        if loaded != recentSessions { recentSessions = loaded }
+        let failed = failedSessions.values.sorted { $0.startedAt > $1.startedAt }
+        let loaded = sessionStore.loadAll().filter { failedSessions[$0.id] == nil }.prefix(10)
+        let combined = failed + loaded
+        if combined != recentSessions { recentSessions = combined }
+        if !failed.isEmpty, notice == nil { notice = strings.saveFailed }
+    }
+
+    private func storageNotice(_ error: Error, fallback: String) -> String {
+        guard let failure = error as? CaptionSessionFileIO.Failure else { return fallback }
+        if let url = failure.recoveryURL {
+            return "\(fallback)\n\(strings.preservedItem)\n\(url.path)"
+        }
+        if failure.recoveryLocationUnavailable {
+            return "\(fallback)\n\(strings.recoveryLocationUnavailable)"
+        }
+        return fallback
+    }
+
+    func needsSaveRetry(_ session: CaptionSession) -> Bool {
+        failedSessions[session.id] != nil
+    }
+
+    func retrySave(_ session: CaptionSession) {
+        guard let retained = failedSessions[session.id] else { return }
+        do {
+            _ = try sessionStore.save(retained)
+            failedSessions.removeValue(forKey: retained.id)
+            notice = nil
+            refreshRecent()
+        } catch {
+            notice = storageNotice(error, fallback: strings.saveFailed)
+        }
     }
 
     @discardableResult
@@ -498,21 +538,25 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     func delete(_ session: CaptionSession) {
+        failedSessions.removeValue(forKey: session.id)
         do {
             try sessionStore.delete(session)
-            refreshRecent()
+            notice = nil
         } catch {
-            notice = strings.exportFailed
+            notice = storageNotice(error, fallback: strings.historyDeleteFailed)
         }
+        refreshRecent()
     }
 
     func clearHistory() {
+        failedSessions.removeAll()
         do {
             try sessionStore.deleteAll()
-            refreshRecent()
+            notice = nil
         } catch {
-            notice = strings.exportFailed
+            notice = storageNotice(error, fallback: strings.historyDeleteFailed)
         }
+        refreshRecent()
     }
 
     var folderPath: String {
