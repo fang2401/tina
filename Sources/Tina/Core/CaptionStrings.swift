@@ -47,6 +47,7 @@ struct CaptionFeatureStrings {
     let historyDeleteFailed: String
     let preservedItem: String
     let recoveryLocationUnavailable: String
+    let retryExportInDefaultFolder: String
     let exportFailed: String
 }
 
@@ -117,6 +118,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Preserved item:",
         recoveryLocationUnavailable:
             "Tina could not determine the recovery location. Keep temporary caption files and restore folder access before retrying.",
+        retryExportInDefaultFolder: "Retry in the default folder",
         exportFailed: "The session could not be exported. Choose a writable local APFS folder with ownership enabled or use the default folder, then try again."
     )
 
@@ -164,6 +166,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Item preservado:",
         recoveryLocationUnavailable:
             "O Tina não conseguiu determinar o local de recuperação. Mantenha os arquivos temporários de legendas e restaure o acesso à pasta antes de tentar novamente.",
+        retryExportInDefaultFolder: "Tentar na pasta padrão",
         exportFailed: "Não foi possível exportar a sessão. Escolha uma pasta APFS local gravável com propriedade de arquivos ativada ou use a pasta padrão. Depois, tente novamente."
     )
 
@@ -211,6 +214,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Korunan öğe:",
         recoveryLocationUnavailable:
             "Tina kurtarma konumunu belirleyemedi. Yeniden denemeden önce geçici altyazı dosyalarını saklayın ve klasöre erişimi yeniden sağlayın.",
+        retryExportInDefaultFolder: "Varsayılan klasörde yeniden dene",
         exportFailed: "Oturum dışa aktarılamadı. Sahipliğin etkin olduğu, yazılabilir bir yerel APFS klasörü seçin veya varsayılan klasörü kullanıp yeniden deneyin."
     )
 
@@ -258,6 +262,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Сохранённый элемент:",
         recoveryLocationUnavailable:
             "Tina не удалось определить расположение данных для восстановления. Не удаляйте временные файлы субтитров и восстановите доступ к папке перед повторной попыткой.",
+        retryExportInDefaultFolder: "Повторить в папке по умолчанию",
         exportFailed: "Не удалось экспортировать сеанс. Выберите доступную для записи локальную папку APFS с включённым учётом владельцев или используйте папку по умолчанию, затем повторите попытку."
     )
 
@@ -305,6 +310,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Elemento conservado:",
         recoveryLocationUnavailable:
             "Tina no pudo determinar la ubicación de recuperación. Conserva los archivos temporales de subtítulos y restablece el acceso a la carpeta antes de volver a intentarlo.",
+        retryExportInDefaultFolder: "Reintentar en la carpeta predeterminada",
         exportFailed: "No se pudo exportar la sesión. Elige una carpeta APFS local con permisos de escritura y propiedad habilitada o usa la carpeta predeterminada. Después, inténtalo de nuevo."
     )
 
@@ -352,6 +358,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Zachovaná položka:",
         recoveryLocationUnavailable:
             "Tina nedokázala určiť, kde sa nachádza položka na obnovenie. Ponechajte si dočasné súbory titulkov a pred ďalším pokusom obnovte prístup k priečinku.",
+        retryExportInDefaultFolder: "Skúsiť v predvolenom priečinku",
         exportFailed: "Reláciu sa nepodarilo exportovať. Vyberte zapisovateľný lokálny priečinok APFS so zapnutým vlastníctvom alebo použite predvolený priečinok a skúste to znova."
     )
 
@@ -399,6 +406,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Aufbewahrtes Objekt:",
         recoveryLocationUnavailable:
             "Tina konnte den Ort für die Wiederherstellung nicht ermitteln. Behalte die temporären Untertiteldateien und stelle den Ordnerzugriff wieder her, bevor du es erneut versuchst.",
+        retryExportInDefaultFolder: "Im Standardordner erneut versuchen",
         exportFailed: "Die Sitzung konnte nicht exportiert werden. Wähle einen beschreibbaren lokalen APFS-Ordner mit aktivierter Eigentümerverwaltung oder nutze den Standardordner. Versuche es dann erneut."
     )
 
@@ -446,6 +454,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Élément conservé :",
         recoveryLocationUnavailable:
             "Tina n’a pas pu déterminer l’emplacement de l’élément à récupérer. Conservez les fichiers temporaires de sous-titres et rétablissez l’accès au dossier avant de réessayer.",
+        retryExportInDefaultFolder: "Réessayer dans le dossier par défaut",
         exportFailed: "La session n’a pas pu être exportée. Choisissez un dossier APFS local accessible en écriture avec la gestion des propriétaires activée ou utilisez le dossier par défaut, puis réessayez."
     )
 
@@ -493,6 +502,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Elemento conservato:",
         recoveryLocationUnavailable:
             "Tina non è riuscita a individuare l’elemento da recuperare. Conserva i file temporanei dei sottotitoli e ripristina l’accesso alla cartella prima di riprovare.",
+        retryExportInDefaultFolder: "Riprova nella cartella predefinita",
         exportFailed: "Impossibile esportare la sessione. Scegli una cartella APFS locale scrivibile con la proprietà dei file abilitata o usa la cartella predefinita, quindi riprova."
     )
 
@@ -538,6 +548,7 @@ extension CaptionFeatureStrings {
         preservedItem: "保持された項目：",
         recoveryLocationUnavailable:
             "Tina は復元用の項目がどこにあるか特定できませんでした。一時字幕ファイルは削除せず、フォルダへのアクセスを復旧してからもう一度お試しください。",
+        retryExportInDefaultFolder: "デフォルトのフォルダで再試行",
         exportFailed: "セッションを書き出せませんでした。所有権が有効な書き込み可能なローカル APFS フォルダを選ぶか、デフォルトのフォルダを使用してから、もう一度お試しください。"
     )
 
@@ -583,6 +594,7 @@ extension CaptionFeatureStrings {
         preservedItem: "보존된 항목:",
         recoveryLocationUnavailable:
             "Tina가 복구 위치를 확인할 수 없습니다. 임시 자막 파일을 보관하고 폴더에 다시 접근할 수 있게 한 다음 다시 시도하세요.",
+        retryExportInDefaultFolder: "기본 폴더에서 다시 시도",
         exportFailed: "세션을 내보낼 수 없습니다. 소유권이 활성화된 쓰기 가능한 로컬 APFS 폴더를 선택하거나 기본 폴더를 사용한 후 다시 시도하세요."
     )
 
@@ -627,6 +639,7 @@ extension CaptionFeatureStrings {
         historyDeleteFailed: "无法从当前文件夹删除已保存的会话文件。指定的未保存恢复副本已丢弃。",
         preservedItem: "已保留的项目：",
         recoveryLocationUnavailable: "Tina 无法确定恢复位置。请保留临时字幕文件，恢复对文件夹的访问权限后再试。",
+        retryExportInDefaultFolder: "在默认文件夹中重试",
         exportFailed: "无法导出会话。请选择已启用所有权且可写入的本地 APFS 文件夹，或使用默认文件夹，然后重试。"
     )
 
@@ -671,6 +684,7 @@ extension CaptionFeatureStrings {
         historyDeleteFailed: "無法從目前資料夾刪除已儲存的工作階段檔案。指定的未儲存復原副本已捨棄。",
         preservedItem: "已保留的項目：",
         recoveryLocationUnavailable: "Tina 無法確定復原位置。請保留暫存字幕檔案，恢復資料夾的存取權限後再試一次。",
+        retryExportInDefaultFolder: "在預設資料夾中重試",
         exportFailed: "無法匯出工作階段。請選擇已啟用擁有權且可寫入的本機 APFS 資料夾，或使用預設資料夾，再試一次。"
     )
 
@@ -715,6 +729,7 @@ extension CaptionFeatureStrings {
         historyDeleteFailed: "無法從目前資料夾刪除已儲存的工作階段檔案。指定的未儲存復原副本已捨棄。",
         preservedItem: "已保留的項目：",
         recoveryLocationUnavailable: "Tina 無法確定復原位置。請保留暫存字幕檔案，恢復資料夾的存取權限後再試一次。",
+        retryExportInDefaultFolder: "在預設資料夾中重試",
         exportFailed: "無法匯出工作階段。請選擇已啟用擁有權且可寫入的本機 APFS 資料夾，或使用預設資料夾，再試一次。"
     )
 
@@ -762,6 +777,7 @@ extension CaptionFeatureStrings {
         preservedItem: "Збережений елемент:",
         recoveryLocationUnavailable:
             "Tina не вдалося визначити розташування даних для відновлення. Не видаляйте тимчасові файли субтитрів і відновіть доступ до папки, перш ніж спробувати ще раз.",
+        retryExportInDefaultFolder: "Повторити в типовій папці",
         exportFailed: "Не вдалося експортувати сеанс. Виберіть доступну для запису локальну папку APFS з увімкненим обліком власників або скористайтеся типовою папкою, а потім спробуйте ще раз."
     )
 }

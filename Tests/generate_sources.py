@@ -258,12 +258,15 @@ def main():
                         "    func stop(afterFinals", "    private func handle(error:", "    private func scheduleRestart("])
           + "}\n}\n")
     captions = "Sources/Tina/Services/Captions/CaptionService.swift"
+    write("CaptionExportPrompt.swift", "import Foundation\nextension CaptionMeetingNotesTests {\n"
+          + declaration("Sources/Tina/UI/CaptionMeetingNotesPrompt.swift", "enum CaptionExportPrompt {")
+          + "}\n")
     write("CaptionPersistence.swift", "import Foundation\n"
           + "extension CaptionPersistenceTests {\nfinal class Service: Fixture {\n"
           + "".join(declaration(captions, prefix).replace("    private ", "    ", 1)
                     for prefix in ["    func stop()", "    private func finalizeSession()",
                                    "    private func persistIncrementally(", "    func refreshRecent()",
-                                   "    func export(", "    func delete(", "    func clearHistory()",
+                                   "    func exportRequest(", "    func delete(", "    func clearHistory()",
                                    "    func needsSaveRetry(", "    func retrySave(",
                                    "    private func storageNotice("])
           + "}\n}\n")

@@ -328,6 +328,26 @@ struct CaptionFinalDeduplicator {
     }
 }
 
+/// Keeps the selected session available if its history folder rejects exports.
+struct CaptionExportRequest {
+    enum Destination { case saveFolder, defaultFolder }
+
+    let session: CaptionSession
+    let format: CaptionExportFormat
+    let saveStore: CaptionSessionStore
+    let defaultStore: CaptionSessionStore
+
+    var canRetryInDefaultFolder: Bool {
+        saveStore.directory.resolvingSymlinksInPath().standardizedFileURL
+            != defaultStore.directory.resolvingSymlinksInPath().standardizedFileURL
+    }
+
+    func publish(to destination: Destination) throws -> URL? {
+        let store = destination == .saveFolder ? saveStore : defaultStore
+        return try store.export(session, as: format)
+    }
+}
+
 /// Reads and writes sessions in one folder. The default folder is inside the
 /// app's Application Support directory; a chosen folder is read and written
 /// through the bookmark its chooser stored.

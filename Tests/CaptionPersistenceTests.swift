@@ -138,7 +138,8 @@ enum CaptionPersistenceTests {
             suite.expect(
                 service.recentSessions.count == 1 && service.recentSessions.first?.segments.count == 6,
                 "failed overlay replaces stale disk snapshot by UUID")
-            let exported = service.export(service.recentSessions.first ?? finished, as: .plainText)
+            let exported = try service.exportRequest(service.recentSessions.first ?? finished, as: .plainText)
+                .publish(to: .saveFolder)
             suite.expect(exported != nil, "retained session exports after choosing writable storage")
             suite.expect(
                 (try? String(contentsOf: exported ?? blocked, encoding: .utf8))?.contains("confirmed 5") == true,

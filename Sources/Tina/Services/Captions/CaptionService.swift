@@ -518,16 +518,9 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         }
     }
 
-    @discardableResult
-    func export(_ session: CaptionSession, as format: CaptionExportFormat) -> URL? {
-        do {
-            guard let url = try sessionStore.export(session, as: format) else { return nil }
-            notice = nil
-            return url
-        } catch {
-            notice = strings.exportFailed
-            return nil
-        }
+    func exportRequest(_ session: CaptionSession, as format: CaptionExportFormat) -> CaptionExportRequest {
+        CaptionExportRequest(session: session, format: format, saveStore: sessionStore,
+                             defaultStore: CaptionSessionStore())
     }
 
     func copyAllText(_ session: CaptionSession) {
