@@ -10,6 +10,7 @@ enum CaptionTests {
     static func run(_ suite: TestSuite) {
         CaptionLifecycleTests.run(suite)
         CaptionRecognizerLifecycleTests.run(suite)
+        CaptionTranslationTests.run(suite)
         textAndTimeline(suite)
         distinctUtterances(suite)
         recognitionFinals(suite)
@@ -377,6 +378,7 @@ enum CaptionTests {
         for key in [DefaultsKey.captionsEnabled, DefaultsKey.captionsShortcutEnabled,
                     DefaultsKey.captionsShortcut, DefaultsKey.captionsLocale,
                     DefaultsKey.captionsFontSize, DefaultsKey.captionsMaxLines,
+                    DefaultsKey.captionsTranslationMode, DefaultsKey.captionsTranslationTarget,
                     DefaultsKey.captionsAutoSave, DefaultsKey.captionsOverlayX,
                     DefaultsKey.captionsOverlayY, DefaultsKey.panelShowCaptions] {
             suite.expect(keys.contains(key), "\(key) travels in a settings backup")

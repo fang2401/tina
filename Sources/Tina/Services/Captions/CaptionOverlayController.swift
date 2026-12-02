@@ -27,8 +27,7 @@ final class CaptionOverlayController {
         let defaults = UserDefaults.standard
         lastFontSize = CaptionSupport.sanitizedFontSize(
             defaults.double(forKey: DefaultsKey.captionsFontSize))
-        lastMaxLines = CaptionSupport.sanitizedMaxLines(
-            defaults.integer(forKey: DefaultsKey.captionsMaxLines))
+        lastMaxLines = Self.displayLineCount(defaults)
         installObservers()
         place(panel, on: pointerScreen(), restoringSavedPosition: true)
         hideWork?.cancel()
@@ -113,11 +112,23 @@ final class CaptionOverlayController {
         let width = min(760, max(320, visible.width - 80))
         let fontSize = CaptionSupport.sanitizedFontSize(
             defaults.double(forKey: DefaultsKey.captionsFontSize))
-        let lines = CaptionSupport.sanitizedMaxLines(
-            defaults.integer(forKey: DefaultsKey.captionsMaxLines))
+        let lines = Self.displayLineCount(defaults)
         let textHeight = CGFloat(lines) * CGFloat(fontSize) * 1.32
         let height = 26 + textHeight + 22 + 20
         return NSSize(width: width, height: ceil(height))
+    }
+
+    private static func displayLineCount(_ defaults: UserDefaults) -> Int {
+        let lines = CaptionSupport.sanitizedMaxLines(
+            defaults.integer(forKey: DefaultsKey.captionsMaxLines))
+        #if canImport(Translation)
+        if #available(macOS 15.0, *) {
+            let mode = CaptionTranslationMode(
+                preference: defaults.string(forKey: DefaultsKey.captionsTranslationMode) ?? "")
+            return mode.panelLineCount(lines)
+        }
+        #endif
+        return lines
     }
 
     private func place(_ panel: NSPanel, on screen: NSScreen, restoringSavedPosition: Bool) {
@@ -226,8 +237,7 @@ final class CaptionOverlayController {
                 let defaults = UserDefaults.standard
                 let size = CaptionSupport.sanitizedFontSize(
                     defaults.double(forKey: DefaultsKey.captionsFontSize))
-                let lines = CaptionSupport.sanitizedMaxLines(
-                    defaults.integer(forKey: DefaultsKey.captionsMaxLines))
+                let lines = Self.displayLineCount(defaults)
                 guard size != self.lastFontSize || lines != self.lastMaxLines else { return }
                 self.lastFontSize = size
                 self.lastMaxLines = lines
@@ -264,6 +274,8 @@ struct CaptionBarView: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.captionsFontSize) private var fontSize = 20.0
     @AppStorage(DefaultsKey.captionsMaxLines) private var maxLines = 2
+    @AppStorage(DefaultsKey.captionsTranslationMode) private var translationMode = "original"
+    @AppStorage(DefaultsKey.captionsTranslationTarget) private var translationTarget = ""
 
     private var strings: CaptionFeatureStrings {
         FeatureStrings.captions(l10n.language)
@@ -286,14 +298,7 @@ struct CaptionBarView: View {
                 .foregroundStyle(.white.opacity(0.82))
                 .frame(maxHeight: .infinity)
             } else {
-                Text(service.liveText)
-                    .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(max(1, maxLines))
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.72)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityLabel(service.liveText)
+                captionLine
             }
         }
         .padding(.horizontal, 26)
@@ -308,5 +313,69 @@ struct CaptionBarView: View {
                 )
         )
         .padding(4)
+    }
+
+    @ViewBuilder
+    private var captionLine: some View {
+        #if canImport(Translation)
+        if #available(macOS 15.0, *),
+           let request = request(mode: translationMode, target: translationTarget) {
+            CaptionTranslatedLine(request: request, fontSize: fontSize, maxLines: maxLines) {
+                // Recheck live inputs, not the values last rendered by SwiftUI.
+                let defaults = UserDefaults.standard
+                return self.request(
+                    mode: defaults.string(forKey: DefaultsKey.captionsTranslationMode) ?? "",
+                    target: defaults.string(forKey: DefaultsKey.captionsTranslationTarget) ?? "")
+            }
+            .id(request)
+        } else {
+            originalLine
+        }
+        #else
+        originalLine
+        #endif
+    }
+
+    private var originalLine: some View {
+        CaptionDisplayLines(lines: [service.liveText], fontSize: fontSize, maxLines: maxLines)
+    }
+
+    private func request(mode: String, target: String) -> CaptionTranslationRequest? {
+        guard service.phase == .listening, let session = service.session else { return nil }
+        let pair = CaptionTranslationPair(source: session.localeIdentifier, targetPreference: target,
+                                          systemLanguage: Locale.preferredLanguages.first)
+        return CaptionTranslationRequest(sessionID: session.id, revision: service.liveTextRevision,
+                                         original: service.liveText, pair: pair,
+                                         mode: CaptionTranslationMode(preference: mode))
+    }
+}
+
+struct CaptionDisplayLines: View {
+    let lines: [String]
+    let fontSize: Double
+    let maxLines: Int
+
+    var body: some View {
+        Group {
+            if lines.count == 2 {
+                VStack(spacing: 2) {
+                    line(lines[0], limit: 1)
+                    line(lines[1], limit: 1)
+                }
+            } else {
+                line(lines.first ?? "", limit: max(1, maxLines))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func line(_ text: String, limit: Int) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white)
+            .lineLimit(limit)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.72)
+            .accessibilityLabel(text)
     }
 }

@@ -47,6 +47,7 @@ struct CaptionSettingsCard: View {
             Divider()
 
             languageRow
+            translationRows
             Divider()
             appearanceRows
             Divider()
@@ -98,6 +99,26 @@ struct CaptionSettingsCard: View {
                 service.setLocale(locale)
             }
         )
+    }
+
+    @ViewBuilder
+    private var translationRows: some View {
+        #if canImport(Translation)
+        if #available(macOS 15.0, *) {
+            CaptionTranslationSettings(service: service)
+        } else {
+            translationUnavailable
+        }
+        #else
+        translationUnavailable
+        #endif
+    }
+
+    private var translationUnavailable: some View {
+        Text(CaptionTranslationStrings.localized(l10n.language).newerOS)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var appearanceRows: some View {
