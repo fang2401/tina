@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import Darwin
 import Foundation
 
 /// One finalized line of a caption session, timed on the session's own clock.
@@ -314,11 +315,16 @@ struct CaptionFinalDeduplicator {
 struct CaptionSessionStore {
     let directory: URL
     private let fileManager: FileManager
+    private let fileIOHook: CaptionSessionFileIO.RenameHook?
 
-    init(directory: URL = CaptionSessionStore.defaultDirectory,
-         fileManager: FileManager = .default) {
+    init(
+        directory: URL = CaptionSessionStore.defaultDirectory,
+        fileManager: FileManager = .default,
+        fileIOHook: CaptionSessionFileIO.RenameHook? = nil
+    ) {
         self.directory = directory
         self.fileManager = fileManager
+        self.fileIOHook = fileIOHook
     }
 
     static var defaultDirectory: URL {
@@ -347,58 +353,223 @@ struct CaptionSessionStore {
     func save(_ session: CaptionSession) throws -> URL? {
         guard session.hasContent else { return nil }
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent(fileName(for: session))
+        let io = try CaptionSessionFileIO(directory: directory, hook: fileIOHook)
+        _ = try io.lockNamespace(create: true)
+        let existing = try ownedFiles(io).first {
+            $0.session.id == session.id && matchesManagedName($0.name, session: session)
+        }
+        let name = existing?.name ?? fileName(for: session)
+        // Encoding failure must not change either the public or recovery copy.
         let data = try Self.encoder().encode(session)
-        try data.write(to: url, options: .atomic)
-        return url
+        var entry: CaptionSessionFileIO.Entry?
+        if let transaction = existing?.recoveryTransaction {
+            var selected: CaptionSessionFileIO.Recovery?
+            try forEachRecovery(io) { recovery in
+                if recovery.transactionName == transaction { selected = recovery }
+            }
+            guard let selected else { throw CocoaError(.fileReadNoSuchFile) }
+            // The selected recovery is freshly validated and held, not an old
+            // listing's inode identity used after its descriptor was closed.
+            try io.restore(selected)
+            entry = selected.entry
+        } else if existing != nil {
+            let current = try io.openEntry(name)
+            guard let owned = ownedSession(name: name, data: current.data), owned.id == session.id,
+                matchesManagedName(name, session: session)
+            else { throw CocoaError(.fileWriteFileExists) }
+            entry = current
+            // A public checkpoint is authoritative independently of its text,
+            // date or segment count. Retire its verified predecessors while it
+            // is still public, before capture can hide that publication order.
+            // A held FD does not promise recovery from an external actor
+            // independently destroying this public checkpoint.
+            try forEachRecovery(io, strict: true) { recovery in
+                if recovery.sessionID == session.id && recovery.originalName == name {
+                    try io.retire(recovery)
+                }
+            }
+        }
+        try io.publish(data, name: name, sessionID: session.id, replacing: entry)
+        // Successful publication also supersedes remaining checkpoints for
+        // this exact name. Other legacy names remain, just like public copies.
+        try forEachRecovery(io) { recovery in
+            if recovery.sessionID == session.id && recovery.originalName == name {
+                try io.retire(recovery)
+            }
+        }
+        return try io.url(for: name, preferredDirectory: directory)
     }
 
     func loadAll(limit: Int? = nil) -> [CaptionSession] {
-        let urls = (try? fileManager.contentsOfDirectory(at: directory,
-                                                         includingPropertiesForKeys: nil,
-                                                         options: [.skipsHiddenFiles])) ?? []
-        let decoder = Self.decoder()
-        let sessions = urls
-            .filter { $0.pathExtension.lowercased() == "json" }
-            .compactMap { url -> CaptionSession? in
-                guard let data = try? Data(contentsOf: url) else { return nil }
-                return try? decoder.decode(CaptionSession.self, from: data)
-            }
+        guard let io = try? CaptionSessionFileIO(directory: directory, hook: fileIOHook) else { return [] }
+        let includeRecovery = (try? io.lockNamespace(create: false)) == true
+        var seen = Set<UUID>()
+        let sessions = ((try? ownedFiles(io, strictRecovery: false, includeRecovery: includeRecovery)) ?? [])
+            .map(\.session)
+            .filter { seen.insert($0.id).inserted }
             .sorted { $0.startedAt > $1.startedAt }
         guard let limit else { return sessions }
         return Array(sessions.prefix(max(0, limit)))
     }
 
     func delete(_ session: CaptionSession) throws {
-        let url = directory.appendingPathComponent(fileName(for: session))
-        if fileManager.fileExists(atPath: url.path) {
-            try fileManager.removeItem(at: url)
-        }
+        try removeSessions(id: session.id)
     }
 
     func deleteAll() throws {
-        guard fileManager.fileExists(atPath: directory.path) else { return }
-        let urls = try fileManager.contentsOfDirectory(at: directory,
-                                                       includingPropertiesForKeys: nil,
-                                                       options: [.skipsHiddenFiles])
-        for url in urls where url.pathExtension.lowercased() == "json" {
-            try fileManager.removeItem(at: url)
+        try removeSessions(id: nil)
+    }
+
+    private func removeSessions(id: UUID?) throws {
+        let io: CaptionSessionFileIO
+        do {
+            io = try CaptionSessionFileIO(directory: directory, hook: fileIOHook)
+        } catch let failure as CaptionSessionFileIO.Failure where failure.code == ENOENT {
+            return
+        }
+        _ = try io.lockNamespace(create: true)
+        // An unreadable predecessor must not be left to reappear after we
+        // delete the newer public snapshot. Delete quarantines are cleanup-only.
+        try forEachRecovery(io, forCleanup: true, strict: true) { recovery in
+            if id == nil || recovery.sessionID == id { try io.retire(recovery) }
+        }
+        // Decode and mutate one held candidate at a time. A previous listing is
+        // not authority to delete a replacement at the same public basename.
+        for name in try io.names() where couldMatchManagedName(name, id: id) {
+            guard let entry = try io.candidateEntry(name, strict: true),
+                let session = ownedSession(name: name, data: entry.data),
+                id == nil || session.id == id
+            else { continue }
+            try io.remove(name, sessionID: session.id, entry: entry)
+        }
+    }
+
+    /// A managed name and decoded ownership must describe the same held file.
+    private func ownedSession(name: String, data: Data) -> CaptionSession? {
+        guard name.hasPrefix("caption-"), name.hasSuffix(".json"),
+            let session = try? Self.decoder().decode(CaptionSession.self, from: data),
+            session.hasContent, matchesManagedName(name, session: session)
+        else { return nil }
+        return session
+    }
+
+    private func forEachRecovery(
+        _ io: CaptionSessionFileIO, forCleanup: Bool = false, strict: Bool = false,
+        body: (CaptionSessionFileIO.Recovery) throws -> Void
+    ) throws {
+        try io.forEachRecovery(
+            forCleanup: forCleanup, strict: strict,
+            validate: { name, data in ownedSession(name: name, data: data)?.id }, body: body)
+    }
+
+    /// Screen impossible names before a read failure can block removal. A
+    /// legacy short ID is only a candidate; decoded ownership still uses the full ID.
+    private func couldMatchManagedName(_ name: String, id: UUID?) -> Bool {
+        guard name.hasPrefix("caption-"), name.hasSuffix(".json") else { return false }
+        let token = name.dropFirst("caption-".count).dropLast(".json".count)
+        if let namedID = UUID(uuidString: String(token)), namedID.uuidString == token {
+            return id == nil || namedID == id
+        }
+        guard name.range(of: Self.legacyNamePattern, options: .regularExpression) != nil else { return false }
+        return id.map { name.hasSuffix("-\($0.uuidString.prefix(8)).json") } ?? true
+    }
+
+    private static let legacyNamePattern = #"^caption-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[0-9A-F]{8}\.json$"#
+
+    private func matchesManagedName(_ name: String, session: CaptionSession) -> Bool {
+        if name == fileName(for: session) { return true }
+        // Historical names used local wall time and the first eight UUID digits.
+        // Parse strictly, then check that startedAt could produce that wall time
+        // in a supported fixed-offset timezone, independently of the current zone.
+        guard
+            name.range(of: Self.legacyNamePattern, options: .regularExpression) != nil,
+            name.hasSuffix("-\(session.id.uuidString.prefix(8)).json")
+        else { return false }
+        let stamp = String(name.dropFirst("caption-".count).prefix(17))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        formatter.isLenient = false
+        guard let wallTime = formatter.date(from: stamp), formatter.string(from: wallTime) == stamp else {
+            return false
+        }
+        let offset = wallTime.timeIntervalSince1970 - floor(session.startedAt.timeIntervalSince1970)
+        guard offset.isFinite, abs(offset) <= 18 * 3600,
+            let zone = TimeZone(secondsFromGMT: Int(offset))
+        else { return false }
+        formatter.timeZone = zone
+        return formatter.string(from: session.startedAt) == stamp
+    }
+
+    private struct OwnedFile {
+        let name: String
+        let session: CaptionSession
+        let recoveryTransaction: String?
+    }
+
+    private func ownedFiles(
+        _ io: CaptionSessionFileIO, strictRecovery: Bool = true,
+        includeRecovery: Bool = true
+    ) throws -> [OwnedFile] {
+        var publicFiles: [OwnedFile] = []
+        for name in try io.names() where name.hasPrefix("caption-") && name.hasSuffix(".json") {
+            guard let entry = try? io.openEntry(name),
+                let session = ownedSession(name: name, data: entry.data)
+            else { continue }
+            publicFiles.append(OwnedFile(name: name, session: session, recoveryTransaction: nil))
+        }
+        // An actually published checkpoint wins over its prior capture even if
+        // timestamps/counts tie or the newer transcript is shorter.
+        var files = publicFiles
+        do {
+            if includeRecovery {
+                try forEachRecovery(io) { recovery in
+                    guard
+                        !publicFiles.contains(where: {
+                            $0.name == recovery.originalName && $0.session.id == recovery.sessionID
+                        }), let session = ownedSession(name: recovery.originalName, data: recovery.entry.data)
+                    else { return }
+                    files.append(
+                        OwnedFile(
+                            name: recovery.originalName, session: session,
+                            recoveryTransaction: recovery.transactionName))
+                }
+            }
+        } catch {
+            // An unsafe reserved namespace must block mutation, not hide valid
+            // independent public history during this read-only listing.
+            if strictRecovery { throw error }
+        }
+        return files.sorted { lhs, rhs in
+            let leftDate = lhs.session.endedAt ?? lhs.session.startedAt
+            let rightDate = rhs.session.endedAt ?? rhs.session.startedAt
+            if leftDate != rightDate { return leftDate > rightDate }
+            if lhs.session.segments.count != rhs.session.segments.count {
+                return lhs.session.segments.count > rhs.session.segments.count
+            }
+            return lhs.name < rhs.name
         }
     }
 
     /// The export sits beside the session it came from, so Reveal in Finder
     /// always has one place to show. It never overwrites an earlier export
-    /// made in the same second; the session id keeps the names apart.
-    func exportURL(for session: CaptionSession, as format: CaptionExportFormat,
-                   timeZone: TimeZone = .current) -> URL {
+    /// made by a different session in the same second; the full id keeps names apart.
+    func exportURL(
+        for session: CaptionSession, as format: CaptionExportFormat,
+        timeZone: TimeZone = .current
+    ) -> URL {
         directory.appendingPathComponent(
-            "\(CaptionSupport.exportBaseName(session, timeZone: timeZone)) \(session.id.uuidString.prefix(8)).\(format.fileExtension)"
+            "\(CaptionSupport.exportBaseName(session, timeZone: timeZone)) \(session.id.uuidString).\(format.fileExtension)"
         )
     }
 
     @discardableResult
-    func export(_ session: CaptionSession, as format: CaptionExportFormat,
-                timeZone: TimeZone = .current) throws -> URL? {
+    func export(
+        _ session: CaptionSession, as format: CaptionExportFormat,
+        timeZone: TimeZone = .current
+    ) throws -> URL? {
         guard session.hasContent else { return nil }
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = exportURL(for: session, as: format, timeZone: timeZone)
@@ -407,13 +578,8 @@ struct CaptionSessionStore {
         return url
     }
 
-    /// The stable on-disk identity. The session id keeps two runs started in
-    /// the same second from replacing one another.
+    /// New files use full identity only: no timezone, timestamp or short-ID collisions.
     func fileName(for session: CaptionSession) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
-        return "caption-\(formatter.string(from: session.startedAt))-\(session.id.uuidString.prefix(8)).json"
+        "caption-\(session.id.uuidString).json"
     }
 }

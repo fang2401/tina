@@ -66,8 +66,9 @@ stopped, with the reason shown.
 
 Recognition runs on this Mac. Audio is not recorded to disk, is not sent to a
 server, and no account, API key or network request is involved. The session
-transcript is written only to the local captions folder and is deleted when
-you delete the session.
+transcript is written only to the local captions folder. Deleting a session
+removes its managed files in the currently selected folder; Tina does not
+search other folders or remove exported copies.
 
 ## Sessions and export
 
@@ -83,8 +84,10 @@ with its start and end time, the recognition language and the session start.
   - **SRT subtitles** (`.srt`), with `HH:MM:SS,mmm` cue timing;
   - **Markdown** (`.md`), with a timestamped bullet per line;
   - **plain text** (`.txt`), one line per caption.
-- Exported files are named from the session start time, written beside the
-  session, and revealed in Finder after export.
+- Exported files are named from the session start time and full session ID,
+  written beside the session, and revealed in Finder after export. Distinct
+  session IDs cannot overwrite one another through a shared short ID. Existing
+  exports are not renamed or migrated.
 - **Copy all text** puts the whole transcript on the clipboard.
 - **Prepare meeting notes…** exports the saved session as local Markdown and
   opens a selectable, structured meeting-notes prompt containing that file's
@@ -93,9 +96,37 @@ with its start and end time, the recognition language and the session start.
   An export failure leaves the clipboard unchanged. Tina does not call an AI
   service or send the transcript anywhere. You choose whether to use your own
   tool and share the file; a path alone does not let a remote tool read it.
-- **Delete session** removes its JSON file after confirmation. **Clear history**
-  in Settings removes all session JSON files; exported files you created are
-  left alone.
+- **Delete session** removes its managed JSON files in the current folder after
+  confirmation. **Clear history** removes only verified Tina session files in
+  that folder, leaving unrelated JSON, invalid files, links, and exports alone.
+  New session files use the full session ID; genuine older files remain usable
+  after a time-zone change without an automatic migration.
+- If auto-save fails, Tina keeps the completed transcript in memory and shows
+  a warning. Its row still supports **Copy all text**, export, and **Retry saving**.
+  Restore access or choose a writable folder before retrying or exporting, and
+  recover it before quitting Tina. Changing folders does not move or remove
+  earlier checkpoints in the previous folder; history operations affect only
+  the currently selected folder. Explicit delete/clear also discards the
+  retained recovery text, even if an inaccessible disk file cannot be removed.
+- Session updates use a hidden, owner-only `.tina-caption-transactions` folder
+  beside the JSON files. Tina publishes complete files without overwriting a
+  concurrently created entry. A changed entry is restored rather than deleted;
+  if its original name is occupied, both items are preserved and the warning
+  shows the preserved item's current path (or explicitly says it is unavailable).
+  Keep those temporary files until you have recovered them.
+- An interrupted update can temporarily lack its usual JSON filename. On the
+  next launch, Tina recognizes only verified previous update checkpoints;
+  a completed public file takes precedence. Before capturing that file for a
+  later update, Tina retires verified older checkpoints for the same session and
+  filename; uncertain reads or failed retirement stop the update before capture.
+  Delete/clear retires eligible checkpoints so they cannot reappear. This covers application-process
+  interruption, not uninterrupted filename availability or power-loss durability.
+  Unsupported exclusive-renaming or private-folder permissions fail closed.
+  A second cooperating writer must wait until the first operation ends and retry.
+  Incomplete or unverified temporary artifacts are not automatically removed.
+  This does not protect against another process deliberately altering Tina's
+  private transaction folder or writing through an already-open file handle,
+  nor reconstruct a checkpoint another program independently deleted.
 - A session that never produced a finalized line writes no file, and a failed
   recognition run never leaves an empty or half-written session.
 
