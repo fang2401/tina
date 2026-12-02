@@ -188,6 +188,20 @@ enum DefaultsKey {
     static let captionsEnabled = "captionsEnabled"
     static let captionsShortcutEnabled = "captionsShortcutEnabled"
     static let captionsShortcut = "captionsShortcut"
+    static let typingSoundsEnabled = "typingSoundsEnabled"
+    static let typingSoundsModifiers = "typingSoundsModifiers"
+    static let typingSoundsMouse = "typingSoundsMouse"
+    static let typingSoundsPauseOnMedia = "typingSoundsPauseOnMedia"
+    static let typingSoundsShowStatus = "typingSoundsShowStatus"
+    static let typingSoundsVolume = "typingSoundsVolume"
+    static let typingSoundsKeyboardVolume = "typingSoundsKeyboardVolume"
+    static let typingSoundsMouseVolume = "typingSoundsMouseVolume"
+    static let typingSoundsExcludedApps = "typingSoundsExcludedApps"
+    static let typingSoundsOutputUID = "typingSoundsOutputUID"
+    static let typingSoundsKeyboardPackID = "typingSoundsKeyboardPackID"
+    static let typingSoundsMousePackID = "typingSoundsMousePackID"
+    static let typingSoundsShortcutEnabled = "typingSoundsShortcutEnabled"
+    static let typingSoundsShortcut = "typingSoundsShortcut"
     static let captionsLocale = "captionsLocale"          // empty = system language
     static let captionsFontSize = "captionsFontSize"
     static let captionsMaxLines = "captionsMaxLines"
@@ -435,6 +449,7 @@ enum DefaultsKey {
     static let panelControlShelf = "panelControlShelf"
     static let panelControlWindowMaximize = "panelControlWindowMaximize"
     static let panelControlKeyDebounce = "panelControlKeyDebounce"
+    static let panelControlTypingSounds = "panelControlTypingSounds"
     static let panelControlDockClick = "panelControlDockClick"
     static let panelControlDockClickHide = "panelControlDockClickHide"
     static let panelControlDockClickCycle = "panelControlDockClickCycle"
@@ -1524,6 +1539,20 @@ enum Defaults {
         DefaultsKey.captionsEnabled: false,
         DefaultsKey.captionsShortcutEnabled: true,
         DefaultsKey.captionsShortcut: GlobalShortcut.captionsDefault.storageValue,
+        DefaultsKey.typingSoundsEnabled: false,
+        DefaultsKey.typingSoundsModifiers: false,
+        DefaultsKey.typingSoundsMouse: false,
+        DefaultsKey.typingSoundsPauseOnMedia: false,
+        DefaultsKey.typingSoundsShowStatus: false,
+        DefaultsKey.typingSoundsVolume: 0.5,
+        DefaultsKey.typingSoundsKeyboardVolume: 1.0,
+        DefaultsKey.typingSoundsMouseVolume: 1.0,
+        DefaultsKey.typingSoundsExcludedApps: [String](),
+        DefaultsKey.typingSoundsOutputUID: "",
+        DefaultsKey.typingSoundsKeyboardPackID: "",
+        DefaultsKey.typingSoundsMousePackID: "",
+        DefaultsKey.typingSoundsShortcutEnabled: false,
+        DefaultsKey.typingSoundsShortcut: GlobalShortcut.typingSoundsDefault.storageValue,
         DefaultsKey.captionsLocale: "",
         DefaultsKey.captionsFontSize: 20.0,
         DefaultsKey.captionsMaxLines: 2,
@@ -1862,6 +1891,7 @@ enum Defaults {
         DefaultsKey.panelControlShelf: true,
         DefaultsKey.panelControlWindowMaximize: true,
         DefaultsKey.panelControlKeyDebounce: true,
+        DefaultsKey.panelControlTypingSounds: true,
         DefaultsKey.panelControlDockClick: true,
         DefaultsKey.panelControlDockClickHide: true,
         DefaultsKey.panelControlDockClickCycle: true,

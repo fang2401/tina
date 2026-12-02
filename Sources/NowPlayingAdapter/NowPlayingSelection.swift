@@ -32,6 +32,10 @@ enum NotchNativePlayback {
     private static var identity: Identity?
     private static var context: NotchPlaybackContext?
     private static var sources: [NotchPlaybackSource] = []
+    private static var observedPlayback: Bool?
+    static var anyPlaying: Bool? {
+        lock.withLock { observedPlayback }
+    }
     private static var selection: NotchPlaybackSource.Selection?
     /// System uptime at which the chosen source, still without a track, is
     /// released. A monotonic clock, so changing the time cannot stretch it.
@@ -97,12 +101,15 @@ enum NotchNativePlayback {
         return 2
     }
 
-    static func select() -> Target? {
+    static func select(playbackOnly: Bool = false) -> Target? {
         var discovered = false
         defer {
             if !discovered {
                 // A failed scan is not evidence that the chosen player ended.
-                lock.lock(); sources = []; lock.unlock()
+                lock.withLock {
+                    sources = []
+                    observedPlayback = nil
+                }
             }
         }
         typealias ReadClient = @convention(c) (DispatchQueue, @escaping @convention(block) (AnyObject?) -> Void) -> Void
@@ -116,6 +123,7 @@ enum NotchNativePlayback {
         let resultsLock = NSLock()
         var systemPID: Int32?
         var clientPIDs: [Int32] = []
+        var clientsEnumerated = false
         var clientPresentation: [Int32: (name: String?, application: String?)] = [:]
         let getName = function(handle, "MRNowPlayingClientGetDisplayName", as: ClientString.self)
         let getParent = function(handle, "MRNowPlayingClientGetParentAppBundleIdentifier", as: ClientString.self)
@@ -132,6 +140,7 @@ enum NotchNativePlayback {
             clientsGroup.enter()
             getClients(callbacks) { clients in
                 resultsLock.lock()
+                clientsEnumerated = clients.map { $0.count <= 16 } == true
                 clientPIDs = (clients as? [AnyObject] ?? []).prefix(16).map(getPID)
                 for client in (clients as? [AnyObject] ?? []).prefix(16) {
                     clientPresentation[getPID(client)] = (getName?(client)?.takeUnretainedValue() as String?,
@@ -143,19 +152,22 @@ enum NotchNativePlayback {
         }
         guard group.wait(timeout: .now() + 0.5) == .success else { return nil }
         // Failure to enumerate extra sources must not hide the known player.
-        _ = clientsGroup.wait(timeout: .now() + 0.2)
+        let clientsReady = clientsGroup.wait(timeout: .now() + 0.2) == .success
         resultsLock.lock()
         let currentPID = systemPID
         let registeredPIDs = clientPIDs
         let presentation = clientPresentation
+        let completeEnumeration = clientsReady && clientsEnumerated
         resultsLock.unlock()
         let chosenPID = lock.withLock { selection?.pid }
-        let musicPIDs = NSWorkspace.shared.runningApplications.filter { isMusicApp($0) }.map(\.processIdentifier)
+        let musicPIDs = playbackOnly ? [] : NSWorkspace.shared.runningApplications
+            .filter { isMusicApp($0) }.map(\.processIdentifier)
         var applications: [NSRunningApplication] = []
         // A bounded fan-out; no timers or queries survive the adapter process.
         // Past the bound, only the least likely clients are skipped: chosen,
         // current and followed players first, then music apps, then the rest.
-        for pid in [chosenPID, currentPID, target?.pid].compactMap({ $0 }) + musicPIDs + registeredPIDs {
+        let discoveredPIDs = [chosenPID, currentPID, target?.pid].compactMap { $0 } + musicPIDs + registeredPIDs
+        for pid in discoveredPIDs {
             guard applications.count < 16 else { break }
             if pid > 0, !applications.contains(where: { $0.processIdentifier == pid }),
                let current = NSRunningApplication(processIdentifier: pid) {
@@ -166,6 +178,7 @@ enum NotchNativePlayback {
         // A rate the player has not updated would rank a paused song as
         // playing. Its own state wins where it answers in time.
         var states: [Int32: Bool] = [:]
+        var rates: [Int32: Double] = [:]
         let stateReads = DispatchGroup()
         for app in applications {
             guard var candidate = makeTarget(app) else { continue }
@@ -182,13 +195,15 @@ enum NotchNativePlayback {
             }
             group.enter()
             readInfo(candidate, artwork: false, queue: callbacks) { info in
+                let rate = (info?["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue
                 let source = NotchPlaybackSource(pid: candidate.pid, bundleIdentifier: candidate.bundleIdentifier,
                     isMusicApp: isMusicApp(app, parentBundleIdentifier: candidate.applicationBundleIdentifier),
-                    isPlaying: (info?["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0 > 0,
+                    isPlaying: rate ?? 0 > 0,
                     hasTrack: (info?["kMRMediaRemoteNowPlayingInfoTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
                     displayName: presentation[candidate.pid]?.name ?? app.localizedName)
                 resultsLock.lock()
                 candidates.append((candidate, source))
+                if let rate, rate.isFinite { rates[candidate.pid] = rate }
                 resultsLock.unlock()
                 group.leave()
             }
@@ -203,7 +218,20 @@ enum NotchNativePlayback {
                                                    isMusicApp: source.isMusicApp, isPlaying: playing,
                                                    hasTrack: source.hasTrack, displayName: source.displayName))
         }
+        let playbackReading: Bool?
+        if playbackOnly {
+            let observedPIDs = Set(discoveredPIDs.filter { $0 > 0 })
+            let state = observedPIDs.map { states[$0] ?? rates[$0].map { $0 > 0 } }
+            playbackReading = NotchPlaybackSource.aggregatePlayback(state, complete: completeEnumeration)
+        } else {
+            playbackReading = nil
+        }
         resultsLock.unlock()
+        if playbackOnly {
+            lock.withLock { observedPlayback = playbackReading }
+            discovered = true
+            return nil
+        }
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
         if let selection {

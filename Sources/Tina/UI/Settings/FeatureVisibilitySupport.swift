@@ -21,6 +21,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case audioPriority
     case musicBlocking
     case captions
+    case typingSounds
     case keepAwake
     case brightness
     case extraBrightness
@@ -68,7 +69,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     var page: SettingsPage {
         switch self {
         case .panelConfiguration, .mixer, .audioPriority, .musicBlocking,
-             .soundOutputSwitcher, .captions:
+             .soundOutputSwitcher, .captions, .typingSounds:
             return .general
         case .keepAwake, .brightness, .extraBrightness, .nightWarmth, .bluetoothSleep, .chargeLimit:
             return .energy
@@ -390,6 +391,8 @@ extension AppFeature {
             return FeatureSettingsDestination(.general, sectionAnchor: .musicBlocking)
         case .captions:
             return FeatureSettingsDestination(.general, sectionAnchor: .captions)
+        case .typingSounds:
+            return FeatureSettingsDestination(.general, sectionAnchor: .typingSounds)
 
         case .keepAwake:
             return FeatureSettingsDestination(.energy, sectionAnchor: .keepAwake)

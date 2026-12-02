@@ -386,7 +386,7 @@ enum FeatureCatalogTests {
 
         // MARK: Features hub catalog
 
-        suite.expect(AppFeature.allCases.count == 95, "feature catalog has 95 features")
+        suite.expect(AppFeature.allCases.count == 96, "feature catalog has 96 features")
         suite.expect(Set(AppFeature.allCases.map(\.rawValue)).count == AppFeature.allCases.count,
                "feature ids are unique")
         suite.expect(AppFeature.allCases.map(\.rawValue) == [
@@ -396,7 +396,7 @@ enum FeatureCatalogTests {
             "middleClick", "mouseClickDebounce", "keyboardDebounce", "textSnippets", "layoutFix", "superKey",
             "autoInputSource", "quitWindowProtection", "clipboardHistory", "pastePlain", "finderCutPaste",
             "finderRename", "shelf", "urlCleaner", "diskImageInstaller", "mixer", "soundOutputSwitcher",
-            "audioPriority", "micMute", "musicBlock", "captions", "keepAwake", "brightness", "extraBrightness",
+            "audioPriority", "micMute", "musicBlock", "captions", "typingSounds", "keepAwake", "brightness", "extraBrightness",
             "nightWarmth", "bluetoothSleep", "chargeLimit", "quickLauncher", "quickToggles", "quitApps",
             "colorPicker", "screenOCR", "cleaningMode", "mediaTools", "cleaner", "uninstaller", "homebrew",
             "appUpdates", "screenshot", "cameraPreview", "radialMenu", "scratchpad", "commandBar", "screenRecorder",
@@ -531,7 +531,7 @@ enum FeatureCatalogTests {
             }
             for feature in AppFeature.allCases
             where !feature.enabledKeys.isEmpty && feature != .notchLiveEqualizer
-                && feature != .chargeLimit {
+                && feature != .chargeLimit && feature != .typingSounds {
                 feature.enableOnFirstInstall(in: installDefaults, savedValues: savedValues())
                 suite.expect(feature.enabledKeys.contains {
                     savedValues()[$0] as? Bool == true
@@ -546,6 +546,9 @@ enum FeatureCatalogTests {
                                                         savedValues: savedValues())
             suite.expect(savedValues()[DefaultsKey.chargeLimitEnabled] == nil,
                    "installing the charge limit leaves its battery switch off")
+            AppFeature.typingSounds.enableOnFirstInstall(in: installDefaults, savedValues: savedValues())
+            suite.expect(savedValues()[DefaultsKey.typingSoundsEnabled] == nil,
+                         "installing typing sounds leaves its input observation off")
             AppFeature.windowLayout.enableOnFirstInstall(in: installDefaults,
                                                           savedValues: savedValues())
             suite.expect(installDefaults.bool(forKey: DefaultsKey.windowLayoutShortcutsEnabled),

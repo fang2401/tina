@@ -53,6 +53,9 @@ struct GeneralToolSettings: View {
                 case .captions:
                     CaptionSettingsCard()
                         .settingsSectionAnchor(.captions, cornerRadius: 16)
+                case .typingSounds:
+                    TypingSoundsSettings()
+                        .settingsSectionAnchor(.typingSounds, cornerRadius: 16)
                 default:
                     EmptyView()
                 }

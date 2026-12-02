@@ -150,6 +150,10 @@ enum SettingsBackupSupport {
         DefaultsKey.spacesOrderRestartPending,
         // A Bluetooth restore owed by one sleeping Mac means nothing on another.
         DefaultsKey.bluetoothSleepRestorePending,
+        // A sound device or imported pack ID identifies something local.
+        DefaultsKey.typingSoundsOutputUID,
+        DefaultsKey.typingSoundsKeyboardPackID,
+        DefaultsKey.typingSoundsMousePackID,
         DefaultsKey.micMuteActive,
         DefaultsKey.micMuteReleasePending,
         DefaultsKey.micMuteReleasedUIDs,
@@ -273,7 +277,7 @@ enum SettingsBackupSupport {
 
     static func portableSettings(_ settings: [String: Any]) -> [String: Any] {
         let media = portableMediaSettings(portableNotchDisplay(settings))
-        let exceptions = portableWindowLayoutIgnoredApps(portableMouseExceptions(media))
+        let exceptions = portableAppLists(portableMouseExceptions(media))
         return exportedAppVolumes(portableThumbnailPauseLists(exceptions))
     }
 
@@ -287,7 +291,7 @@ enum SettingsBackupSupport {
         else { return nil }
         let allowed = exportKeys()
         let filtered = settings.filter { allowed.contains($0.key) && valueLooksRight($0.key, $0.value) }
-        return portableNotchDisplay(portableThumbnailPauseLists(portableWindowLayoutIgnoredApps(
+        return portableNotchDisplay(portableThumbnailPauseLists(portableAppLists(
             portableMouseExceptions(portableMediaSettings(filtered)))))
     }
 
@@ -490,12 +494,12 @@ enum SettingsBackupSupport {
         return settings
     }
 
-    private static func portableWindowLayoutIgnoredApps(_ source: [String: Any]) -> [String: Any] {
+    private static func portableAppLists(_ source: [String: Any]) -> [String: Any] {
         var settings = source
-        if let apps = settings[DefaultsKey.windowLayoutIgnoredApps] as? [String] {
-            // Executable paths belong to this Mac; only bundle IDs travel in backups.
-            settings[DefaultsKey.windowLayoutIgnoredApps] = apps.filter {
-                !MouseAppExceptionSupport.isExecutablePathIdentity($0)
+        for key in [DefaultsKey.windowLayoutIgnoredApps, DefaultsKey.typingSoundsExcludedApps] {
+            if let apps = settings[key] as? [String] {
+                // Executable paths belong to this Mac; only bundle IDs travel in backups.
+                settings[key] = apps.filter { !MouseAppExceptionSupport.isExecutablePathIdentity($0) }
             }
         }
         return settings

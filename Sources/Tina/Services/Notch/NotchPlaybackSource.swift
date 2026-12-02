@@ -20,6 +20,14 @@ struct NotchPlaybackSource: Equatable {
 
     var selection: Selection { Selection(pid: pid, bundleIdentifier: bundleIdentifier) }
 
+    /// A known playing client wins over unknown clients; only a complete
+    /// scan with no unknowns establishes that nothing is playing.
+    static func aggregatePlayback(_ states: [Bool?], complete: Bool) -> Bool? {
+        if states.contains(true) { return true }
+        guard complete, !states.contains(nil) else { return nil }
+        return false
+    }
+
     static func isMusicApplication(bundleIdentifier: String?, parentBundleIdentifier: String?, category: String?) -> Bool {
         let knownMusicApps: Set<String> = ["com.apple.Music", "com.apple.iTunes", "com.spotify.client"]
         return category == "public.app-category.music"

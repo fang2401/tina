@@ -274,14 +274,33 @@ public func tinaNowPlayingWatchAll() {
 
 @_cdecl("tina_now_playing_watch")
 public func tinaNowPlayingWatch() {
+    watchNowPlaying(playbackOnly: false)
+}
+
+/// The local sound filter needs a single scalar from the same existing
+/// source scan, not titles, artwork, commands or a running Notch surface.
+@_cdecl("tina_now_playing_watch_playback")
+public func tinaNowPlayingWatchPlayback() {
+    watchNowPlaying(playbackOnly: true)
+}
+
+private func watchNowPlaying(playbackOnly: Bool) {
     typealias Register = @convention(c) (DispatchQueue) -> Void
     let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY)
     guard let register = function(handle, "MRMediaRemoteRegisterForNowPlayingNotifications", as: Register.self) else {
         emit(["error": "notifications unavailable"])
         return
     }
-    watching = true
+    watching = !playbackOnly
     register(.main)
+    func read() {
+        if playbackOnly {
+            _ = NotchNativePlayback.select(playbackOnly: true)
+            emit(["playing": NotchNativePlayback.anyPlaying.map { $0 as Any } ?? NSNull()])
+        } else {
+            tinaNowPlayingGet()
+        }
+    }
     let reader = DispatchQueue(label: "com.tina.now-playing-watch")
     var pending: DispatchWorkItem?
     let names = ["kMRMediaRemoteNowPlayingInfoDidChangeNotification",
@@ -296,7 +315,7 @@ public func tinaNowPlayingWatch() {
         + [NotchNativePlayback.stringConstant("kMRMediaRemotePlayerPlaybackStateDidChangeNotification")].compactMap { $0 }
     func refresh() {
         pending?.cancel()
-        let work = DispatchWorkItem { tinaNowPlayingGet() }
+        let work = DispatchWorkItem { read() }
         pending = work
         reader.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
@@ -313,6 +332,7 @@ public func tinaNowPlayingWatch() {
     FileHandle.standardInput.readabilityHandler = { input in
         let data = input.availableData
         if data.isEmpty { exit(0) }
+        guard !playbackOnly else { return }
         DispatchQueue.main.async {
             for command in commandFramer.append(data) {
                 guard let command else { emit(["sent": false]); continue }
@@ -320,7 +340,7 @@ public func tinaNowPlayingWatch() {
             }
         }
     }
-    reader.async { tinaNowPlayingGet() }
+    reader.async { read() }
     withExtendedLifetime((observers, termination)) { RunLoop.main.run() }
 }
 

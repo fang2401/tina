@@ -345,6 +345,7 @@ final class FeatureRuntime: ObservableObject {
         },
         .micMute: { MicMuteService.shared.syncWithPreferences() },
         .captions: { CaptionService.shared.syncWithPreferences() },
+        .typingSounds: { TypingSoundService.shared.syncWithPreferences() },
         .quickToggles: { QuickTogglesService.shared.syncWithPreferences() },
         .quitApps: { QuickTogglesService.shared.syncWithPreferences() },
         .musicBlock: { MusicLaunchBlocker.shared.syncWithPreferences() },

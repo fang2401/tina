@@ -1,0 +1,34 @@
+{
+  "id": "22bd3b6b-70a8-4613-b5be-06fdf793d020",
+  "metadata": {
+    "name": "Tina",
+    "brand": "Tina",
+    "author": "Tina contributors",
+    "category": "mouse",
+    "supportsKeyUp": true
+  },
+  "license": {
+    "type": "CC0-1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "sounds": {
+    "left": {
+      "down": [
+        "left-down-1.wav",
+        "left-down-2.wav"
+      ],
+      "up": [
+        "left-up-1.wav"
+      ]
+    },
+    "right": {
+      "down": [
+        "right-down-1.wav",
+        "right-down-2.wav"
+      ],
+      "up": [
+        "right-up-1.wav"
+      ]
+    }
+  }
+}
