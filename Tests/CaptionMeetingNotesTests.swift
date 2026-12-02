@@ -2,12 +2,161 @@
 // Copyright (C) 2026 Vorssaint
 
 import Foundation
+import Darwin
 
 enum CaptionMeetingNotesTests {
+    final class NSAlert {
+        enum Style { case warning }
+        final class Button {
+            let title: String
+            var keyEquivalent = ""
+            init(_ title: String) { self.title = title }
+        }
+        var alertStyle = Style.warning
+        var messageText = ""
+        var informativeText = ""
+        var buttons: [Button] = []
+        func addButton(withTitle title: String) { buttons.append(Button(title)) }
+    }
+
+    enum NonModalAlert {
+        enum Response { case alertFirstButtonReturn, alertSecondButtonReturn }
+        static var presented: NSAlert?
+        static var completion: ((Response) -> Void)?
+        static func present(_ alert: NSAlert, completion: @escaping (Response) -> Void) {
+            presented = alert
+            self.completion = completion
+        }
+        static func respond(_ response: Response) {
+            let callback = completion
+            completion = nil
+            presented = nil
+            callback?(response)
+        }
+    }
+
     static func run(_ suite: TestSuite) {
         localExport(suite)
+        exportRetryWiring(suite)
+        defaultFolderRetry(suite)
+        publicationFailure(suite)
         failuresAndRetry(suite)
         localization(suite)
+    }
+
+    private static func defaultFolderRetry(_ suite: TestSuite) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("caption-retry-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let savedStore = CaptionSessionStore(directory: root.appendingPathComponent("Custom history"))
+        let defaultStore = CaptionSessionStore(directory: root.appendingPathComponent("Default exports"))
+        let original = CaptionSession(localeIdentifier: "en-US",
+                                      segments: [.init(start: 0, end: 1, text: "Selected transcript")])
+        do {
+            let originalURL = try savedStore.save(original)!
+            let originalBytes = try Data(contentsOf: originalURL)
+            let namespace = savedStore.directory.appendingPathComponent(".tina-caption-transactions")
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: namespace.path)
+            guard let session = savedStore.loadAll().first else {
+                suite.expect(false, "the custom history row is readable")
+                return
+            }
+            let request = CaptionExportRequest(session: session, format: .markdown,
+                                               saveStore: savedStore, defaultStore: defaultStore)
+            var revealed: [URL] = []
+            let manual = CaptionExportRequest(session: session, format: .srt, saveStore: savedStore,
+                                              defaultStore: defaultStore)
+            CaptionExportPrompt.resolve(manual, language: .enUS) { revealed.append($0) }
+            suite.expect(NonModalAlert.presented?.buttons.first?.title
+                         == FeatureStrings.captions(.enUS).retryExportInDefaultFolder
+                         && !fm.fileExists(atPath: defaultStore.directory.path) && revealed.isEmpty,
+                         "initial failure offers the retry and performs no automatic fallback")
+            NonModalAlert.respond(.alertSecondButtonReturn)
+            suite.expect(!fm.fileExists(atPath: defaultStore.directory.path) && revealed.isEmpty,
+                         "cancel leaves the default folder and Finder untouched")
+            CaptionExportPrompt.resolve(manual, language: .enUS) { revealed.append($0) }
+            NonModalAlert.respond(.alertFirstButtonReturn)
+            NonModalAlert.respond(.alertFirstButtonReturn)
+            suite.expect(revealed.count == 1 && revealed.first == defaultStore.exportURL(for: session, as: .srt)
+                         && (try? String(contentsOf: revealed[0], encoding: .utf8))
+                             == CaptionSupport.export(session, as: .srt),
+                         "confirmed manual retry reveals the selected session and format once")
+            let occupiedDefault = defaultStore.exportURL(for: session, as: .markdown)
+            try fm.createDirectory(at: defaultStore.directory, withIntermediateDirectories: true)
+            let edited = Data("Edited default-folder export".utf8)
+            try edited.write(to: occupiedDefault)
+            var clipboard = "Existing clipboard"
+            var handoff: CaptionMeetingNotesHandoff?
+            CaptionExportPrompt.resolve(request, language: .enUS) { url in
+                handoff = try? CaptionMeetingNotesHandoff.prepare(strings: FeatureStrings.captionMeetingNotes(.enUS),
+                    exportMarkdown: { url },
+                    copy: { clipboard = $0; return true })
+            }
+            suite.expect(handoff == nil && clipboard == "Existing clipboard",
+                         "asking to retry leaves meeting notes and clipboard untouched")
+            NonModalAlert.respond(.alertFirstButtonReturn)
+            suite.expect(handoff.map {
+                $0.fileURL.deletingLastPathComponent().path == defaultStore.directory.path
+                    && $0.fileURL != occupiedDefault && clipboard.hasSuffix($0.fileURL.path)
+            } == true,
+                         "confirmation copies the path of the newly published Markdown")
+            suite.expect(try Data(contentsOf: occupiedDefault) == edited
+                             && Data(contentsOf: originalURL) == originalBytes && savedStore.loadAll() == [session],
+                         "retry preserves the prior export and the selected history")
+
+            let blocked = root.appendingPathComponent("Unavailable default folder")
+            try Data().write(to: blocked)
+            let failed = CaptionExportRequest(session: session, format: .markdown, saveStore: savedStore,
+                                              defaultStore: CaptionSessionStore(directory: blocked))
+            clipboard = "Existing clipboard"
+            CaptionExportPrompt.resolve(failed, language: .enUS) { _ in clipboard = "Unexpected published path" }
+            NonModalAlert.respond(.alertFirstButtonReturn)
+            suite.expect(NonModalAlert.presented?.buttons.isEmpty == true
+                         && clipboard == "Existing clipboard" && savedStore.loadAll() == [session],
+                         "failed retry shows a terminal warning and leaves clipboard and history untouched")
+            NonModalAlert.respond(.alertFirstButtonReturn)
+        } catch {
+            suite.expect(false, "default-folder retry fixture: \(error)")
+        }
+    }
+
+    private static func exportRetryWiring(_ suite: TestSuite) {
+        func source(_ path: String) -> String {
+            (try? String(contentsOfFile: "Sources/Tina/\(path)", encoding: .utf8)) ?? ""
+        }
+        let panel = source("UI/MenuPanel/CaptionSection.swift")
+        let prompt = source("UI/CaptionMeetingNotesPrompt.swift")
+        suite.expect(panel.components(separatedBy: "CaptionExportPrompt.resolve(").count == 3,
+                     "manual export and meeting notes both use the same explicit retry prompt")
+        suite.expect(prompt.contains("response == .alertFirstButtonReturn")
+                     && prompt.contains("request.publish(to: .defaultFolder)"),
+                     "the default destination is used only after the retry action")
+    }
+
+    private static func publicationFailure(_ suite: TestSuite) {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("caption-notes-failure-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = CaptionSession(localeIdentifier: "en-US",
+                                     segments: [CaptionSegment(start: 0, end: 1, text: "Transcript")])
+        var intercepted = false
+        let store = CaptionSessionStore(directory: root, fileIOHook: { event in
+            guard event.operation == .publish, event.moment == .before else { return }
+            intercepted = unlinkat(event.sourceDirectoryFD, event.sourceName, 0) == 0
+        })
+        var copied = false
+        do {
+            _ = try CaptionMeetingNotesHandoff.prepare(strings: FeatureStrings.captionMeetingNotes(.enUS),
+                exportMarkdown: { try store.export(session, as: .markdown) },
+                copy: { _ in copied = true; return true })
+            suite.expect(false, "a failed publication cannot produce a handoff")
+        } catch {
+            let files = FileManager.default.enumerator(atPath: root.path)?.allObjects as? [String] ?? []
+            suite.expect(intercepted && !copied, "publication failure leaves the clipboard untouched")
+            suite.expect(files.allSatisfy { !$0.contains("/") && !$0.hasSuffix(".md") },
+                         "publication failure cleans staging and leaves no export")
+        }
     }
 
     private static func localExport(_ suite: TestSuite) {
@@ -24,6 +173,9 @@ enum CaptionMeetingNotesTests {
         var copiedText: String?
         var exportFinished = false
         do {
+            let editedURL = try store.export(session, as: .markdown)!
+            let edits = Data("User-edited meeting notes".utf8)
+            try edits.write(to: editedURL)
             let handoff = try CaptionMeetingNotesHandoff.prepare(
                 strings: strings,
                 exportMarkdown: {
@@ -37,8 +189,8 @@ enum CaptionMeetingNotesTests {
                     return true
                 })
             suite.expect(
-                handoff.fileURL == store.exportURL(for: session, as: .markdown),
-                "the handoff uses the actual session export URL")
+                handoff.fileURL != editedURL && (try? Data(contentsOf: editedURL)) == edits,
+                "the handoff preserves an edited export and uses a fresh URL")
             suite.expect(handoff.fileURL.pathExtension == "md", "handoff exports Markdown")
             let markdown = try String(contentsOf: handoff.fileURL, encoding: .utf8)
             suite.expect(

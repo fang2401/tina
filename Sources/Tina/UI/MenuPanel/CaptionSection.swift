@@ -140,10 +140,10 @@ struct CaptionSection: View {
                 Button(strings.exportMarkdown) { export(session, .markdown) }
                 Button(strings.exportPlainText) { export(session, .plainText) }
                 Button(FeatureStrings.captionMeetingNotes(l10n.language).title) {
-                    CaptionMeetingNotesPrompt.present(
-                        exportMarkdown: {
-                            service.export(session, as: .markdown)
-                        }, language: l10n.language)
+                    let language = l10n.language
+                    CaptionExportPrompt.resolve(service.exportRequest(session, as: .markdown), language: language) {
+                        CaptionMeetingNotesPrompt.present(fileURL: $0, language: language)
+                    }
                 }
                 Divider()
                 Button(strings.copyAll) { service.copyAllText(session) }
@@ -180,8 +180,9 @@ struct CaptionSection: View {
     }
 
     private func export(_ session: CaptionSession, _ format: CaptionExportFormat) {
-        guard let url = service.export(session, as: format) else { return }
-        service.reveal(url)
+        CaptionExportPrompt.resolve(service.exportRequest(session, as: format), language: l10n.language) {
+            service.reveal($0)
+        }
     }
 
     private func delete(_ session: CaptionSession) {

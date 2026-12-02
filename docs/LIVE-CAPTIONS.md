@@ -85,9 +85,15 @@ with its start and end time, the recognition language and the session start.
   - **Markdown** (`.md`), with a timestamped bullet per line;
   - **plain text** (`.txt`), one line per caption.
 - Exported files are named from the session start time and full session ID,
-  written beside the session, and revealed in Finder after export. Distinct
-  session IDs cannot overwrite one another through a shared short ID. Existing
-  exports are not renamed or migrated.
+  written beside the session, and revealed in Finder after export. If the
+  filename is in use, Tina adds a number to the new export and preserves the
+  existing file, including your edits.
+  Exports need a folder that supports private staging and exclusive renames.
+  If a custom folder rejects an export, choose **Retry in the default folder**
+  in the warning. This retries the selected session and format and keeps your
+  current history folder. The same action is available when preparing meeting
+  notes. For future exports, use a writable local APFS folder on a volume with
+  ownership enabled.
 - **Copy all text** puts the whole transcript on the clipboard.
 - **Prepare meeting notes…** exports the saved session as local Markdown and
   opens a selectable, structured meeting-notes prompt containing that file's
@@ -145,9 +151,11 @@ account.
   playback) cannot be captioned.
 - **Network and mic audio** are not sources in this version; only the Mac's own
   output mix is heard.
-- **No automatic translation or meeting summary.** Bilingual captions are
-  tracked separately in issue #20. The local prompt handoff in issue #22 helps
-  you use your own tool; Tina does not generate or upload meeting notes.
+- **Caption translation.** On macOS 15 and later, you can show translated or
+  bilingual captions for language pairs supported by Apple's on-device
+  Translation framework. The caption bar shows original text while a
+  translation is pending or unavailable. History and exports use the original
+  transcript.
 - **Recognition quality** is the system model's. Punctuation and proper nouns
   vary by language and audio quality.
 - **Battery.** Continuous recognition and an audio tap use power. Stop
@@ -162,11 +170,11 @@ account.
 | "Could not read your Mac's sound" | System Settings → Privacy & Security → Screen & System Audio Recording → enable Tina, then try again. |
 | No text but the bar says listening | Check that the app is actually playing audio, that the output is not muted, and that Dictation is on (macOS 14–15). |
 | A recording refuses to start captions | Stop the screen recording first; the two cannot share the tap. |
-| Export fails | Check that the chosen save folder still exists and is writable, then choose it again. |
+| Export fails | Choose **Retry in the default folder** in the warning to export the selected session while keeping its history folder. |
 
 ## Related
 
 - [#38 — live captions](https://github.com/zbl-jerry/tina/issues/38)
 - [#40 — session save and export](https://github.com/zbl-jerry/tina/issues/40)
-- [#39 — translated captions (deferred)](https://github.com/zbl-jerry/tina/issues/39)
+- [#20 — on-device caption translation](https://github.com/zbl-jerry/tina/issues/20)
 - [#22 — local meeting-notes prompt handoff](https://github.com/zbl-jerry/tina/issues/22)

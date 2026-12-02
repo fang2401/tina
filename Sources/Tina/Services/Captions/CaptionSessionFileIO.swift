@@ -325,6 +325,25 @@ final class CaptionSessionFileIO {
         try transaction(data: data, name: name, sessionID: sessionID, replacing: entry)
     }
 
+    func publishExport(_ data: Data, preferredName: String) throws -> String {
+        guard Self.validBasename(preferredName) else { throw Self.failure("invalid basename", EINVAL) }
+        let stage = try makeStage()
+        defer { stage.namespace.cleanStage(stage.io, name: stage.name) }
+        try stage.io.write(data, name: "payload")
+        let stem = (preferredName as NSString).deletingPathExtension
+        let fileExtension = (preferredName as NSString).pathExtension
+        for copy in 1...1_000 {
+            let name = copy == 1 ? preferredName : "\(stem) (\(copy)).\(fileExtension)"
+            do {
+                try rename(.publish, from: stage.io, name: "payload", to: self, as: name)
+                return name
+            } catch let failure as Failure where failure.code == EEXIST {
+                continue
+            }
+        }
+        throw Self.failure("find unused export name", EEXIST)
+    }
+
     func remove(_ name: String, sessionID: UUID, entry: Entry) throws {
         try transaction(data: nil, name: name, sessionID: sessionID, replacing: entry)
     }

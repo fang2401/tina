@@ -64,7 +64,17 @@ enum CaptionLifecycleTests {
         var stops = 0
         init?(locale: Locale, sessionStartedAt: Date) {}
         func start() { starts += 1 }
-        func stop() { stops += 1 }
+        var stopPartial: [CaptionSegment] = []
+        func accept(_ segments: [CaptionSegment]) {
+            DispatchQueue.main.async { self.onFinal?(segments) }
+        }
+        func stop(afterFinals completion: (() -> Void)? = nil) {
+            stops += 1
+            if let completion {
+                if !stopPartial.isEmpty { accept(stopPartial) }
+                DispatchQueue.main.async { completion() }
+            }
+        }
         func append(_ buffer: Int) {}
     }
     final class RecorderSystemAudioTap: @unchecked Sendable {
@@ -106,7 +116,6 @@ enum CaptionLifecycleTests {
         var startToken = 0
         var startTask: Task<Void, Never>?
         var restartAfterStop = false
-        var pendingPartial = ""
         var tap: RecorderSystemAudioTap?
         var recognizer: CaptionRecognizer?
         var session: CaptionSession?
@@ -206,10 +215,11 @@ enum CaptionLifecycleTests {
                      "old partial, final, failure and reader-loss cannot mutate the replacement")
         service.recognizer?.onPartial?("current")
         suite.expect(service.liveText == "current", "current recognizer callbacks still work")
+        service.recognizer?.accept([.init(start: 0, end: 1, text: "queued before failure")])
         service.recognizer?.onFailure?(.unavailable)
         _ = await waitFor { service.phase == .failed(.speechUnavailable) }
         suite.expect(service.finished.last?.segments.isEmpty == true,
-                     "failure discards speculative partial but finalizes the session")
+                     "failure rejects queued callbacks and discards the speculative partial")
 
         for returnsTap in [false, true] {
             let cancelled = Service()
@@ -312,6 +322,31 @@ enum CaptionLifecycleTests {
                 _ = await waitFor { language.phase == .idle }
             }
         }
+
+        let queuedFinals = Service.shared
+        queuedFinals.start()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        let drainingTap = RecorderSystemAudioTap()
+        drainingTap.holdStop = true
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: drainingTap)
+        _ = await waitFor { queuedFinals.phase == .listening }
+        let drainingRecognizer = queuedFinals.recognizer!
+        drainingRecognizer.onFinal?([.init(start: 0, end: 1, text: "first final")])
+        drainingRecognizer.onPartial?("stale partial")
+        drainingRecognizer.accept([.init(start: 1, end: 2, text: "second final")])
+        drainingRecognizer.stopPartial = [.init(start: 2, end: 3, text: "remaining partial")]
+        queuedFinals.stop()
+        suite.expect(!gate.prepareForSelection(), "recorder waits while Stop drains accepted finals")
+        queuedFinals.stop()
+        _ = await waitFor { drainingTap.stopCompletion != nil }
+        suite.expect(!gate.prepareForSelection(), "recorder waits through audio teardown")
+        drainingTap.stopCompletion?.resume()
+        _ = await waitFor { queuedFinals.phase == .idle }
+        suite.expect(gate.prepareForSelection(), "recorder is available after audio teardown")
+        suite.expect(queuedFinals.finished.map { $0.segments.map(\.text) }
+                        == [["first final", "second final", "remaining partial"]],
+                     "explicit Stop drains accepted finals and then flushes the remaining partial exactly once")
+        suite.expect(drainingRecognizer.stops == 1, "repeated Stop requests share one drain")
 
         let finalized = Service()
         finalized.start()

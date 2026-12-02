@@ -13,6 +13,9 @@ enum CaptionSessionStoreTests {
         legacyPrefixNeighbors(suite)
         changedLegacyStart(suite)
         exportPrefixNeighbors(suite)
+        damagedTiming(suite)
+        repeatedExports(suite)
+        competingExports(suite)
     }
 
     private static func withFolder(_ suite: TestSuite, _ body: (URL) throws -> Void) {
@@ -231,6 +234,71 @@ enum CaptionSessionStoreTests {
                         == CaptionSupport.export(second, as: format),
                     "\(format.rawValue) keeps the existing export format and complete second transcript")
             }
+        }
+    }
+
+    private static func damagedTiming(_ suite: TestSuite) {
+        withFolder(suite) { root in
+            let store = CaptionSessionStore(directory: root)
+            let good = session()
+            _ = try store.save(good)
+            let bad = session("12345678-2222-4222-8222-222222222222")
+            let damaged = root.appendingPathComponent(store.fileName(for: bad))
+            for (start, end) in [("0", "1e300"), ("-1", "2"), ("3", "2")] {
+                let damagedBytes = Data("""
+                    {"id":"\(bad.id)","startedAt":"2025-10-09T00:00:00Z","localeIdentifier":"en-US",
+                     "segments":[{"id":"\(UUID())","start":\(start),"end":\(end),"text":"Damaged timing"}]}
+                    """.utf8)
+                try damagedBytes.write(to: damaged, options: .atomic)
+                var invalidTiming = false
+                suite.expect(store.loadAll { invalidTiming = true } == [good], "history ignores invalid cue timing")
+                suite.expect(invalidTiming, "history reports invalid cue timing")
+                suite.expect(try Data(contentsOf: damaged) == damagedBytes, "history preserves the damaged file")
+            }
+            let foreign = root.appendingPathComponent("caption-\(UUID()).json")
+            try FileManager.default.moveItem(at: damaged, to: foreign)
+            var invalidTiming = false
+            suite.expect(store.loadAll { invalidTiming = true } == [good] && !invalidTiming,
+                         "history does not report foreign files as damaged managed sessions")
+        }
+    }
+
+    private static func repeatedExports(_ suite: TestSuite) {
+        withFolder(suite) { root in
+            let store = CaptionSessionStore(directory: root)
+            let value = session()
+            let edited = Data("User edits".utf8)
+            for format in CaptionExportFormat.allCases {
+                let first = try store.export(value, as: format)!
+                try edited.write(to: first)
+                let second = try store.export(value, as: format)!
+                suite.expect(first != second, "re-export creates an independent file (\(format))")
+                suite.expect(try Data(contentsOf: first) == edited, "re-export preserves user edits (\(format))")
+                suite.expect(
+                    try String(contentsOf: second, encoding: .utf8) == CaptionSupport.export(value, as: format),
+                    "the new file contains the complete export (\(format))")
+            }
+        }
+    }
+
+    private static func competingExports(_ suite: TestSuite) {
+        withFolder(suite) { root in
+            let first = session()
+            var second = first
+            second.segments[0].text = "Other complete transcript"
+            var competingURL: URL?
+            let competingStore = CaptionSessionStore(directory: root)
+            let store = CaptionSessionStore(directory: root, fileIOHook: { event in
+                guard event.operation == .publish, event.moment == .before, competingURL == nil else { return }
+                competingURL = try? competingStore.export(second, as: .markdown)
+            })
+            let publishedURL = try store.export(first, as: .markdown)!
+            let winner = try String(contentsOf: competingURL ?? publishedURL, encoding: .utf8)
+            let retried = try String(contentsOf: publishedURL, encoding: .utf8)
+            suite.expect(competingURL == store.exportURL(for: first, as: .markdown)
+                         && publishedURL != competingURL, "an intervening export wins the preferred name")
+            suite.expect(winner.contains("Other complete transcript") && retried.contains("Keep me"),
+                         "competing exports each publish a complete transcript")
         }
     }
 
