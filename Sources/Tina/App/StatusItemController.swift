@@ -215,6 +215,11 @@ final class StatusItemController {
             }
             .store(in: &cancellables)
 
+        NotificationCenter.default.publisher(for: TypingSoundService.statusDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
+            .store(in: &cancellables)
+
         bindClipboardPreviewIfAvailable()
 
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
@@ -370,7 +375,8 @@ final class StatusItemController {
             && CaptionService.shared.isListening
         let optionEnabled = defaults.bool(forKey: DefaultsKey.menuBarHideIconWithMetrics)
         let separateMetrics = defaults.bool(forKey: DefaultsKey.menuBarSeparateMetrics)
-        let signal = updateAvailable || micBadgeActive || captionsListening
+        let typingSounds = TypingSoundService.menuBarStatus
+        let signal = updateAvailable || micBadgeActive || captionsListening || typingSounds != nil
         let islandHides = MenuBarSpacingSupport.islandHidesStatusIcon(
             in: defaults, hiddenInFullscreen: islandHiddenInFullscreen) && !signal
         let hidden = islandHides || MenuBarSpacingSupport.shouldHideStatusIcon(
@@ -399,7 +405,8 @@ final class StatusItemController {
         let stateKey = [String(hidden), String(mainItemHidden), String(updateAvailable),
                         String(keepAwakeActive), KeepAwakeIconTint.current.rawValue,
                         KeepAwakeActiveIcon.current.rawValue, BlackHoleGlyph.chosenSymbolName,
-                        String(micBadgeActive), String(captionsListening)].joined(separator: "|")
+                        String(micBadgeActive), String(captionsListening),
+                        typingSounds?.rawValue ?? ""].joined(separator: "|")
         guard stateKey != lastIconStateKey else { return }
         lastIconStateKey = stateKey
 
@@ -421,6 +428,9 @@ final class StatusItemController {
             button.image = BlackHoleGlyph.micMutedImage(over: stateImage) ?? stateImage
         } else if captionsListening {
             button.image = BlackHoleGlyph.captionsListeningImage(over: stateImage) ?? stateImage
+        } else if let typingSounds {
+            let symbol = typingSounds == .active ? "speaker.wave.1.fill" : "speaker.slash.fill"
+            button.image = BlackHoleGlyph.typingSoundsImage(symbol: symbol, over: stateImage) ?? stateImage
         } else {
             button.image = stateImage
         }
@@ -538,6 +548,7 @@ final class StatusItemController {
             let captionsListening = AppFeature.captions.isAvailable
                 && CaptionService.shared.isListening
             let signal = updateAvailable || renderedMicBadgeActive || captionsListening
+                || TypingSoundService.menuBarStatus != nil
             let glyphHidden = (MenuBarSpacingSupport.islandHidesStatusIcon(
                 in: defaults, hiddenInFullscreen: islandHiddenInFullscreen) && !signal)
                 || MenuBarSpacingSupport.shouldHideStatusIcon(
@@ -589,6 +600,16 @@ final class StatusItemController {
         }
         if UserDefaults.standard.bool(forKey: DefaultsKey.micMuteMenuBarIndicator), let warning = MicMuteService.shared.warning {
             toolTip += "\n" + warning.message
+        }
+        if let status = TypingSoundService.menuBarStatus {
+            let typing = TypingSoundStrings(L10n.shared.language)
+            let state: String
+            switch status {
+            case .active: state = typing.active
+            case .paused: state = typing.paused
+            case .muted: state = typing.muted
+            }
+            toolTip += "\n" + typing.title + ": " + state
         }
         if button.toolTip != toolTip {
             button.toolTip = toolTip
@@ -1052,6 +1073,10 @@ enum BlackHoleGlyph {
     /// so the state is visible even when the panel is closed.
     static func captionsListeningImage(over underlying: NSImage?) -> NSImage? {
         badgeImage(symbolName: "captions.bubble.fill", tint: .systemBlue, over: underlying)
+    }
+
+    static func typingSoundsImage(symbol: String, over underlying: NSImage?) -> NSImage? {
+        badgeImage(symbolName: symbol, tint: .secondaryLabelColor, over: underlying)
     }
 
     /// A muted microphone beside the mark while the mute indicator option is

@@ -1238,7 +1238,7 @@ struct UtilitiesSection: View {
 private enum ControlPanelItem: String, PanelOrderItem, Identifiable {
     case mouseScroll, smoothScroll, linearScroll, focusFollowsMouse, mouseAcceleration, mouseNavigation, switcher, cutPaste, autoQuit, shelf, windowMaximize, dockPreview, keyDebounce,
          dockClick, dockClickHide, dockClickCycle, middleClick, textSnippets, radialMenu, mouseButtonShortcuts, superKey,
-         mouseClickDebounce, notch, spacesOrder
+         mouseClickDebounce, notch, spacesOrder, typingSounds
 
     var id: String { rawValue }
 
@@ -1259,6 +1259,7 @@ private enum ControlPanelItem: String, PanelOrderItem, Identifiable {
         case .windowMaximize: return .windowMaximizer
         case .dockPreview: return .dockPreview
         case .keyDebounce: return .keyboardDebounce
+        case .typingSounds: return .typingSounds
         case .dockClick, .dockClickHide, .dockClickCycle: return .dockClick
         case .middleClick: return .middleClick
         case .textSnippets: return .textSnippets
@@ -1285,7 +1286,7 @@ private enum ControlCategory: String, CaseIterable, Identifiable {
              .spacesOrder:
             return .windows
         case .mouseScroll, .smoothScroll, .linearScroll, .focusFollowsMouse, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .middleClick, .keyDebounce,
-             .textSnippets, .radialMenu, .superKey, .mouseClickDebounce:
+             .textSnippets, .radialMenu, .superKey, .mouseClickDebounce, .typingSounds:
             return .inputDevices
         case .cutPaste, .shelf:
             return .files
@@ -1320,6 +1321,7 @@ struct QuickControlsSection: View {
     @AppStorage(DefaultsKey.shelfEnabled) private var shelfEnabled = false
     @AppStorage(DefaultsKey.windowMaximizeEnabled) private var windowMaximizeEnabled = false
     @AppStorage(DefaultsKey.keyboardDebounceEnabled) private var keyDebounceEnabled = false
+    @AppStorage(DefaultsKey.typingSoundsEnabled) private var typingSoundsEnabled = false
     @AppStorage(DefaultsKey.keyboardDebounceWindowMs) private var keyDebounceWindow = Defaults.defaultKeyboardDebounceWindowMs
     @AppStorage(DefaultsKey.dockClickMinimize) private var dockClickEnabled = false
     @AppStorage(DefaultsKey.dockClickHide) private var dockClickHideEnabled = false
@@ -1353,6 +1355,7 @@ struct QuickControlsSection: View {
     @AppStorage(DefaultsKey.panelControlShelf) private var showShelf = true
     @AppStorage(DefaultsKey.panelControlWindowMaximize) private var showWindowMaximize = true
     @AppStorage(DefaultsKey.panelControlKeyDebounce) private var showKeyDebounce = true
+    @AppStorage(DefaultsKey.panelControlTypingSounds) private var showTypingSounds = true
     @AppStorage(DefaultsKey.panelControlDockClick) private var showDockClick = true
     @AppStorage(DefaultsKey.panelControlDockClickHide) private var showDockClickHide = true
     @AppStorage(DefaultsKey.panelControlDockClickCycle) private var showDockClickCycle = true
@@ -1477,6 +1480,7 @@ struct QuickControlsSection: View {
         case .windowMaximize: return windowMaximizeEnabled
         case .dockPreview: return dockPreviewEnabled
         case .keyDebounce: return keyDebounceEnabled
+        case .typingSounds: return typingSoundsEnabled
         case .dockClick: return dockClickEnabled
         case .dockClickHide: return dockClickHideEnabled
         case .dockClickCycle: return dockClickCycleEnabled
@@ -1553,6 +1557,7 @@ struct QuickControlsSection: View {
         case .mouseNavigation: return showMouseNavigation
         case .switcher: return showSwitcher
         case .keyDebounce: return showKeyDebounce
+        case .typingSounds: return showTypingSounds
         case .cutPaste: return showCutPaste
         case .autoQuit: return showAutoQuit
         case .shelf: return showShelf
@@ -2004,6 +2009,19 @@ struct QuickControlsSection: View {
                 .onChange(of: spacesOrderEnabled) { _, _ in
                     SpacesOrderHold.shared.syncWithPreferences()
                 }
+        case .typingSounds:
+            let strings = TypingSoundStrings(l10n.language)
+            PanelToggleRow(title: strings.title,
+                           caption: caption(strings.description, needsAccessibility: true),
+                           systemImage: AppFeature.typingSounds.symbolName,
+                           isOn: $typingSoundsEnabled,
+                           isEditing: editing,
+                           showsDragHandle: true,
+                           visibility: $showTypingSounds,
+                           needsAttention: !permissions.accessibility,
+                           permissionButtonTitle: l10n.s.permissionRequest,
+                           permissionAction: { permissions.openAccessibilitySettings() },
+                           toggleDisabled: !permissions.accessibility)
         case .mouseClickDebounce:
             let debounceStrings = FeatureStrings.mouseClickDebounce(l10n.language)
             PanelToggleRow(title: debounceStrings.title,
@@ -2046,6 +2064,7 @@ struct QuickControlsSection: View {
         showWindowMaximize = true
         showDockPreview = true
         showKeyDebounce = true
+        showTypingSounds = true
         showDockClick = true
         showDockClickHide = true
         showDockClickCycle = true
@@ -2382,6 +2401,7 @@ struct PanelToggleRow: View {
     /// shown only outside edit mode.
     var accessoryTitle: String? = nil
     var accessoryAction: (() -> Void)? = nil
+    var toggleDisabled = false
 
     var body: some View {
         rowContent
@@ -2467,6 +2487,7 @@ struct PanelToggleRow: View {
                 .controlSize(.small)
                 .toggleStyle(.switch)
                 .accessibilityHint(showsCaption ? "" : caption)
+                .disabled(toggleDisabled)
         }
     }
 

@@ -139,6 +139,8 @@ extension AppFeature {
              .monitorCPU, .monitorGPU, .monitorMemory,
              .monitorNetwork, .monitorDisk, .monitorPower, .connectedDevices:
             return .periodic
+        case .typingSounds:
+            return UserDefaults.standard.bool(forKey: DefaultsKey.typingSoundsMouse) ? .inputs : .keyboard
         case .mixer:
             return UserDefaults.standard.bool(forKey: DefaultsKey.preciseVolumeRollerEnabled)
                 ? .keyboard : .idle

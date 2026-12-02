@@ -256,6 +256,9 @@ struct GlobalShortcut: Equatable, Hashable {
     static let captionsDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_S),
                                                 modifiers: [.control, .option])
 
+    static let typingSoundsDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_K),
+                                                     modifiers: [.control, .option, .shift, .command])
+
     static let screenRecorderDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_5),
                                                       modifiers: [.control, .option, .command])
 
@@ -746,6 +749,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
     case commandBarMenus
     case screenRecorder
     case captions
+    case typingSounds
     case displayBrightnessDecrease
     case displayBrightnessIncrease
     case keyboardBrightnessDecrease
@@ -788,6 +792,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .commandBarMenus: return DefaultsKey.commandBarMenusShortcut
         case .screenRecorder: return DefaultsKey.recorderShortcut
         case .captions: return DefaultsKey.captionsShortcut
+        case .typingSounds: return DefaultsKey.typingSoundsShortcut
         case .displayBrightnessDecrease: return DefaultsKey.displayBrightnessDecreaseShortcut
         case .displayBrightnessIncrease: return DefaultsKey.displayBrightnessIncreaseShortcut
         case .keyboardBrightnessDecrease: return DefaultsKey.keyboardBrightnessDecreaseShortcut
@@ -830,6 +835,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .commandBarMenus: return .commandBarMenusDefault
         case .screenRecorder: return .screenRecorderDefault
         case .captions: return .captionsDefault
+        case .typingSounds: return .typingSoundsDefault
         case .displayBrightnessDecrease: return .displayBrightnessDecreaseDefault
         case .displayBrightnessIncrease: return .displayBrightnessIncreaseDefault
         case .keyboardBrightnessDecrease: return .keyboardBrightnessDecreaseDefault
@@ -912,6 +918,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .commandBar: return FeatureStrings.commandBar(L10n.shared.language).pageTitle
         case .screenRecorder: return FeatureStrings.recorder(L10n.shared.language).pageTitle
         case .captions: return FeatureStrings.captions(L10n.shared.language).title
+        case .typingSounds: return TypingSoundStrings(L10n.shared.language).title
         case .displayBrightnessDecrease:
             return FeatureStrings.brightness(L10n.shared.language).displayBrightnessDecrease
         case .displayBrightnessIncrease:
@@ -984,6 +991,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .screenRecorder: return [DefaultsKey.recorderShortcutEnabled]
         case .captions: return [DefaultsKey.captionsEnabled,
                                 DefaultsKey.captionsShortcutEnabled]
+        case .typingSounds: return [DefaultsKey.typingSoundsShortcutEnabled]
         case .displayBrightnessDecrease, .displayBrightnessIncrease:
             return [DefaultsKey.brightnessControlEnabled, DefaultsKey.displayBrightnessShortcutsEnabled]
         case .keyboardBrightnessDecrease, .keyboardBrightnessIncrease:
@@ -1021,6 +1029,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .commandBar, .commandBarMenus: return .commandBar
         case .screenRecorder: return .screenRecorder
         case .captions: return .captions
+        case .typingSounds: return .typingSounds
         case .displayBrightnessDecrease, .displayBrightnessIncrease: return .brightness
         case .keyboardBrightnessDecrease, .keyboardBrightnessIncrease: return .brightness
         case .pointerNextDisplay: return .windowLayout

@@ -22,7 +22,7 @@ enum AppFeature: String, CaseIterable {
     case clipboardHistory, pastePlain, finderCutPaste, finderRename, shelf, urlCleaner,
          diskImageInstaller
     // Sound
-    case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock, captions
+    case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock, captions, typingSounds
     // Energy and display
     case keepAwake, brightness, extraBrightness, nightWarmth, bluetoothSleep, chargeLimit
     // Tools
@@ -118,7 +118,7 @@ extension AppFeature {
         case .clipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner,
              .diskImageInstaller:
             return .clipboardFiles
-        case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock, .captions:
+        case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock, .captions, .typingSounds:
             return .sound
         case .keepAwake, .brightness, .extraBrightness, .nightWarmth, .bluetoothSleep, .chargeLimit:
             return .energyDisplay
@@ -180,6 +180,7 @@ extension AppFeature {
         case .micMute: return "mic.slash"
         case .musicBlock: return "music.note"
         case .captions: return "captions.bubble.fill"
+        case .typingSounds: return "keyboard"
         case .keepAwake: return "moon.zzz.fill"
         case .brightness: return "display.2"
         case .extraBrightness: return "sun.max.fill"
@@ -329,6 +330,7 @@ extension AppFeature {
                                      DefaultsKey.audioPriorityInputEnabled]
         case .musicBlock: return [DefaultsKey.musicBlockEnabled]
         case .captions: return [DefaultsKey.captionsEnabled]
+        case .typingSounds: return [DefaultsKey.typingSoundsEnabled]
         case .brightness: return [DefaultsKey.brightnessControlEnabled]
         case .extraBrightness: return [DefaultsKey.extraBrightnessEnabled]
         case .nightWarmth: return [DefaultsKey.nightWarmthEnabled]
@@ -355,7 +357,7 @@ extension AppFeature {
         switch self {
         case .windowLayout: return [DefaultsKey.windowLayoutShortcutsEnabled]
         case .audioPriority: return enabledKeys
-        case .notchLiveEqualizer: return []
+        case .notchLiveEqualizer, .typingSounds: return []
         // Installing the feature shows the card; stopping a charge is the
         // user's own switch, never a side effect of an install.
         case .chargeLimit: return []
@@ -440,7 +442,7 @@ extension AppFeature {
         // The Mac's sound is read through the audio grant the recorder uses;
         // Speech Recognition is a per-app TCC grant of its own.
         case .captions: return [.audioCapture, .speechRecognition]
-        case .musicBlock: return [.accessibility]
+        case .musicBlock, .typingSounds: return [.accessibility]
         case .monitorCPU, .monitorMemory, .monitorDisk, .monitorPower: return [.notifications]
         case .clipboardHistory, .shelf, .urlCleaner,
              .soundOutputSwitcher, .audioPriority,
@@ -553,7 +555,7 @@ extension AppFeature {
              .fanControl, .notchMascot, .spacesOrder, .quitApps,
              .layoutFix, .launchpad, .nightWarmth, .chargeLimit, .autoInputSource, .macSettings,
              .layoutFix, .launchpad, .nightWarmth, .chargeLimit, .autoInputSource, .launchItems, .inputRemapping, .usageStats, .appRepair, .automation,
-             .windowPinning, .captions:
+             .windowPinning, .captions, .typingSounds:
             return false
         }
     }
