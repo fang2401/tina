@@ -9,6 +9,21 @@ window reads the entries between the version a person updated from and the
 version they are running, so every release needs a dated `## [version]` section
 here before the version in `Resources/Info.plist` is bumped.
 
+## [3.11.0] - 2026-12-03
+
+### Summary
+Group status icons in the menu bar and choose a new look for the Apple menu logo.
+
+### Added
+- Install Menu Bar Organizer from Settings → Features, then turn it on in General → Menu Bar. Hold Command and drag icons into visible, hidden, or always-hidden sections. Use the chevron or a custom shortcut to toggle the hidden section. The organizer is available on macOS 14 through 26.
+- Choose an Apple menu logo style in Settings → General → Menu Bar. Pick classic rainbow, chrome, silver glass, blue glass, the frontmost app icon, a battery indicator, or a custom color, emoji, or image. GIFs use the first frame. Choosing System restores the standard logo.
+
+### Changed
+- Reopening Tina when its menu bar icon is missing reveals collapsed organizer sections before trying to restore the icon.
+
+### Fixed
+- The menu bar organizer expands its sections when divider placement can no longer be verified or Tina’s controls would become inaccessible.
+
 ## [3.10.0] - 2026-12-03
 
 ### Summary
