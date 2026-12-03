@@ -27,6 +27,8 @@ struct GeneralToolSettings: View {
                         Divider()
                         MenuBarIconSymbolRow()
                         Divider()
+                        AppleMenuLogoSettings()
+                        Divider()
                         SettingsRow(symbol: nil, title: text.iconMissingTitle,
                                     caption: text.iconMissingCaption) {
                             Button(l10n.s.showMenuBarIcon) {
