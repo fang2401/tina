@@ -893,6 +893,9 @@ if [[ ! -f CHANGELOG.md ]]; then
     exit 1
 fi
 cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
+mkdir -p "$STAGE/Contents/Resources/Licenses"
+cp LICENSE "$STAGE/Contents/Resources/Licenses/Tina-MIT.txt"
+cp LICENSES/GPL-3.0-or-later.txt "$STAGE/Contents/Resources/Licenses/"
 cp Resources/com.tina.utils.fan-control.plist \
     "$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"
 cp Resources/Info.plist "$STAGE/Contents/Info.plist"
