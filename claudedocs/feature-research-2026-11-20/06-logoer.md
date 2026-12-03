@@ -76,3 +76,11 @@
 | 契合度 | 2 | 不与其他功能协同，还可能冲突 |
 | 实现成本（反向） | 4 | 代码量小 |
 | 风险（反向） | 2 | 未公开结构，随系统更新失效 |
+
+## 2026-12-03 复核
+
+用户确认 Logoer 在自己的环境中运行良好。这台 Mac 上安装的是 `0.2.2`，系统为 macOS 15.7.7。GitHub 发布记录显示该版本于 2024-08-09 发布。复核确认基础配色可以用公开 AppKit 接口实现。Logoer 在每块屏幕上放置透明、鼠标可穿透的状态栏级窗口。它另外提供自动遮罩，通过截图采样背景，该功能默认关闭。参考 [0.2.2 发布记录](https://github.com/lihaoyun6/Logoer/releases/tag/0.2.2)、[窗口与遮罩源码](https://github.com/lihaoyun6/Logoer/blob/8e17d922c683fc3862ee11bb580c2f69f94a2801/Logoer/LogoerApp.swift#L128-L197)和 [许可证](https://github.com/lihaoyun6/Logoer/blob/8e17d922c683fc3862ee11bb580c2f69f94a2801/LICENSE)。
+
+Tina 实现九种样式，涵盖经典彩虹、镀铬金属、银色玻璃、蓝色玻璃、当前 App 图标、电量指示器、自定义颜色、自定义 Emoji、自定义图像。选择「系统」可恢复默认。用 AppKit 窗口和系统 `apple.logo` 符号绘制。菜单栏自动隐藏或无法确认位置时保留系统显示，Apple 菜单仍接收点击。自定义图像会保存缩小后的本地副本，GIF 取首帧。Tina 的实现与素材均独立于 Logoer 的 AGPL-3.0 源码。
+
+已在 macOS 15.7.7 检查彩虹效果、非激活及鼠标穿透属性，并验证选择「系统」后移除覆盖窗口。刘海屏、多显示器和 macOS 26 上的显示效果仍待实机验证。上游 [#24](https://github.com/lihaoyun6/Logoer/issues/24) 有位置偏移记录，[PR #31](https://github.com/lihaoyun6/Logoer/pull/31) 记录了最大化与全屏可能具有相同窗口尺寸的情况。

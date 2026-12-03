@@ -29,6 +29,10 @@ struct MetricsTests {
                 SystemSectionBreakdownTests.run(suite)
             }),
             ("menu-bar-organizer", { MenuBarOrganizerTests.run(suite) }),
+            ("apple-menu-logo", {
+                AppleMenuLogoTests.run(suite)
+                AppleMenuLogoImageStoreTests.run(suite)
+            }),
             ("clipboard", {
                 ClipboardFeatureTests.run(suite)
                 PastePlainTests.run(suite)

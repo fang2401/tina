@@ -538,6 +538,9 @@ enum DefaultsKey {
     static let menuBarOrganizerEnabled = "menuBarOrganizerEnabled"
     static let menuBarOrganizerShortcutEnabled = "menuBarOrganizerShortcutEnabled"
     static let menuBarOrganizerShortcut = "menuBarOrganizerShortcut"
+    static let appleMenuLogoStyle = "appleMenuLogoStyle"
+    static let appleMenuLogoColor = "appleMenuLogoColor"
+    static let appleMenuLogoEmoji = "appleMenuLogoEmoji"
     static let menuBarIconSymbol = "menuBarIconSymbol" // system symbol name drawn instead of the glyph; empty keeps the glyph
     static let menuBarMetricOrder = "menuBarMetricOrder" // comma-separated MenuBarMetric raw values
     static let menuBarCombineTemperatures = "menuBarCombineTemperatures" // usage/charge + temperature in one block when possible
@@ -1983,6 +1986,9 @@ enum Defaults {
         DefaultsKey.menuBarOrganizerEnabled: false,
         DefaultsKey.menuBarOrganizerShortcutEnabled: false,
         DefaultsKey.menuBarOrganizerShortcut: GlobalShortcut.menuBarOrganizerDefault.storageValue,
+        DefaultsKey.appleMenuLogoStyle: AppleMenuLogoStyle.system.rawValue,
+        DefaultsKey.appleMenuLogoColor: AppleMenuLogoStyle.defaultColor,
+        DefaultsKey.appleMenuLogoEmoji: AppleMenuLogoStyle.defaultEmoji,
         DefaultsKey.menuBarIconSymbol: "",
         DefaultsKey.windowLayoutHiddenActions: "",
         DefaultsKey.windowLayoutWindowGap: 0,

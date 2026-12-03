@@ -465,6 +465,12 @@ enum LocalizationFeatureContractTests {
         // would leave that feature with no shortcut at all, on a fresh install,
         // with nothing to show for it.
         for language in AppLanguage.allCases {
+            let appleLogo = AppleMenuLogoStrings.localized(language)
+            suite.expect([appleLogo.title, appleLogo.caption, appleLogo.chooseImage, appleLogo.removeImage,
+                          appleLogo.imageImportFailed, appleLogo.imageRemoveFailed]
+                         .allSatisfy { !$0.isEmpty }
+                         && AppleMenuLogoStyle.allCases.allSatisfy { !appleLogo.label(for: $0).isEmpty },
+                         "\(language.rawValue) provides readable Apple menu logo labels")
             let organizer = MenuBarOrganizerStrings(language)
             suite.expect([organizer.title, organizer.shortcut, organizer.showHidden, organizer.hideHidden,
                           organizer.showAll, organizer.hideBoth, organizer.hiddenDivider, organizer.alwaysHiddenDivider,
