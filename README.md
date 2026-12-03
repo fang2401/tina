@@ -80,6 +80,7 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 - **Live captions.** Turn the sound your Mac is playing into captions on screen, recognized on this Mac, with a draggable click-through bar, a global shortcut and local sessions you can export as SRT, Markdown or plain text. See [live captions](docs/LIVE-CAPTIONS.md).
 - **System monitor.** CPU, GPU, memory, temperatures, battery health and power use, with history graphs and a view of energy-hungry apps.
 - **Fan Control (beta).** Set manual fan speeds or temperature curves and monitor live RPM.
+- **Menu bar organizer.** Install it from Settings → Features, then enable it in Settings → General → Menu Bar. Click **Show All** and hold ⌘ while dragging icons between the visible, hidden and always-hidden sections. The chevron and an optional global shortcut toggle the hidden section. Option-click the chevron to show both sections. Icons still need room in the native bar, especially on Macs with a notch. The organizer is disabled on macOS 27 and later.
 - **Menu bar readouts.** Put your chosen readings, usage bars, battery time or fan speed directly in the menu bar.
 - **Network.** See live traffic, session totals and your local IP address, or run a speed test.
 - **Alerts.** Get notified about sustained CPU load, high temperatures, memory pressure, low disk space or low battery.

@@ -1199,6 +1199,7 @@ extension AppFeature {
         case .audioPriority: return hub.titleAudioPriority
         case .captions: return FeatureStrings.captions(language).title
         case .typingSounds: return TypingSoundStrings(language).title
+        case .menuBarOrganizer: return MenuBarOrganizerStrings(language).title
         case .micMute: return s.micMuteName
         case .musicBlock: return hub.titleMusicBlock
         case .keepAwake: return s.keepAwakeTitle
@@ -1303,6 +1304,7 @@ extension AppFeature {
         case .audioPriority: return hub.descAudioPriority
         case .captions: return FeatureStrings.captions(L10n.shared.language).hubDescription
         case .typingSounds: return TypingSoundStrings(L10n.shared.language).description
+        case .menuBarOrganizer: return MenuBarOrganizerStrings(L10n.shared.language).instructions
         case .micMute: return hub.descMicMute
         case .musicBlock: return hub.descMusicBlock
         case .keepAwake: return hub.descKeepAwake

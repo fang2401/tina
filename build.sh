@@ -588,6 +588,7 @@ if (( TEST )); then
         Sources/Tina/Core/SettingsNavigationStrings.swift
         Sources/Tina/App/MenuBarSpacingSupport.swift
         Sources/Tina/App/MenuBarAllowanceSupport.swift
+        Sources/Tina/App/MenuBarOrganizerSupport.swift
         Sources/Tina/App/ReopenRequestSupport.swift
         Sources/Tina/App/StatusItemAnchorSupport.swift
         Sources/Tina/Services/DockClick/DockClickSupport.swift
@@ -648,6 +649,7 @@ if (( TEST )); then
         Sources/Tina/Services/QuickTools/WindowActivationPolicy.swift
         Sources/Tina/Services/KeyboardDebounce/KeyboardDebounceSupport.swift
         Sources/Tina/Core/TypingSoundStrings.swift
+        Sources/Tina/Core/MenuBarOrganizerStrings.swift
         Sources/Tina/Services/TypingSounds/TypingSoundInput.swift
         Sources/Tina/Services/TypingSounds/TypingSoundEventTap.swift
         Sources/Tina/Services/TypingSounds/TypingSoundPack.swift

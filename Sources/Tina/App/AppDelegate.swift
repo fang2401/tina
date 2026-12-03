@@ -189,6 +189,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         SystemShortcutTakeover.recoverIfNeeded(keeping: AppSwitcher.launchTakeoverIDs())
         HotkeyManager.shared.onActivate = { KeepAwakeManager.shared.toggle() }
         HotkeyManager.shared.syncWithPreferences()
+        MenuBarOrganizer.shared.protectedButton = { [weak self] in
+            guard let controller = self?.statusController,
+                  controller.statusItem.isVisible else { return nil }
+            return controller.button
+        }
+        MenuBarOrganizer.shared.start()
 
         KeepAwakeManager.shared.recoverIfNeeded {
             KeepAwakeManager.shared.activateOnLaunchIfNeeded()
@@ -359,6 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func applicationWillTerminate(_ notification: Notification) {
         isTerminating = true
+        MenuBarOrganizer.shared.stop()
         CommandBarService.shared.restoreBorrowedInputSource()
         if AppFeature.notch.isAvailable { NotchService.shared.stop(restoreCapture: false) }
         // Quitting properly means the start worked, whenever it happened.
@@ -440,6 +447,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return false
         }
         guard !flag else { return true }
+        let organizer = MenuBarOrganizer.shared
+        if organizer.mode != .all, !iconIsOnScreen() {
+            organizer.showAll()
+            // Let AppKit place the old item again before replacing it.
+            DispatchQueue.main.async { [weak self] in self?.recoverStatusItemOnReopen() }
+        } else {
+            recoverStatusItemOnReopen()
+        }
+        return true
+    }
+
+    private func recoverStatusItemOnReopen() {
         // A deliberate reopen with no windows showing is the user's recovery action.
         // Rebuild the menu bar item only when it is actually missing: the
         // pre-rebuild item has a settled frame, so iconIsOnScreen() is trustworthy
@@ -469,7 +488,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 self.openSettingsWindow()
             }
         }
-        return true
     }
 
     /// Whether the menu bar icon is actually visible on a screen, rather than
@@ -2192,6 +2210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// after the frame settles this checks the icon really made it on screen
     /// and, if not, says so instead of looking like the button did nothing.
     func reshowStatusItem() {
+        MenuBarOrganizer.shared.showAll()
         // The button is an explicit "I want the icon back": neither hiding
         // option may immediately re-hide what the user just asked to see
         // (and then trip the "still hidden" alert).

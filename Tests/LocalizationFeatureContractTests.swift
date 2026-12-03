@@ -464,6 +464,15 @@ enum LocalizationFeatureContractTests {
         // read back on the next launch. One that does not survive the trip
         // would leave that feature with no shortcut at all, on a fresh install,
         // with nothing to show for it.
+        for language in AppLanguage.allCases {
+            let organizer = MenuBarOrganizerStrings(language)
+            suite.expect([organizer.title, organizer.shortcut, organizer.showHidden, organizer.hideHidden,
+                          organizer.showAll, organizer.hideBoth, organizer.hiddenDivider, organizer.alwaysHiddenDivider,
+                          organizer.instructions, organizer.checkSystemAllowance, organizer.unsupportedSystem,
+                          organizer.placement].allSatisfy { !$0.isEmpty },
+                         "\(language.rawValue) provides readable organizer labels and recovery guidance")
+        }
+
         let defaultShortcuts: [(String, GlobalShortcut)] = [
             ("cameraPreviewDefault", GlobalShortcut.cameraPreviewDefault),
             ("clipboardDefault", GlobalShortcut.clipboardDefault),
@@ -471,6 +480,7 @@ enum LocalizationFeatureContractTests {
             ("commandBarDefault", GlobalShortcut.commandBarDefault),
             ("finderRenameDefault", GlobalShortcut.finderRenameDefault),
             ("keepAwakeDefault", GlobalShortcut.keepAwakeDefault),
+            ("menuBarOrganizerDefault", GlobalShortcut.menuBarOrganizerDefault),
             ("micMuteDefault", GlobalShortcut.micMuteDefault),
             ("notchDefault", GlobalShortcut.notchDefault),
             ("pastePlainDefault", GlobalShortcut.pastePlainDefault),
@@ -508,7 +518,7 @@ enum LocalizationFeatureContractTests {
             ("windowLayoutTopLeftDefault", GlobalShortcut.windowLayoutTopLeftDefault),
             ("windowLayoutTopRightDefault", GlobalShortcut.windowLayoutTopRightDefault),
         ]
-        suite.expect(defaultShortcuts.count == 42, "every default shortcut is in the round trip")
+        suite.expect(defaultShortcuts.count == 43, "every default shortcut is in the round trip")
         var brokenShortcuts: [String] = []
         for (name, shortcut) in defaultShortcuts {
             guard let restored = GlobalShortcut(storageValue: shortcut.storageValue),

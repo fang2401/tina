@@ -250,6 +250,7 @@ enum SettingsDirectory {
         let notchAgents = FeatureStrings.notchAgents(language)
         let notchLowBattery = NotchLowBatteryStrings.localized(language)
         let typingSounds = TypingSoundStrings.localized(language)
+        let organizer = MenuBarOrganizerStrings.localized(language)
         var liquidGlass: [String] = []
 #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
@@ -338,6 +339,7 @@ enum SettingsDirectory {
                                                          typingSounds.pauseOnMedia, typingSounds.modifierKeys,
                                                          typingSounds.mouseClicks, typingSounds.showStatus,
                                                          typingSounds.importPack]),
+                                        (.menuBarOrganizer, [organizer.title, organizer.shortcut]),
                                         (.keepAwake, [s.globalHotkeySection, s.hotkeyToggle]),
                                        ]),
                 // Searching any feature name lands here even when the feature
