@@ -28,6 +28,7 @@ struct MetricsTests {
                 MenuBarStatusMetricTests.run(suite)
                 SystemSectionBreakdownTests.run(suite)
             }),
+            ("menu-bar-organizer", { MenuBarOrganizerTests.run(suite) }),
             ("clipboard", {
                 ClipboardFeatureTests.run(suite)
                 PastePlainTests.run(suite)

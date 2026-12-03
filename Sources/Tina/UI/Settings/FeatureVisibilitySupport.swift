@@ -396,6 +396,8 @@ extension AppFeature {
             return FeatureSettingsDestination(.general, sectionAnchor: .captions)
         case .typingSounds:
             return FeatureSettingsDestination(.general, sectionAnchor: .typingSounds)
+        case .menuBarOrganizer:
+            return FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration)
 
         case .keepAwake:
             return FeatureSettingsDestination(.energy, sectionAnchor: .keepAwake)

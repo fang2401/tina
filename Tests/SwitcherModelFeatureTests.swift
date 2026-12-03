@@ -3367,16 +3367,23 @@ enum SwitcherModelFeatureTests {
         let reopenCode = stripCommentLines((statusAnchorAppDelegateSource
             .components(separatedBy: "func applicationShouldHandleReopen(").last ?? "")
             .components(separatedBy: "\n    }").first ?? "")
-        suite.expect(reopenCode.contains("mainItemHiddenByChoice != true, !iconIsOnScreen()"),
+        let reopenRecoveryCode = stripCommentLines((statusAnchorAppDelegateSource
+            .components(separatedBy: "private func recoverStatusItemOnReopen() {").last ?? "")
+            .components(separatedBy: "\n    }").first ?? "")
+        suite.expect(reopenRecoveryCode.contains("mainItemHiddenByChoice != true, !iconIsOnScreen()")
+                     && reopenRecoveryCode.contains("self.openSettingsWindow()"),
                "reopening the app leaves an item hidden by choice alone and opens Settings")
         // macOS 27's Siri app reopens running apps on almost every interaction;
         // only a reopen the person asked for may rebuild the icon or open anything.
         let reopenJudged = reopenCode.range(of: "guard ReopenRequestSupport.isPersonOpeningApp(")
-        let reopenRebuild = reopenCode.range(of: "recreateStatusItem()")
-        suite.expect(reopenJudged != nil && reopenRebuild != nil
-                     && reopenJudged!.lowerBound < reopenRebuild!.lowerBound
-                     && reopenCode.contains("ReopenRequestSupport.currentSender()"),
-               "reopening judges who asked before it touches the icon, the panel or Settings")
+        let reopenRestore = reopenCode.range(of: "organizer.showAll()")
+        let reopenRecovery = reopenCode.range(of: "recoverStatusItemOnReopen()")
+        suite.expect(reopenJudged != nil && reopenRestore != nil && reopenRecovery != nil
+                     && reopenJudged!.lowerBound < reopenRestore!.lowerBound
+                     && reopenRestore!.lowerBound < reopenRecovery!.lowerBound
+                     && reopenCode.contains("ReopenRequestSupport.currentSender()")
+                     && reopenRecoveryCode.contains("recreateStatusItem()"),
+               "reopening verifies the sender and releases the organizer before attempting icon recovery")
         typealias ReopenSender = ReopenRequestSupport.Sender
         let personReopens: [(ReopenSender?, String)] = [
             (ReopenSender(bundleIdentifier: "com.apple.finder",
@@ -6834,7 +6841,7 @@ enum SwitcherModelFeatureTests {
                && SystemShortcutTakeoverSupport.recorderDecision(shortcut: .screenshotDefault, conflictsWithMacOS: false,
                                                                  takenOver: true, current: areaShot) == .save(clearTakeOver: true),
                "a taken-over row re-records its own key silently, is asked again for any other macOS key or when no key is recorded, and forgets the take-over when it leaves macOS keys")
-        suite.expect(GlobalShortcutRole.allCases.filter { !$0.supportsTakeOver } == [.switcher, .switcherWindow, .switcherAllWindows, .radialMenu]
+        suite.expect(GlobalShortcutRole.allCases.filter { !$0.supportsTakeOver } == [.switcher, .switcherWindow, .switcherAllWindows, .radialMenu, .menuBarOrganizer]
                && GlobalShortcutRole.keepAwake.supportsTakeOver && GlobalShortcutRole.finderRename.supportsTakeOver,
                "only the rows whose key a feature claims may offer to take a macOS shortcut over")
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.systemShortcutTakeOverKeys)

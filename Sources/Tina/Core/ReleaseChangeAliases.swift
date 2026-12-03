@@ -114,6 +114,7 @@ enum ReleaseChangeAliases {
         case .captions: return ["live captions", "live caption", "captions", "caption bar", "subtitles",
             "subtitles on screen", "system audio captions", "transcript", "transcription"]
         case .typingSounds: return ["typing sounds", "typing sound", "keyboard sounds"]
+        case .menuBarOrganizer: return ["menu bar organizer", "hide menu bar icons", "菜单栏图标整理"]
         case .keepAwake: return ["keep awake", "closed lid mode", "keep going with lid closed", "keep-awake"]
         case .brightness: return [.exact("Displays"), "display brightness", "brightness keys",
             "brightness shortcuts", "control displays", "display controls", "extra dimming", "closed-lid dimming",

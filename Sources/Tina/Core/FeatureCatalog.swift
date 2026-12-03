@@ -29,7 +29,7 @@ enum AppFeature: String, CaseIterable {
     case quickLauncher, quickToggles, quitApps, colorPicker, screenOCR, cleaningMode, mediaTools,
          cleaner, uninstaller, homebrew, appUpdates, screenshot, cameraPreview, radialMenu, scratchpad,
          commandBar, screenRecorder, wallpaper, killProcess, portManager, hostsProfiles,
-         totpAuthenticator, launchpad, macSettings, launchItems, inputRemapping, usageStats, appRepair, automation
+         totpAuthenticator, launchpad, macSettings, launchItems, inputRemapping, usageStats, appRepair, automation, menuBarOrganizer
     // Dynamic Island, then its extensions
     case notch, notchCalendar, notchNotifications, notchGestures, notchTimer, notchAccessories, notchLyrics,
          notchQueue, notchLiveEqualizer, notchDownloads, notchAgents, notchWatch, notchMascot
@@ -89,7 +89,7 @@ extension AppFeature {
              .notchMascot, .launchpad, .nightWarmth, .autoInputSource, .totpAuthenticator, .macSettings, .finderNewFile, .launchItems, .inputRemapping, .usageStats, .appRepair, .automation,
              // Speech Recognition has no cheap poll; the portal refreshes it
              // when it appears, and the service asks at start.
-             .captions:
+             .captions, .menuBarOrganizer:
             return false
         default:
             return true
@@ -124,7 +124,7 @@ extension AppFeature {
         case .quickLauncher, .quickToggles, .quitApps, .colorPicker, .screenOCR, .cleaningMode, .mediaTools,
              .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .radialMenu,
              .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager,
-             .hostsProfiles, .totpAuthenticator, .macSettings, .launchItems, .inputRemapping, .usageStats, .appRepair, .automation:
+             .hostsProfiles, .totpAuthenticator, .macSettings, .launchItems, .inputRemapping, .usageStats, .appRepair, .automation, .menuBarOrganizer:
             return .tools
         case .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
              .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch,
@@ -181,6 +181,7 @@ extension AppFeature {
         case .musicBlock: return "music.note"
         case .captions: return "captions.bubble.fill"
         case .typingSounds: return "keyboard"
+        case .menuBarOrganizer: return "menubar.arrow.up.rectangle"
         case .keepAwake: return "moon.zzz.fill"
         case .brightness: return "display.2"
         case .extraBrightness: return "sun.max.fill"
@@ -332,6 +333,7 @@ extension AppFeature {
         case .musicBlock: return [DefaultsKey.musicBlockEnabled]
         case .captions: return [DefaultsKey.captionsEnabled]
         case .typingSounds: return [DefaultsKey.typingSoundsEnabled]
+        case .menuBarOrganizer: return [DefaultsKey.menuBarOrganizerEnabled]
         case .brightness: return [DefaultsKey.brightnessControlEnabled]
         case .extraBrightness: return [DefaultsKey.extraBrightnessEnabled]
         case .nightWarmth: return [DefaultsKey.nightWarmthEnabled]
@@ -358,7 +360,7 @@ extension AppFeature {
         switch self {
         case .windowLayout: return [DefaultsKey.windowLayoutShortcutsEnabled]
         case .audioPriority: return enabledKeys
-        case .notchLiveEqualizer, .typingSounds: return []
+        case .notchLiveEqualizer, .typingSounds, .menuBarOrganizer: return []
         // Installing the feature shows the card; stopping a charge is the
         // user's own switch, never a side effect of an install.
         case .chargeLimit: return []
@@ -456,7 +458,7 @@ extension AppFeature {
              .portManager, .hostsProfiles, .totpAuthenticator, .launchpad, .autoInputSource, .macSettings,
              .portManager, .hostsProfiles, .totpAuthenticator, .launchpad, .autoInputSource, .launchItems, .inputRemapping, .usageStats, .appRepair, .automation,
              // Each app gets the ordinary quit request it would from its own menu.
-             .quitApps:
+             .quitApps, .menuBarOrganizer:
             return []
         }
     }
@@ -558,7 +560,7 @@ extension AppFeature {
              .wallpaper, .killProcess, .portManager, .hostsProfiles, .totpAuthenticator,
              .fanControl, .notchMascot, .spacesOrder, .quitApps,
              .layoutFix, .launchpad, .nightWarmth, .chargeLimit, .autoInputSource, .macSettings, .finderNewFile, .launchItems, .inputRemapping, .usageStats, .appRepair, .automation,
-             .windowPinning, .captions, .typingSounds:
+             .windowPinning, .captions, .typingSounds, .menuBarOrganizer:
             return false
         }
     }

@@ -386,7 +386,7 @@ enum FeatureCatalogTests {
 
         // MARK: Features hub catalog
 
-        suite.expect(AppFeature.allCases.count == 97, "feature catalog has 97 features")
+        suite.expect(AppFeature.allCases.count == 98, "feature catalog has 98 features")
         suite.expect(Set(AppFeature.allCases.map(\.rawValue)).count == AppFeature.allCases.count,
                "feature ids are unique")
         suite.expect(AppFeature.allCases.map(\.rawValue) == [
@@ -401,7 +401,7 @@ enum FeatureCatalogTests {
             "colorPicker", "screenOCR", "cleaningMode", "mediaTools", "cleaner", "uninstaller", "homebrew",
             "appUpdates", "screenshot", "cameraPreview", "radialMenu", "scratchpad", "commandBar", "screenRecorder",
             "wallpaper", "killProcess", "portManager", "hostsProfiles", "totpAuthenticator", "launchpad",
-            "macSettings", "launchItems", "inputRemapping", "usageStats", "appRepair", "automation", "notch",
+            "macSettings", "launchItems", "inputRemapping", "usageStats", "appRepair", "automation", "menuBarOrganizer", "notch",
             "notchCalendar", "notchNotifications", "notchGestures", "notchTimer", "notchAccessories", "notchLyrics",
             "notchQueue", "notchLiveEqualizer", "notchDownloads", "notchAgents", "notchWatch", "notchMascot",
             "monitorCPU", "monitorGPU", "monitorMemory", "monitorNetwork", "monitorDisk", "monitorPower",
@@ -531,7 +531,7 @@ enum FeatureCatalogTests {
             }
             for feature in AppFeature.allCases
             where !feature.enabledKeys.isEmpty && feature != .notchLiveEqualizer
-                && feature != .chargeLimit && feature != .typingSounds {
+                && feature != .chargeLimit && feature != .typingSounds && feature != .menuBarOrganizer {
                 feature.enableOnFirstInstall(in: installDefaults, savedValues: savedValues())
                 suite.expect(feature.enabledKeys.contains {
                     savedValues()[$0] as? Bool == true
@@ -549,6 +549,9 @@ enum FeatureCatalogTests {
             AppFeature.typingSounds.enableOnFirstInstall(in: installDefaults, savedValues: savedValues())
             suite.expect(savedValues()[DefaultsKey.typingSoundsEnabled] == nil,
                          "installing typing sounds leaves its input observation off")
+            AppFeature.menuBarOrganizer.enableOnFirstInstall(in: installDefaults, savedValues: savedValues())
+            suite.expect(savedValues()[DefaultsKey.menuBarOrganizerEnabled] == nil,
+                         "installing the organizer leaves native menu bar layout unchanged until opted in")
             AppFeature.windowLayout.enableOnFirstInstall(in: installDefaults,
                                                           savedValues: savedValues())
             suite.expect(installDefaults.bool(forKey: DefaultsKey.windowLayoutShortcutsEnabled),
@@ -2438,7 +2441,7 @@ enum FeatureCatalogTests {
                "every feature anchor belongs to its destination page")
         suite.expect(Set(AppFeature.allCases.compactMap(\.settingsDestination.sectionAnchor))
                 == Set(SettingsSectionAnchor.allCases).subtracting([
-                    .panelConfiguration, .keyboardBrightnessShortcuts, .monitorAlerts, .screenshotScrolling,
+                    .keyboardBrightnessShortcuts, .monitorAlerts, .screenshotScrolling,
                 ])
                 && SettingsSectionAnchor.panelConfiguration.page == .general
                 && SettingsSectionAnchor.keyboardBrightnessShortcuts.page == .shortcuts

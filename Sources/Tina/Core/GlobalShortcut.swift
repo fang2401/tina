@@ -256,6 +256,9 @@ struct GlobalShortcut: Equatable, Hashable {
     static let captionsDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_S),
                                                 modifiers: [.control, .option])
 
+    static let menuBarOrganizerDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_B),
+                                                         modifiers: [.control, .option, .shift, .command])
+
     static let typingSoundsDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_K),
                                                      modifiers: [.control, .option, .shift, .command])
 
@@ -755,6 +758,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
     case screenRecorder
     case captions
     case typingSounds
+    case menuBarOrganizer
     case displayBrightnessDecrease
     case displayBrightnessIncrease
     case keyboardBrightnessDecrease
@@ -799,6 +803,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .screenRecorder: return DefaultsKey.recorderShortcut
         case .captions: return DefaultsKey.captionsShortcut
         case .typingSounds: return DefaultsKey.typingSoundsShortcut
+        case .menuBarOrganizer: return DefaultsKey.menuBarOrganizerShortcut
         case .displayBrightnessDecrease: return DefaultsKey.displayBrightnessDecreaseShortcut
         case .displayBrightnessIncrease: return DefaultsKey.displayBrightnessIncreaseShortcut
         case .keyboardBrightnessDecrease: return DefaultsKey.keyboardBrightnessDecreaseShortcut
@@ -843,6 +848,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .screenRecorder: return .screenRecorderDefault
         case .captions: return .captionsDefault
         case .typingSounds: return .typingSoundsDefault
+        case .menuBarOrganizer: return .menuBarOrganizerDefault
         case .displayBrightnessDecrease: return .displayBrightnessDecreaseDefault
         case .displayBrightnessIncrease: return .displayBrightnessIncreaseDefault
         case .keyboardBrightnessDecrease: return .keyboardBrightnessDecreaseDefault
@@ -932,6 +938,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .screenRecorder: return FeatureStrings.recorder(L10n.shared.language).pageTitle
         case .captions: return FeatureStrings.captions(L10n.shared.language).title
         case .typingSounds: return TypingSoundStrings(L10n.shared.language).title
+        case .menuBarOrganizer: return MenuBarOrganizerStrings(L10n.shared.language).shortcut
         case .displayBrightnessDecrease:
             return FeatureStrings.brightness(L10n.shared.language).displayBrightnessDecrease
         case .displayBrightnessIncrease:
@@ -1006,6 +1013,8 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .captions: return [DefaultsKey.captionsEnabled,
                                 DefaultsKey.captionsShortcutEnabled]
         case .typingSounds: return [DefaultsKey.typingSoundsShortcutEnabled]
+        case .menuBarOrganizer:
+            return [DefaultsKey.menuBarOrganizerEnabled, DefaultsKey.menuBarOrganizerShortcutEnabled]
         case .displayBrightnessDecrease, .displayBrightnessIncrease:
             return [DefaultsKey.brightnessControlEnabled, DefaultsKey.displayBrightnessShortcutsEnabled]
         case .keyboardBrightnessDecrease, .keyboardBrightnessIncrease:
@@ -1044,6 +1053,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .screenRecorder: return .screenRecorder
         case .captions: return .captions
         case .typingSounds: return .typingSounds
+        case .menuBarOrganizer: return .menuBarOrganizer
         case .displayBrightnessDecrease, .displayBrightnessIncrease: return .brightness
         case .keyboardBrightnessDecrease, .keyboardBrightnessIncrease: return .brightness
         case .pointerNextDisplay: return .windowLayout
@@ -1069,7 +1079,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
     /// promise refuses the combination instead of making it.
     var supportsTakeOver: Bool {
         switch self {
-        case .switcher, .switcherWindow, .switcherAllWindows, .radialMenu: return false
+        case .switcher, .switcherWindow, .switcherAllWindows, .radialMenu, .menuBarOrganizer: return false
         default: return true
         }
     }
@@ -1119,6 +1129,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
 
     func isActive(isOn: (String) -> Bool = { UserDefaults.standard.bool(forKey: $0) },
                   storedValue: (String) -> String? = { UserDefaults.standard.string(forKey: $0) }) -> Bool {
+        if self == .menuBarOrganizer && !MenuBarOrganizerLayout.supportsNativeLayout { return false }
         guard requiredEnableKeys.allSatisfy(isOn), assignedShortcut(storedValue: storedValue) != nil else { return false }
         guard self == .commandBarEmoji else { return true }
         return CommandBarPreferences.isEnabled(.emoji, disabledRaw: storedValue(DefaultsKey.commandBarDisabledSources) ?? "")
