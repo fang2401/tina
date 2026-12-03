@@ -9,7 +9,7 @@ window reads the entries between the version a person updated from and the
 version they are running, so every release needs a dated `## [version]` section
 here before the version in `Resources/Info.plist` is bumped.
 
-## [Unreleased]
+## [3.10.0] - 2026-12-03
 
 ### Summary
 Create documents in Finder, drag files out of the Command Bar, or open its emoji grid with a shortcut. The volume mixer can control apps such as the iOS Simulator. This update also improves the window switcher, menu bar readings, app removal and controls for displays and fans.

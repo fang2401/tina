@@ -52,7 +52,7 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
-        // Unreleased
+        // 3.10.0
         "Create documents in Finder, drag files out of the Command Bar, or open its emoji grid with a shortcut. The volume mixer can control apps such as the iOS Simulator. This update also improves the window switcher, menu bar readings, app removal and controls for displays and fans.": "在 Finder 中创建文件，从命令栏拖出文件，或用快捷键打开表情网格。音量混音器可控制 iOS 模拟器等 App。本次更新也改进了窗口切换器、菜单栏读数、App 卸载、显示器和风扇控制。",
         "Create files from Finder’s New File menu using text, Office and iWork templates or your own files. Enable the Finder extension in System Settings. Thanks to @hexwarrior6 and @buylife.": "在 Finder 的“新建文件”菜单中，可使用文本、Office、iWork 模板或自己的文件来创建文件。请在系统设置中启用 Finder 扩展。感谢 @hexwarrior6 和 @buylife。",
         "Drag a file from Command Bar search results into Finder to copy it with its original name, or into another app to attach it. Thanks to @Yeogibeom and @tevin-cole.": "将命令栏搜索结果中的文件拖入 Finder，可按原文件名复制。拖入其他 App 即可添加为附件。感谢 @Yeogibeom 和 @tevin-cole。",
@@ -165,7 +165,7 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
-        // Unreleased
+        // 3.10.0
         "Create documents in Finder, drag files out of the Command Bar, or open its emoji grid with a shortcut. The volume mixer can control apps such as the iOS Simulator. This update also improves the window switcher, menu bar readings, app removal and controls for displays and fans.": "在 Finder 中建立檔案，從命令列拖出檔案，或用快速鍵開啟表情符號格線。音量混音器可控制 iOS 模擬器等 App。本次更新也改善了視窗切換器、選單列讀數、App 解除安裝、顯示器及風扇控制。",
         "Create files from Finder’s New File menu using text, Office and iWork templates or your own files. Enable the Finder extension in System Settings. Thanks to @hexwarrior6 and @buylife.": "在 Finder 的「新增檔案」選單中，可使用文字、Office、iWork 範本或自己的檔案來建立檔案。請在系統設定中啟用 Finder 延伸功能。感謝 @hexwarrior6 和 @buylife。",
         "Drag a file from Command Bar search results into Finder to copy it with its original name, or into another app to attach it. Thanks to @Yeogibeom and @tevin-cole.": "將命令列搜尋結果中的檔案拖入 Finder，即可用原檔名複製。拖到其他 App 可加入附件。感謝 @Yeogibeom 和 @tevin-cole。",
