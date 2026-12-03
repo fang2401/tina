@@ -52,6 +52,13 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.11.0
+        "Group status icons in the menu bar and choose a new look for the Apple menu logo.": "将菜单栏图标分组，并为 Apple 菜单标志选择新的样式。",
+        "Install Menu Bar Organizer from Settings → Features, then turn it on in General → Menu Bar. Hold Command and drag icons into visible, hidden, or always-hidden sections. Use the chevron or a custom shortcut to toggle the hidden section. The organizer is available on macOS 14 through 26.": "在「设置 → 功能」安装「菜单栏图标整理」，再到「通用 → 菜单栏」启用。按住 Command 拖动图标，将它们放到可见、隐藏或始终隐藏区。点击箭头或使用自定义快捷键切换隐藏区。适用于 macOS 14 至 26。",
+        "Choose an Apple menu logo style in Settings → General → Menu Bar. Pick classic rainbow, chrome, silver glass, blue glass, the frontmost app icon, a battery indicator, or a custom color, emoji, or image. GIFs use the first frame. Choosing System restores the standard logo.": "在「设置 → 通用 → 菜单栏」选择 Apple 菜单标志样式。可选经典彩虹、镀铬金属、银色玻璃、蓝色玻璃、当前 App 图标、电量指示器、自定义颜色、Emoji 或图像。GIF 使用首帧。选择「系统」即可恢复原来的标志。",
+        "Reopening Tina when its menu bar icon is missing reveals collapsed organizer sections before trying to restore the icon.": "Tina 的菜单栏图标不可见时，重新打开 Tina 会先展开整理器的折叠区，再尝试恢复图标。",
+        "The menu bar organizer expands its sections when divider placement can no longer be verified or Tina’s controls would become inaccessible.": "无法确认分隔线位置，或 Tina 的菜单栏控件可能无法操作时，整理器会展开各区。",
+
         // 3.10.0
         "Create documents in Finder, drag files out of the Command Bar, or open its emoji grid with a shortcut. The volume mixer can control apps such as the iOS Simulator. This update also improves the window switcher, menu bar readings, app removal and controls for displays and fans.": "在 Finder 中创建文件，从命令栏拖出文件，或用快捷键打开表情网格。音量混音器可控制 iOS 模拟器等 App。本次更新也改进了窗口切换器、菜单栏读数、App 卸载、显示器和风扇控制。",
         "Create files from Finder’s New File menu using text, Office and iWork templates or your own files. Enable the Finder extension in System Settings. Thanks to @hexwarrior6 and @buylife.": "在 Finder 的“新建文件”菜单中，可使用文本、Office、iWork 模板或自己的文件来创建文件。请在系统设置中启用 Finder 扩展。感谢 @hexwarrior6 和 @buylife。",
@@ -165,6 +172,13 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.11.0
+        "Group status icons in the menu bar and choose a new look for the Apple menu logo.": "將選單列圖示分組，並為 Apple 選單標誌選擇新的樣式。",
+        "Install Menu Bar Organizer from Settings → Features, then turn it on in General → Menu Bar. Hold Command and drag icons into visible, hidden, or always-hidden sections. Use the chevron or a custom shortcut to toggle the hidden section. The organizer is available on macOS 14 through 26.": "在「設定 → 功能」安裝「選單列圖示整理」，再到「一般 → 選單列」啟用。按住 Command 拖曳圖示，將它們移到可見、隱藏或永遠隱藏區。點擊箭頭或使用自訂快速鍵切換隱藏區。適用於 macOS 14 至 26。",
+        "Choose an Apple menu logo style in Settings → General → Menu Bar. Pick classic rainbow, chrome, silver glass, blue glass, the frontmost app icon, a battery indicator, or a custom color, emoji, or image. GIFs use the first frame. Choosing System restores the standard logo.": "在「設定 → 一般 → 選單列」選擇 Apple 選單標誌樣式。可選經典彩虹、鍍鉻金屬、銀色玻璃、藍色玻璃、目前 App 圖示、電量指示器、自訂顏色、Emoji 或影像。GIF 使用第一個影格。選擇「系統」即可恢復原本的標誌。",
+        "Reopening Tina when its menu bar icon is missing reveals collapsed organizer sections before trying to restore the icon.": "Tina 的選單列圖示不見時，重新開啟 Tina 會先展開整理工具的收合區，再嘗試恢復圖示。",
+        "The menu bar organizer expands its sections when divider placement can no longer be verified or Tina’s controls would become inaccessible.": "無法確認分隔線位置，或 Tina 的選單列控制項可能無法操作時，整理工具會展開各區。",
+
         // 3.10.0
         "Create documents in Finder, drag files out of the Command Bar, or open its emoji grid with a shortcut. The volume mixer can control apps such as the iOS Simulator. This update also improves the window switcher, menu bar readings, app removal and controls for displays and fans.": "在 Finder 中建立檔案，從命令列拖出檔案，或用快速鍵開啟表情符號格線。音量混音器可控制 iOS 模擬器等 App。本次更新也改善了視窗切換器、選單列讀數、App 解除安裝、顯示器及風扇控制。",
         "Create files from Finder’s New File menu using text, Office and iWork templates or your own files. Enable the Finder extension in System Settings. Thanks to @hexwarrior6 and @buylife.": "在 Finder 的「新增檔案」選單中，可使用文字、Office、iWork 範本或自己的檔案來建立檔案。請在系統設定中啟用 Finder 延伸功能。感謝 @hexwarrior6 和 @buylife。",
