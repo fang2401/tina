@@ -345,30 +345,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let finish: () -> Void = { [weak self] in
             CommandBarService.shared.restoreBorrowedInputSource()
             let accepted = FeatureRuntime.shared.prepareRelaunchIfRequested()
-            if !accepted { FinderNewFileService.cancelTermination() }
+            if !accepted {
+                FinderNewFileService.cancelTermination()
+                ScreenRecorderService.shared.cancelTermination()
+            }
             self?.terminationPreparationPending = false
             sender.reply(toApplicationShouldTerminate: accepted)
         }
+        // AppKit can wait inside a main-queue callback. Both barriers deliver
+        // on the main run loop in its ordinary and modal modes.
+        let finishPendingWork: () -> Void = {
+            ScreenRecorderService.shared.finishAudioBeforeTermination {
+                FinderNewFileService.finishPendingIOBeforeTermination(finish)
+            }
+        }
+        let audioPending = ScreenRecorderService.shared.beginTermination()
         if MenuBarOrganizer.shared.finishTemporaryItemBeforeTermination(then: {
             _ = FinderNewFileService.beginTermination()
-            FinderNewFileService.finishPendingIOBeforeTermination(finish)
+            finishPendingWork()
         }) {
             terminationPreparationPending = true
             return .terminateLater
         }
         let finderPending = FinderNewFileService.beginTermination()
-        if !finderPending && !CommandBarService.shared.hasBorrowedInputSource {
+        if !finderPending && !audioPending && !CommandBarService.shared.hasBorrowedInputSource {
             guard FeatureRuntime.shared.prepareRelaunchIfRequested() else {
                 FinderNewFileService.cancelTermination()
+                ScreenRecorderService.shared.cancelTermination()
                 return .terminateCancel
             }
             return .terminateNow
         }
         terminationPreparationPending = true
-        // Terminate-later runs a modal loop, which may be nested inside a
-        // main-queue callback. Finder's barrier and preflight are serviced
-        // in both run-loop modes, not by blocking the main queue.
-        FinderNewFileService.finishPendingIOBeforeTermination(finish)
+        finishPendingWork()
         return .terminateLater
     }
 

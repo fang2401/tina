@@ -55,6 +55,7 @@ struct MetricsTests {
             ("scroll-modifier", {
                 ScrollHorizontalModifierTests.run(suite)
                 ScrollZoomFocusTests.run(suite)
+                DragSelectionWheelTests.run(suite)
             }),
             ("scroll-speed", { ScrollSpeedTests.run(suite) }),
             ("per-app-scroll", { PerAppScrollTests.run(suite) }),
@@ -164,6 +165,7 @@ struct MetricsTests {
             }),
             ("switcher-model", { SwitcherModelFeatureTests.run(suite) }),
             ("switcher-window-groups", { SwitcherWindowGroupTests.run(suite) }),
+            ("notch-level", { NotchSliderEditingTests.run(suite) }),
             ("agents", { NotchAgentTests.run(suite) }),
             ("features", {
                 FeatureCatalogTests.run(suite)
@@ -325,9 +327,8 @@ struct MetricsTests {
             }
             selected.insert(String(argument.dropFirst(8)))
         }
-        // notch-music is a focused subset already executed by notch. Running it
-        // twice in an unfiltered pass also repeats stateful adapter fixtures.
-        let defaultGroups = groups.filter { $0.0 != "notch-music" }
+        // The notch suite already runs these subsets and their stateful fixtures.
+        let defaultGroups = groups.filter { !["notch-music", "notch-level"].contains($0.0) }
         if listOnly {
             (listDefault ? defaultGroups : groups).forEach { print($0.0) }
             exit(0)

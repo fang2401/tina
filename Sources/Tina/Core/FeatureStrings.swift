@@ -232,7 +232,10 @@ extension ClipboardFeatureStrings {
         uppercase: "대문자",
         lowercase: "소문자",
         titleCase: "첫 글자만 대문자",
-        sentenceCase: "문장 시작만 대문자"
+        sentenceCase: "문장 시작만 대문자",
+        addNote: "설명 추가…",
+        editNote: "설명 편집…",
+        noteTitle: "설명"
     )
 }
 
@@ -575,6 +578,9 @@ struct ClipboardFeatureStrings {
     let lowercase: String
     let titleCase: String
     let sentenceCase: String
+    let addNote: String
+    let editNote: String
+    let noteTitle: String
 
     static let enUS = ClipboardFeatureStrings(
         title: "Clipboard",
@@ -653,7 +659,10 @@ struct ClipboardFeatureStrings {
         uppercase: "UPPERCASE",
         lowercase: "lowercase",
         titleCase: "Title Case",
-        sentenceCase: "Sentence case"
+        sentenceCase: "Sentence case",
+        addNote: "Add Description…",
+        editNote: "Edit Description…",
+        noteTitle: "Description"
     )
 
     static let ptBR = ClipboardFeatureStrings(
@@ -733,7 +742,10 @@ struct ClipboardFeatureStrings {
         uppercase: "MAIÚSCULAS",
         lowercase: "minúsculas",
         titleCase: "Iniciais Maiúsculas",
-        sentenceCase: "Capitalização de frase"
+        sentenceCase: "Capitalização de frase",
+        addNote: "Adicionar descrição…",
+        editNote: "Editar descrição…",
+        noteTitle: "Descrição"
     )
 
     static let tr = ClipboardFeatureStrings(
@@ -813,7 +825,10 @@ struct ClipboardFeatureStrings {
         uppercase: "BÜYÜK HARF",
         lowercase: "küçük harf",
         titleCase: "Baş Harfler Büyük",
-        sentenceCase: "Cümle Düzeni"
+        sentenceCase: "Cümle Düzeni",
+        addNote: "Açıklama Ekle…",
+        editNote: "Açıklamayı Düzenle…",
+        noteTitle: "Açıklama"
     )
 
     static let ru = ClipboardFeatureStrings(
@@ -893,7 +908,10 @@ struct ClipboardFeatureStrings {
         uppercase: "ПРОПИСНЫЕ",
         lowercase: "строчные",
         titleCase: "Каждое Слово С Заглавной",
-        sentenceCase: "Как в предложении"
+        sentenceCase: "Как в предложении",
+        addNote: "Добавить описание…",
+        editNote: "Изменить описание…",
+        noteTitle: "Описание"
     )
 
     static let es = ClipboardFeatureStrings(
@@ -973,7 +991,10 @@ struct ClipboardFeatureStrings {
         uppercase: "MAYÚSCULAS",
         lowercase: "minúsculas",
         titleCase: "Iniciales Mayúsculas",
-        sentenceCase: "Tipo frase"
+        sentenceCase: "Tipo frase",
+        addNote: "Añadir descripción…",
+        editNote: "Editar descripción…",
+        noteTitle: "Descripción"
     )
 
     static let sk = ClipboardFeatureStrings(
@@ -1053,7 +1074,10 @@ struct ClipboardFeatureStrings {
         uppercase: "VEĽKÉ PÍSMENÁ",
         lowercase: "malé písmená",
         titleCase: "Veľké Začiatočné Písmená",
-        sentenceCase: "Ako vo vete"
+        sentenceCase: "Ako vo vete",
+        addNote: "Pridať popis…",
+        editNote: "Upraviť popis…",
+        noteTitle: "Popis"
     )
 
     static let de = ClipboardFeatureStrings(
@@ -1133,7 +1157,10 @@ struct ClipboardFeatureStrings {
         uppercase: "GROSSBUCHSTABEN",
         lowercase: "kleinbuchstaben",
         titleCase: "Erste Buchstaben Groß",
-        sentenceCase: "Satzanfang groß"
+        sentenceCase: "Satzanfang groß",
+        addNote: "Beschreibung hinzufügen…",
+        editNote: "Beschreibung bearbeiten…",
+        noteTitle: "Beschreibung"
     )
 
     static let fr = ClipboardFeatureStrings(
@@ -1213,7 +1240,10 @@ struct ClipboardFeatureStrings {
         uppercase: "MAJUSCULES",
         lowercase: "minuscules",
         titleCase: "Initiales En Majuscules",
-        sentenceCase: "Casse de phrase"
+        sentenceCase: "Casse de phrase",
+        addNote: "Ajouter une description…",
+        editNote: "Modifier la description…",
+        noteTitle: "Description"
     )
 
     static let it = ClipboardFeatureStrings(
@@ -1293,7 +1323,10 @@ struct ClipboardFeatureStrings {
         uppercase: "MAIUSCOLE",
         lowercase: "minuscole",
         titleCase: "Iniziali Maiuscole",
-        sentenceCase: "Tipo frase"
+        sentenceCase: "Tipo frase",
+        addNote: "Aggiungi descrizione…",
+        editNote: "Modifica descrizione…",
+        noteTitle: "Descrizione"
     )
 
     static let ja = ClipboardFeatureStrings(
@@ -1373,7 +1406,10 @@ struct ClipboardFeatureStrings {
         uppercase: "大文字",
         lowercase: "小文字",
         titleCase: "先頭を大文字",
-        sentenceCase: "文頭のみ大文字"
+        sentenceCase: "文頭のみ大文字",
+        addNote: "説明を追加…",
+        editNote: "説明を編集…",
+        noteTitle: "説明"
     )
 
     static let zhHans = ClipboardFeatureStrings(
@@ -1453,7 +1489,10 @@ struct ClipboardFeatureStrings {
         uppercase: "全部大写",
         lowercase: "全部小写",
         titleCase: "首字母大写",
-        sentenceCase: "句首大写"
+        sentenceCase: "句首大写",
+        addNote: "添加说明…",
+        editNote: "编辑说明…",
+        noteTitle: "说明"
     )
 
     static let zhTW = ClipboardFeatureStrings(
@@ -1533,7 +1572,10 @@ struct ClipboardFeatureStrings {
         uppercase: "全部大寫",
         lowercase: "全部小寫",
         titleCase: "首字母大寫",
-        sentenceCase: "句首大寫"
+        sentenceCase: "句首大寫",
+        addNote: "新增說明…",
+        editNote: "編輯說明…",
+        noteTitle: "說明"
     )
 
     static let zhHK = ClipboardFeatureStrings(
@@ -1613,7 +1655,10 @@ struct ClipboardFeatureStrings {
         uppercase: "全部大寫",
         lowercase: "全部小寫",
         titleCase: "首字母大寫",
-        sentenceCase: "句首大寫"
+        sentenceCase: "句首大寫",
+        addNote: "新增說明…",
+        editNote: "編輯說明…",
+        noteTitle: "說明"
     )
 }
 
@@ -3540,7 +3585,10 @@ extension ClipboardFeatureStrings {
         uppercase: "Усе великими літерами",
         lowercase: "Усе малими літерами",
         titleCase: "Великі перші літери",
-        sentenceCase: "Як у реченні"
+        sentenceCase: "Як у реченні",
+        addNote: "Додати опис…",
+        editNote: "Змінити опис…",
+        noteTitle: "Опис"
     )
 }
 
