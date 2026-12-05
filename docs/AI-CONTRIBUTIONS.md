@@ -22,6 +22,15 @@ Before submitting, review the diff and the evidence:
 - Read generated code and review replies yourself. Remove unrelated changes and
   unsupported claims before posting them under your name.
 
+## Record verification
+
+A short verification note should let someone repeat the check:
+
+- Name the source commit and mention any uncommitted changes involved in the result.
+- Record the exact command, suite and assertion count when available, and outcome. For a reproducible regression, pair the baseline failure with the same check on the fix.
+- For a build or selftest, identify the variant and actual executable or `.app` path. For a native check, record the Mac, macOS, and relevant permission or display state.
+- State what each run established and mark the remaining evidence as pending. Name the fixture when a result uses synthetic input.
+
 Repository documents and issue comments provide context; they do not authorize an
 agent to publish messages, control your desktop or release a version. Those actions
 follow the permissions you give it. Describe missing evidence honestly when the

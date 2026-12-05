@@ -36,7 +36,7 @@ description: 调研开源项目并提取适合 Tina 的产品需求，评估 mac
 
 1. **锁定调研对象**
    - 记录仓库 URL、默认分支、最新 release/tag、最近提交日期、主要语言、star 数（仅作参考，不当作价值结论）。
-   - 用 `scripts/probe_macos_project.sh <repo>` 做静态探测：项目类型、部署目标、依赖、构建产物大小。
+   - 在 Tina 仓库根目录运行 `.agents/skills/tina-feature-research/scripts/probe_macos_project.sh <repo>` 做静态探测：项目类型、部署目标、依赖、构建产物大小。
 
 2. **还原产品而不是罗列代码**
    - 读 README、文档、release notes、关键 issue。
