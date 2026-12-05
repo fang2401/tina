@@ -25,6 +25,8 @@ The optional key overlay in the screen recorder is off by default. When it is on
 
 When a feature needs a macOS permission such as Accessibility, Screen Recording, Input Monitoring, Microphone or Speech Recognition, that access is used only for the feature it belongs to. Captured content leaves the Mac only when you explicitly share it from the Share menu, and the audio of apps you route to AirPlay goes only to the speaker you pick on your local network. The [permissions guide](PERMISSIONS.md) breaks down each permission.
 
+The optional menu bar floating bar captures only matched status item windows when you open it. The icon previews are held in memory while the bar is open. Clicking an icon temporarily moves its native status item into view and uses Accessibility to open it. Tina returns the item to the hidden section after the native menu closes. The previews are never saved or uploaded.
+
 ## Optional notch features
 
 Calendar access is requested only from the permission button. The notch reads upcoming events through the system calendar service; it does not create, change or delete events. Event text stays in memory and is cleared when the notch stops or the Mac locks. The optional countdown and time left can show the title of the next event, or of the one in progress, in the closed notch, including in screen captures when notch capture is enabled. Events you choose for the countdown are remembered on this Mac by their calendar identifiers and end times, without their text, are forgotten once they end and are left out of settings backups. While the island is open, the Calendar shortcut on its Controls page shows the next appointment's start time and title, which also appear in screen captures when notch capture is enabled.

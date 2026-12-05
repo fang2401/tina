@@ -3375,11 +3375,22 @@ enum CommandBarTerminationContract {
             return relaunchAllowed
         }
     }
+    final class Organizer {
+        static var shared = Organizer()
+        var hasTemporaryItem = false
+        var deferredQuit: (() -> Void)?
+        func finishTemporaryItemBeforeTermination(then completion: @escaping () -> Void) -> Bool {
+            guard hasTemporaryItem else { return false }
+            deferredQuit = completion
+            return true
+        }
+    }
     class Fixture {
         typealias NSApplication = Application
         typealias CommandBarService = Bar
         typealias FinderNewFileService = Finder
         typealias FeatureRuntime = Runtime
+        typealias MenuBarOrganizer = Organizer
         var terminationPreparationPending = false
     }
     // The actual FeatureRuntime relaunch methods are extracted alongside
@@ -3406,6 +3417,7 @@ enum CommandBarTerminationContract {
     }
     static func run(_ suite: TestSuite) {
         func reset(borrowed: Bool) -> (Host, Application) {
+            Organizer.shared = Organizer()
             Finder.io = FinderNewFileIO()
             Finder.closing = false
             Runtime.shared = Runtime()
@@ -3421,6 +3433,17 @@ enum CommandBarTerminationContract {
             while app.replies.isEmpty && ProcessInfo.processInfo.systemUptime < deadline {
                 _ = RunLoop.current.run(mode: mode, before: Date(timeIntervalSinceNow: 0.005))
             }
+        }
+        do {
+            let (host, app) = reset(borrowed: false)
+            Organizer.shared.hasTemporaryItem = true
+            suite.expect(host.applicationShouldTerminate(app) == .terminateLater && !Finder.closing && app.replies.isEmpty,
+                         "graceful quit waits for the native status item to return before changing Finder state")
+            Organizer.shared.hasTemporaryItem = false
+            Organizer.shared.deferredQuit?()
+            awaitReply(app)
+            suite.expect(app.replies == [true] && !host.terminationPreparationPending,
+                         "the organizer resumes the original system termination after the status item returns")
         }
         defer {
             Bar.shared = CommandBarInputSourceContract.Service()

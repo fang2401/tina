@@ -360,7 +360,7 @@ final class FeatureRuntime: ObservableObject {
         .micMute: { MicMuteService.shared.syncWithPreferences() },
         .captions: { CaptionService.shared.syncWithPreferences() },
         .typingSounds: { TypingSoundService.shared.syncWithPreferences() },
-        .menuBarOrganizer: { MenuBarOrganizer.shared.syncWithPreferences() },
+        .menuBarOrganizer: { Task { @MainActor in MenuBarOrganizer.shared.syncWithPreferences() } },
         .quickToggles: { QuickTogglesService.shared.syncWithPreferences() },
         .quitApps: { QuickTogglesService.shared.syncWithPreferences() },
         .musicBlock: { MusicLaunchBlocker.shared.syncWithPreferences() },

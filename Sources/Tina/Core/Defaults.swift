@@ -536,6 +536,7 @@ enum DefaultsKey {
     static let menuBarUsageBarHighThreshold = "menuBarUsageBarHighThreshold" // percent
     static let menuBarHideIconWithMetrics = "menuBarHideIconWithMetrics" // glyph hides while metrics render in the main item
     static let menuBarOrganizerEnabled = "menuBarOrganizerEnabled"
+    static let menuBarOrganizerFloatingBar = "menuBarOrganizerFloatingBar"
     static let menuBarOrganizerShortcutEnabled = "menuBarOrganizerShortcutEnabled"
     static let menuBarOrganizerShortcut = "menuBarOrganizerShortcut"
     static let appleMenuLogoStyle = "appleMenuLogoStyle"
@@ -1984,6 +1985,7 @@ enum Defaults {
         DefaultsKey.menuBarUsageBarHighThreshold: 90,
         DefaultsKey.menuBarHideIconWithMetrics: false,
         DefaultsKey.menuBarOrganizerEnabled: false,
+        DefaultsKey.menuBarOrganizerFloatingBar: false,
         DefaultsKey.menuBarOrganizerShortcutEnabled: false,
         DefaultsKey.menuBarOrganizerShortcut: GlobalShortcut.menuBarOrganizerDefault.storageValue,
         DefaultsKey.appleMenuLogoStyle: AppleMenuLogoStyle.system.rawValue,

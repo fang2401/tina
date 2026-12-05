@@ -589,6 +589,8 @@ if (( TEST )); then
         Sources/Tina/App/MenuBarSpacingSupport.swift
         Sources/Tina/App/MenuBarAllowanceSupport.swift
         Sources/Tina/App/MenuBarOrganizerSupport.swift
+        Sources/Tina/App/MenuBarOrganizerFloatingItems.swift
+        Sources/Tina/App/MenuBarOrganizerFloatingBar.swift
         Sources/Tina/App/AppleMenuLogoSupport.swift
         Sources/Tina/App/AppleMenuLogoArtwork.swift
         Sources/Tina/App/AppleMenuLogoImageStore.swift

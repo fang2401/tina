@@ -342,6 +342,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if terminationPreparationPending { return .terminateLater }
+        let finish: () -> Void = { [weak self] in
+            CommandBarService.shared.restoreBorrowedInputSource()
+            let accepted = FeatureRuntime.shared.prepareRelaunchIfRequested()
+            if !accepted { FinderNewFileService.cancelTermination() }
+            self?.terminationPreparationPending = false
+            sender.reply(toApplicationShouldTerminate: accepted)
+        }
+        if MenuBarOrganizer.shared.finishTemporaryItemBeforeTermination(then: {
+            _ = FinderNewFileService.beginTermination()
+            FinderNewFileService.finishPendingIOBeforeTermination(finish)
+        }) {
+            terminationPreparationPending = true
+            return .terminateLater
+        }
         let finderPending = FinderNewFileService.beginTermination()
         if !finderPending && !CommandBarService.shared.hasBorrowedInputSource {
             guard FeatureRuntime.shared.prepareRelaunchIfRequested() else {
@@ -354,13 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // Terminate-later runs a modal loop, which may be nested inside a
         // main-queue callback. Finder's barrier and preflight are serviced
         // in both run-loop modes, not by blocking the main queue.
-        FinderNewFileService.finishPendingIOBeforeTermination { [weak self] in
-            CommandBarService.shared.restoreBorrowedInputSource()
-            let accepted = FeatureRuntime.shared.prepareRelaunchIfRequested()
-            if !accepted { FinderNewFileService.cancelTermination() }
-            self?.terminationPreparationPending = false
-            sender.reply(toApplicationShouldTerminate: accepted)
-        }
+        FinderNewFileService.finishPendingIOBeforeTermination(finish)
         return .terminateLater
     }
 
@@ -2211,6 +2219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// stuffing the fresh item into its hidden section, so
     /// after the frame settles this checks the icon really made it on screen
     /// and, if not, says so instead of looking like the button did nothing.
+    @MainActor
     func reshowStatusItem() {
         MenuBarOrganizer.shared.showAll()
         // The button is an explicit "I want the icon back": neither hiding
