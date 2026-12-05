@@ -41,6 +41,7 @@ struct ScreenRecordingCaptureSettings: View {
     @State private var showsMoreOptions = false
     @State private var showingSharedLinks = false
     @State private var showingSharePrivacy = false
+    @State private var pendingDiscard: RecorderTakeStore.Take?
 
     private var strings: RecorderFeatureStrings {
         FeatureStrings.recorder(l10n.language)
@@ -60,8 +61,19 @@ struct ScreenRecordingCaptureSettings: View {
                 Button {
                     ScreenRecorderService.shared.toggle()
                 } label: {
-                    Label(service.isRecording ? strings.stopButton : strings.startButton,
-                          systemImage: service.isRecording ? "stop.circle" : "record.circle")
+                    Label(service.hasActiveCapture ? strings.stopButton : strings.startButton,
+                          systemImage: service.hasActiveCapture ? "stop.circle" : "record.circle")
+                }
+                Button {
+                    service.recordAudio(systemAudio: systemAudio, microphone: microphone)
+                } label: {
+                    Label(strings.audioRecordButton, systemImage: "waveform")
+                }
+                .disabled(service.hasActiveCapture || (!systemAudio && !microphone))
+                if service.isRecording {
+                    Button(service.isPaused ? strings.resumeButton : strings.pauseButton) {
+                        service.togglePause()
+                    }
                 }
                 Text(service.isRecording
                      ? RecorderSupport.elapsedLabel(seconds: service.elapsedSeconds)
@@ -79,6 +91,27 @@ struct ScreenRecordingCaptureSettings: View {
                 Text(strings.pageTitle)
             }
             .settingsFormSectionAnchor(.screenRecorder)
+
+            if !service.recoverableAudio.isEmpty {
+                Section(strings.unsavedAudioTitle) {
+                    ForEach(service.recoverableAudio, id: \.id) { take in
+                        HStack {
+                            Label {
+                                if let date = RecorderTakeStore.shared.finishedAt(take) {
+                                    Text(date, format: .dateTime.year().month().day().hour().minute().second())
+                                } else {
+                                    Text(take.videoURL.lastPathComponent)
+                                }
+                            } icon: {
+                                Image(systemName: "waveform")
+                            }
+                            Spacer()
+                            Button(strings.saveButton) { service.saveAudio(take) }
+                            Button(strings.discardButton, role: .destructive) { pendingDiscard = take }
+                        }
+                    }
+                }
+            }
 
             Section {
                 Picker(strings.countdownLabel, selection: $countdown) {
@@ -233,6 +266,7 @@ struct ScreenRecordingCaptureSettings: View {
         }
         .onAppear {
             sharing.refresh()
+            service.refreshRecoverableAudio()
             cameras = RecorderCameraCapture.devices()
             // A camera remembered on another Mac is not a tag this picker
             // has, so the menu falls back to the first available one.
@@ -240,6 +274,13 @@ struct ScreenRecordingCaptureSettings: View {
                !cameras.contains(where: { $0.uniqueID == cameraDevice }) {
                 cameraDevice = ""
             }
+        }
+        .confirmationDialog(strings.discardTitle, isPresented: Binding(
+            get: { pendingDiscard != nil },
+            set: { if !$0 { pendingDiscard = nil } }
+        ), titleVisibility: .visible, presenting: pendingDiscard) { take in
+            Button(strings.discardButton, role: .destructive) { service.discardAudio(take) }
+            Button(strings.cancelButton, role: .cancel) {}
         }
         .sheet(isPresented: $showingSharedLinks) {
             RecorderSharedLinksView()

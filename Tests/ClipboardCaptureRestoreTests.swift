@@ -28,15 +28,6 @@ enum ClipboardCaptureRestoreTests {
             }
         }
         typealias ClipboardIgnoredApps = Sources
-        enum ClipboardFileStore {
-            struct Batch {
-                let references: [ClipboardHistoryFileReference]
-                func finish(keeping: Bool) {}
-            }
-            static func persist(_ files: [ClipboardCapturedFile],
-                                previous: [ClipboardHistoryFileReference],
-                                completion: @escaping (Batch) -> Void) {}
-        }
         final class Lane {
             static let shared = Lane()
             var defersDelivery = false

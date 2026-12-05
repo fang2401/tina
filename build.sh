@@ -335,6 +335,7 @@ if (( TEST )); then
         Sources/Tina/Services/EventTap.swift
         Sources/Tina/Core/QuitProtectionSupport.swift
         Sources/Tina/Core/QuitProtectionStrings.swift
+        Sources/Tina/Core/CalendarPermissionReader.swift
         Sources/Tina/Core/Defaults.swift
         Sources/Tina/Core/NotchStrings.swift
         Sources/Tina/Core/NotchTourStrings.swift
@@ -672,6 +673,7 @@ if (( TEST )); then
         Sources/Tina/Services/OwnKeyEvent.swift
         Sources/Tina/Services/ScrollWheelSupport.swift
         Sources/Tina/Services/HorizontalWheelScrolling.swift
+        Sources/Tina/UI/DragSelectionWheel.swift
         Sources/Tina/Services/SmoothScrollSupport.swift
         Sources/Tina/Services/ScrollPerApp/ScrollPerAppSupport.swift
         Sources/Tina/Services/MouseAcceleration/MouseAccelerationSupport.swift
