@@ -9,6 +9,20 @@ window reads the entries between the version a person updated from and the
 version they are running, so every release needs a dated `## [version]` section
 here before the version in `Resources/Info.plist` is bumped.
 
+## [3.12.0] - 2026-12-05
+
+### Summary
+Open hidden icons from the Menu Bar Organizer in a floating bar below the menu bar.
+
+### Added
+- Turn on Floating bar in Settings → General → Menu Bar and grant Accessibility and Screen Recording. Use the organizer’s arrow or shortcut to show hidden icons below the menu bar. Click an icon to open its original menu or action. Tina returns the icon to the hidden section after the menu closes.
+
+### Changed
+- The Menu Bar Organizer positions the floating bar around a pinned Dynamic Island. If Tina lacks permission or cannot confirm the display or a safe position, it opens the hidden section in the system menu bar.
+
+### Fixed
+- Closing Tina during a temporary menu bar item move gives the organizer time to restore the item and releases any drag still in progress before quitting.
+
 ## [3.11.0] - 2026-12-03
 
 ### Summary

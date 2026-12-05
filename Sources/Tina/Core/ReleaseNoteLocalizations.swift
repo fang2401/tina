@@ -52,6 +52,12 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.12.0
+        "Open hidden icons from the Menu Bar Organizer in a floating bar below the menu bar.": "在菜单栏下方的浮层中打开「菜单栏图标整理」里的隐藏图标。",
+        "Turn on Floating bar in Settings → General → Menu Bar and grant Accessibility and Screen Recording. Use the organizer’s arrow or shortcut to show hidden icons below the menu bar. Click an icon to open its original menu or action. Tina returns the icon to the hidden section after the menu closes.": "在「设置 → 通用 → 菜单栏」开启「隐藏图标浮层」，并授予辅助功能和屏幕录制权限。点击整理器的箭头或使用快捷键，在菜单栏下方显示隐藏图标。点击图标可打开原生菜单或触发原有操作。菜单关闭后，Tina 会将图标放回隐藏区。",
+        "The Menu Bar Organizer positions the floating bar around a pinned Dynamic Island. If Tina lacks permission or cannot confirm the display or a safe position, it opens the hidden section in the system menu bar.": "菜单栏图标整理会让浮层避开已固定的灵动岛。如果缺少权限，或无法确认图标所在的显示器或安全位置，Tina 会改用系统菜单栏展开隐藏区。",
+        "Closing Tina during a temporary menu bar item move gives the organizer time to restore the item and releases any drag still in progress before quitting.": "如果在菜单栏图标临时移位期间关闭 Tina，整理器会在退出前尝试将图标放回原位，并结束尚未完成的拖动。",
+
         // 3.11.0
         "Group status icons in the menu bar and choose a new look for the Apple menu logo.": "将菜单栏图标分组，并为 Apple 菜单标志选择新的样式。",
         "Install Menu Bar Organizer from Settings → Features, then turn it on in General → Menu Bar. Hold Command and drag icons into visible, hidden, or always-hidden sections. Use the chevron or a custom shortcut to toggle the hidden section. The organizer is available on macOS 14 through 26.": "在「设置 → 功能」安装「菜单栏图标整理」，再到「通用 → 菜单栏」启用。按住 Command 拖动图标，将它们放到可见、隐藏或始终隐藏区。点击箭头或使用自定义快捷键切换隐藏区。适用于 macOS 14 至 26。",
@@ -172,6 +178,12 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.12.0
+        "Open hidden icons from the Menu Bar Organizer in a floating bar below the menu bar.": "在選單列下方的浮層中開啟「選單列圖示整理」中的隱藏圖示。",
+        "Turn on Floating bar in Settings → General → Menu Bar and grant Accessibility and Screen Recording. Use the organizer’s arrow or shortcut to show hidden icons below the menu bar. Click an icon to open its original menu or action. Tina returns the icon to the hidden section after the menu closes.": "在「設定 → 一般 → 選單列」開啟「隱藏圖示浮層」，並授予輔助使用和螢幕錄製權限。按一下整理器的箭頭或使用快速鍵，即可在選單列下方顯示隱藏圖示。按一下圖示可開啟原生選單或觸發原有動作。選單關閉後，Tina 會將圖示放回隱藏區。",
+        "The Menu Bar Organizer positions the floating bar around a pinned Dynamic Island. If Tina lacks permission or cannot confirm the display or a safe position, it opens the hidden section in the system menu bar.": "選單列圖示整理會讓浮層避開已固定的動態島。如果缺少權限，或無法確認圖示所在的顯示器或安全位置，Tina 會改用系統選單列展開隱藏區。",
+        "Closing Tina during a temporary menu bar item move gives the organizer time to restore the item and releases any drag still in progress before quitting.": "如果在選單列圖示暫時移動期間關閉 Tina，整理器會在結束前嘗試將圖示放回原位，並結束尚未完成的拖移。",
+
         // 3.11.0
         "Group status icons in the menu bar and choose a new look for the Apple menu logo.": "將選單列圖示分組，並為 Apple 選單標誌選擇新的樣式。",
         "Install Menu Bar Organizer from Settings → Features, then turn it on in General → Menu Bar. Hold Command and drag icons into visible, hidden, or always-hidden sections. Use the chevron or a custom shortcut to toggle the hidden section. The organizer is available on macOS 14 through 26.": "在「設定 → 功能」安裝「選單列圖示整理」，再到「一般 → 選單列」啟用。按住 Command 拖曳圖示，將它們移到可見、隱藏或永遠隱藏區。點擊箭頭或使用自訂快速鍵切換隱藏區。適用於 macOS 14 至 26。",
