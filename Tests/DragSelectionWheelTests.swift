@@ -29,8 +29,14 @@ enum DragSelectionWheelTests {
         }
     }
 
+    /// The fixture app uses the prohibited activation policy, so the panel
+    /// can receive a press while it is inactive.
+    private class FirstMouseTextView: NSTextView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+
     /// A tracking loop with an explicit event mask, independent of the OS version.
-    private final class SynchronousTextView: NSTextView {
+    private final class SynchronousTextView: FirstMouseTextView {
         var trackingMask: NSEvent.EventTypeMask = []
         var releasedAfterDrag = false
         var receivedWheels = 0
@@ -58,6 +64,7 @@ enum DragSelectionWheelTests {
 
     /// Tracks a drag the way the Scratchpad's resize border does.
     private final class ResizeHandle: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         var drags = 0
         override func mouseDown(with event: NSEvent) {
             while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]),
@@ -180,7 +187,7 @@ enum DragSelectionWheelTests {
         // An event built without a window keeps its screen location, which
         // matches the window's own coordinates at the screen origin.
         window.setFrameOrigin(.zero)
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = FirstMouseTextView.scrollableTextView()
         scroll.frame = window.contentView?.bounds ?? .zero
         if let trackingMask {
             let textView = SynchronousTextView(frame: scroll.bounds)
@@ -206,8 +213,6 @@ enum DragSelectionWheelTests {
         // Mouse events reach only an ordered-in window; a clear one is never seen.
         window.alphaValue = 0
         window.orderFrontRegardless()
-        // A press on a panel that is not yet key only makes it key.
-        window.makeKey()
         defer { window.close() }
         guard let textView = scroll.documentView as? NSTextView else { return Drag() }
         textView.string = (1...300).map { "line \($0)" }.joined(separator: "\n")
