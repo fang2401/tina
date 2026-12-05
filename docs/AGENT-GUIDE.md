@@ -20,12 +20,10 @@ and contribution rules live in [CONTRIBUTING.md](../CONTRIBUTING.md) and
 
 ## Build and verification
 
-- Developer build: `./build.sh --dev` (add `--install` to put it in
-  `/Applications`).
-- Official build: `./build.sh`; health check: `./build/Tina --selftest`.
-- Tests: `./build.sh --test`. Do not treat local results as a replacement for a
-  CI run that has not finished.
-- Builds are local; there is no automated release pipeline.
+Use the [engineering guide](DEVELOPMENT.md#choose-verification) to select the
+appropriate checks. Do not treat local results as a replacement for a CI run
+that has not finished. Builds are local and there is no automated release
+pipeline.
 
 ## Screenshots
 
@@ -54,10 +52,3 @@ and contribution rules live in [CONTRIBUTING.md](../CONTRIBUTING.md) and
   SHA-256 in the release notes.
 - Release builds are not notarized; state that, with the first-launch steps, in
   the notes.
-
-## Layout
-
-- `Sources/Tina/App`, `Core`, `Services`, `UI`, `Support`.
-- New features go into the feature catalog with availability and permission
-  checks on every entry point.
-- User preferences must participate in settings backup.

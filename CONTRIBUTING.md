@@ -18,12 +18,13 @@ sign the app bundle.
 git clone https://github.com/zbl-jerry/tina.git
 cd tina
 ./build.sh --dev
-./build/TinaDeveloper --selftest
+'./build/stage.noindex/Tina (Developer).app/Contents/MacOS/TinaDeveloper' --selftest
 ./build.sh --test
 ```
 
-To install and launch the separate Developer app, use `./build.sh --dev --install`.
-It has its own preferences and permissions and does not replace the official app.
+Install the separate Developer app with `./build.sh --dev --install`. Launch it
+with `open '/Applications/Tina (Developer).app'`. It has its own preferences and
+permissions and coexists with the official app.
 A plain `./build.sh` builds the optimized variant used by CI; its health check is
 `./build/Tina --selftest`.
 
@@ -51,21 +52,9 @@ implementation, the 30 MB upstream-release guideline (skipped when the project
 has no release), complexity and overlap with existing features, then produces
 the issue text in the feature-request format.
 
-- App lifecycle lives in `Sources/Tina/App`, shared catalogs and preferences
-  in `Core`, behavior in `Services`, views in `UI`, and diagnostics in `Support`.
-  Keep reusable decisions outside views where they can be tested.
-- Check other callers and the upgrade path when fixing shared behavior.
-- New features belong in the feature catalog, with availability and permission
-  checks on every entry point. Optional background work should stop when disabled.
-- User preferences must participate in settings backup. Machine-specific state
-  and private content need an explicit exclusion.
-- Update every locale in `AppLanguage.allCases`, including feature-specific
-  string catalogs. A new language also needs its locale registration, localized
-  permission prompts where applicable, and coverage tests.
-- New source files retain the project's SPDX license and copyright headers.
-
-Sensor changes should include a dump from `./build/Tina --sensors` and the
-Mac model. Selection logic lives in `TemperatureSensorSelector` and `SystemMonitor`.
+See the [engineering guide](docs/DEVELOPMENT.md) for the code map, feature
+contracts, and verification by change type. The [agent entry point](AGENTS.md)
+routes recurring agent tasks to project skills.
 
 ## Validation
 

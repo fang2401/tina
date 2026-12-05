@@ -270,6 +270,7 @@ run_shell_tests() {
     ./Tests/UninstallSpacesTests.sh || test_status=1
     ./Tests/FinderExtensionUninstallTests.sh || test_status=1
     ./Tests/DeveloperInstallIsolationTests.sh || test_status=1
+    python3 Tests/AgentDocsTests.py || test_status=1
     return $test_status
 }
 

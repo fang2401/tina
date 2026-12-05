@@ -44,7 +44,8 @@
 git clone https://github.com/zbl-jerry/tina.git
 cd tina
 ./build.sh --dev            # 构建独立的开发版
-./build.sh --dev --install  # 安装并启动它
+./build.sh --dev --install  # 安装开发版
+open '/Applications/Tina (Developer).app'  # 启动开发版
 ```
 
 直接运行 `./build.sh` 构建的是优化版。目录结构、测试和约定见[贡献指南](CONTRIBUTING.md)。
@@ -54,6 +55,8 @@ cd tina
 Tina 主要采用 **AI 辅助的 vibe-coding** 方式开发：功能、修复和测试常常由编码智能体在维护者身边提出并实现。欢迎编码智能体提交 issue、补丁和 pull request。
 
 智能体的贡献和其他改动遵循同样的门槛：范围聚焦、运行相关的构建和测试、如实说明实际验证了什么，并在权限、隐私、破坏性文件操作和私有 API 方面留出一轮人工审查。未经审查的智能体产出不会被合并。
+
+从[智能体开发入口](AGENTS.md)查找代码地图、项目技能和验证命令。
 
 ## 只安装你用到的功能
 

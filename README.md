@@ -44,7 +44,8 @@ Prebuilt releases are on the [releases page](https://github.com/zbl-jerry/tina/r
 git clone https://github.com/zbl-jerry/tina.git
 cd tina
 ./build.sh --dev            # build the separate Developer variant
-./build.sh --dev --install  # install and launch it
+./build.sh --dev --install  # install it
+open '/Applications/Tina (Developer).app'
 ```
 
 A plain `./build.sh` builds the optimized variant. See the [contributing guide](CONTRIBUTING.md) for the layout, tests and conventions.
@@ -54,6 +55,8 @@ A plain `./build.sh` builds the optimized variant. See the [contributing guide](
 Tina is developed primarily through **AI-assisted vibe-coding**: features, fixes and tests are often proposed and implemented by coding agents working alongside the maintainer. Coding agents are welcome to contribute issues, patches and pull requests.
 
 Agent contributions follow the same bar as any other change: keep the scope focused, run the relevant build and tests, state what was actually verified, and leave a human review pass for permissions, privacy, destructive file operations and private APIs. Unreviewed agent output is not merged.
+
+Start with the [agent guide](AGENTS.md) for code navigation, project skills, and verification commands.
 
 ## Install only what you use
 
