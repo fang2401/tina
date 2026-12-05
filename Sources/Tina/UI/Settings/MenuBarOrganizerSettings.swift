@@ -8,6 +8,7 @@ struct MenuBarOrganizerSettings: View {
     @ObservedObject private var organizer = MenuBarOrganizer.shared
     @ObservedObject private var audit = ShortcutRegistrationAudit.shared
     @AppStorage(DefaultsKey.menuBarOrganizerEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.menuBarOrganizerFloatingBar) private var floatingBar = false
     @AppStorage(DefaultsKey.menuBarOrganizerShortcutEnabled) private var shortcutEnabled = false
 
     private let role = GlobalShortcutRole.menuBarOrganizer
@@ -37,6 +38,17 @@ struct MenuBarOrganizerSettings: View {
                     } else {
                         Button(text.hideBoth) { organizer.hideBoth() }
                     }
+                }
+                Divider()
+                SettingsRow(symbol: "rectangle.topthird.inset.filled", title: text.floatingBar,
+                            caption: text.floatingBarHint) {
+                    Toggle(text.floatingBar, isOn: $floatingBar)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                if floatingBar {
+                    PermissionRow(kind: .accessibility)
+                    PermissionRow(kind: .screenRecording)
                 }
                 Divider()
                 Toggle(l10n.s.hotkeyToggle, isOn: $shortcutEnabled)

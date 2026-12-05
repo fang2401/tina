@@ -30,6 +30,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 **What uses it.**
 
 - **Notch**, for optional mirroring of new visible notifications, opening their original native action and optionally hiding the original banner, plus system key feedback. Scrolling gestures inside the notch window need no global input permission.
+- **Menu bar organizer** can use Accessibility to open hidden status items from its optional floating bar. The floating bar also needs Screen Recording to capture their icons. The optional floating bar uses native expansion when Tina cannot verify the screen, find a safe visible position for an item, or get either permission.
 - **Scroll direction inverter**, which flips the mouse wheel.
 - **Window Layout**, which moves or resizes windows when you use a layout action, shortcut or optional trackpad or mouse gesture.
 - **Window pinning**, which raises the real window when you click its mirror. Capturing the mirror itself needs Screen Recording; without Accessibility the mirror still shows and moves, but a click falls back to activating the source app.

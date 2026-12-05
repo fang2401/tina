@@ -16,8 +16,12 @@ struct MenuBarOrganizerStrings {
     let checkSystemAllowance: String
     let unsupportedSystem: String
     let placement: String
+    let floatingBar: String
+    let floatingBarHint: String
+    let nativeExpand: String
 
     init(_ language: AppLanguage) {
+        (floatingBar, floatingBarHint, nativeExpand) = Self.floatingBarLabels(language)
         switch language {
         case .zhHans:
             title = "菜单栏图标整理"
@@ -58,6 +62,51 @@ struct MenuBarOrganizerStrings {
             checkSystemAllowance = "If Tina’s chevron is missing, free up menu bar space and check whether Tina is allowed in System Settings → Menu Bar."
             unsupportedSystem = "This menu bar layout is unavailable on your macOS version."
             placement = "Icons are no longer hidden. Click Show All, then arrange the double line, single line, and chevron from left to right, with Tina to the right of the single line."
+        }
+    }
+
+    private static func floatingBarLabels(_ language: AppLanguage) -> (String, String, String) {
+        switch language {
+        case .enUS:
+            return ("Floating bar", "Show hidden icons below the menu bar. Requires Accessibility and Screen Recording.",
+                    "Show in Menu Bar")
+        case .ptBR:
+            return ("Barra flutuante", "Mostra os ícones ocultos abaixo da barra de menus. Requer Acessibilidade e Gravação da Tela.",
+                    "Mostrar na barra de menus")
+        case .tr:
+            return ("Kayan çubuk", "Gizli simgeleri menü çubuğunun altında gösterir. Erişilebilirlik ve Ekran Kaydı izinleri gerekir.",
+                    "Menü çubuğunda göster")
+        case .ru:
+            return ("Плавающая панель", "Показывает скрытые значки под строкой меню. Требуются разрешения на универсальный доступ и запись экрана.",
+                    "Показать в строке меню")
+        case .es:
+            return ("Barra flotante", "Muestra los iconos ocultos debajo de la barra de menús. Requiere Accesibilidad y Grabación de pantalla.",
+                    "Mostrar en la barra de menús")
+        case .sk:
+            return ("Plávajúca lišta", "Zobrazuje skryté ikony pod lištou ponúk. Vyžaduje Prístupnosť a Záznam obrazovky.",
+                    "Zobraziť v lište ponúk")
+        case .de:
+            return ("Schwebende Leiste", "Zeigt ausgeblendete Symbole unter der Menüleiste. Erfordert Bedienungshilfen und Bildschirmaufnahme.",
+                    "In der Menüleiste anzeigen")
+        case .fr:
+            return ("Barre flottante", "Affiche les icônes masquées sous la barre des menus. Nécessite Accès facilité et Enregistrement de l’écran.",
+                    "Afficher dans la barre des menus")
+        case .it:
+            return ("Barra flottante", "Mostra le icone nascoste sotto la barra dei menu. Richiede Accessibilità e Registrazione schermo.",
+                    "Mostra nella barra dei menu")
+        case .ja:
+            return ("フローティングバー", "非表示のアイコンをメニューバーの下に表示します。アクセシビリティと画面収録の許可が必要です。",
+                    "メニューバーに表示")
+        case .ko:
+            return ("플로팅 바", "숨겨진 아이콘을 메뉴 막대 아래에 표시합니다. 손쉬운 사용 및 화면 기록 권한이 필요합니다.",
+                    "메뉴 막대에 표시")
+        case .uk:
+            return ("Плаваюча панель", "Показує приховані іконки під смугою меню. Потрібні дозволи на доступність і запис екрана.",
+                    "Показати у смузі меню")
+        case .zhHans:
+            return ("隐藏图标浮层", "在菜单栏下方显示隐藏图标，需要辅助功能和屏幕录制权限。", "在菜单栏显示")
+        case .zhTW, .zhHK:
+            return ("隱藏圖示浮層", "在選單列下方顯示隱藏圖示，需要輔助使用和螢幕錄製權限。", "在選單列顯示")
         }
     }
 }

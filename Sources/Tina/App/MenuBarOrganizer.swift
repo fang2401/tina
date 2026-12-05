@@ -3,9 +3,11 @@
 
 import AppKit
 import Combine
+import CoreGraphics
 
 /// Manages only Tina's own status items. macOS handles native Command-drag
 /// placement and decides which items fit on each menu bar.
+@MainActor
 final class MenuBarOrganizer: NSObject, ObservableObject {
     static let shared = MenuBarOrganizer()
 
@@ -22,13 +24,30 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     private var observers = Set<AnyCancellable>()
     private var safetyTimer: Timer?
     private var running = false
+    private let floatingBar = MenuBarOrganizerFloatingBar()
+    private var floatingWork: Task<Void, Never>?
+    private var floatingDeadline: Task<Void, Never>?
+    private var temporaryItem: MenuBarOrganizerTemporaryItem?
+    private var showAllAfterTemporaryItem = false
+    private var finishTermination: (() -> Void)?
+    private var terminationTimer: Timer?
+    private var floatingRequest: FloatingRequest?
+
+    private struct FloatingRequest: Equatable {
+        let displayID: CGDirectDisplayID
+        let anchor: CGRect
+        let controlID: CGWindowID
+        let rightArea: CGRect
+        let displayBounds: CGRect
+        let section: MenuBarOrganizerFloatingItems.Section
+    }
 
     private static let dividerWidth: CGFloat = 24
 
     func start() {
         guard !running else { return }
         running = true
-        hotkey.onPress = { [weak self] in self?.toggleHidden() }
+        hotkey.onPress = { [weak self] in self?.toggleHiddenFromControl() }
         let center = NotificationCenter.default
         center.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)
@@ -40,6 +59,22 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             .sink { [weak self] _ in
                 self?.showAll()
                 self?.syncWithPreferences()
+            }
+            .store(in: &observers)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification))
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidSleepNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.closeFloatingBar()
+                self?.temporaryItem?.cancelActivation()
+            }
+            .store(in: &observers)
+        DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsLocked"))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.closeFloatingBar()
+                self?.temporaryItem?.cancelActivation()
             }
             .store(in: &observers)
         syncWithPreferences()
@@ -64,6 +99,12 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     }
 
     func showAll() {
+        closeFloatingBar()
+        if let temporaryItem {
+            temporaryItem.cancelActivation()
+            showAllAfterTemporaryItem = true
+            return
+        }
         guard mode != .all else { return }
         apply(.all)
     }
@@ -71,7 +112,12 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     func syncWithPreferences() {
         guard running else { return }
         let wantsOrganizer = AppFeature.menuBarOrganizer.isAvailable && defaults.bool(forKey: DefaultsKey.menuBarOrganizerEnabled)
-        setInstalled(wantsOrganizer && MenuBarOrganizerLayout.supportsNativeLayout)
+        let shouldInstall = wantsOrganizer && MenuBarOrganizerLayout.supportsNativeLayout
+        if let temporaryItem, !shouldInstall || !defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar) {
+            temporaryItem.cancelActivation()
+        }
+        if temporaryItem == nil || shouldInstall { setInstalled(shouldInstall) }
+        if !defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar) { closeFloatingBar() }
 
         let role = GlobalShortcutRole.menuBarOrganizer
         if isEnabled, !ShortcutCapture.isCapturing,
@@ -119,12 +165,171 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
             showAll()
         } else {
+            toggleHiddenFromControl()
+        }
+    }
+
+    private func toggleHiddenFromControl() {
+        if temporaryItem != nil { return }
+        if floatingRequest != nil {
+            closeFloatingBar()
+            return
+        }
+        guard mode == .normalHidden, defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar),
+              Self.isInteractiveSession, MenuBarOrganizerFloatingItems.allowed, let (screen, request) = makeFloatingRequest() else {
+            toggleHidden()
+            return
+        }
+        floatingRequest = request
+        floatingDeadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self, self.floatingRequest == request else { return }
+            self.toggleHidden()
+        }
+        let scale = screen.backingScaleFactor
+        let capture = Task.detached(priority: .userInitiated) {
+            await MenuBarOrganizerFloatingItems.previews(in: request.section, control: request.controlID,
+                                                         rightArea: request.rightArea, scale: scale)
+        }
+        floatingWork = Task { [weak self] in
+            let previews = await withTaskCancellationHandler(operation: { await capture.value }, onCancel: { capture.cancel() })
+            guard !Task.isCancelled, let self, self.floatingRequest == request else { return }
+            self.floatingWork = nil
+            self.floatingDeadline?.cancel()
+            self.floatingDeadline = nil
+            guard !previews.isEmpty, self.makeFloatingRequest()?.1 == request,
+                  MenuBarOrganizerFloatingItems.allowed else {
+                self.toggleHidden()
+                return
+            }
+            self.presentFloatingBar(previews, screen: screen, request: request)
+        }
+    }
+
+    private func presentFloatingBar(_ previews: [MenuBarOrganizerFloatingItems.Preview], screen: NSScreen,
+                                    request: FloatingRequest) {
+        let text = MenuBarOrganizerStrings(L10n.shared.language)
+        let items = previews.map { preview in
+            MenuBarOrganizerFloatingBar.Item(id: preview.window.id,
+                image: NSImage(cgImage: preview.image, size: preview.window.frame.size), label: preview.label)
+        }
+        let island = NotchService.shared
+        let avoid = island.pinned && island.presentationWindow?.isVisible == true ? island.presentationWindow?.frame : nil
+        if !floatingBar.show(items: items, screen: screen, anchor: request.anchor, avoiding: avoid,
+                             title: text.floatingBar, nativeExpand: text.nativeExpand, onSelect: { [weak self] id in
+            guard let window = previews.first(where: { $0.window.id == id })?.window else { return }
+            self?.pressFloatingItem(window, request: request)
+        }, onNativeExpand: { [weak self] in self?.toggleHidden() }, onDismiss: { [weak self] in self?.closeFloatingBar() }) {
             toggleHidden()
         }
     }
 
+    private func pressFloatingItem(_ window: MenuBarOrganizerFloatingItems.Window, request: FloatingRequest) {
+        closeFloatingBar()
+        guard temporaryItem == nil, makeFloatingRequest()?.1 == request else { toggleHidden(); return }
+        let item = MenuBarOrganizerTemporaryItem()
+        temporaryItem = item
+        Task { [weak self] in
+            guard let self else { return }
+            let outcome = await item.run(item: window, section: request.section, control: request.controlID,
+                                         rightArea: request.rightArea, display: request.displayBounds,
+                                         isCurrent: { [weak self] in
+                guard let self, self.running, self.isEnabled, self.mode == .normalHidden, Self.isInteractiveSession,
+                      AppFeature.menuBarOrganizer.isAvailable,
+                      self.defaults.bool(forKey: DefaultsKey.menuBarOrganizerEnabled),
+                      self.defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar) else { return false }
+                return Self.displayIsPresent(request.displayID)
+            }, canRestore: {
+                Self.isInteractiveSession && CGDisplayIsAsleep(request.displayID) == 0 && Self.displayIsPresent(request.displayID)
+            })
+            self.temporaryItem = nil
+            self.syncWithPreferences()
+            if outcome == .restoreFailed {
+                self.showAll()
+                self.issue = .placement
+            } else if self.showAllAfterTemporaryItem {
+                self.showAll()
+            } else if outcome == .unavailable, self.mode == .normalHidden,
+                      self.defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar), self.finishTermination == nil {
+                self.toggleHidden()
+            }
+            self.showAllAfterTemporaryItem = false
+            self.finishDeferredTermination()
+        }
+    }
+
+    func finishTemporaryItemBeforeTermination(then completion: @escaping () -> Void) -> Bool {
+        guard let temporaryItem else { return false }
+        temporaryItem.prepareForTermination()
+        finishTermination = completion
+        // AppKit can wait in a modal run loop, where a queued task might not run.
+        let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.finishDeferredTermination() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        terminationTimer = timer
+        return true
+    }
+
+    private func finishDeferredTermination() {
+        terminationTimer?.invalidate()
+        terminationTimer = nil
+        let completion = finishTermination
+        finishTermination = nil
+        temporaryItem?.flushPendingMouseUp()
+        completion?()
+    }
+
+    private func closeFloatingBar() {
+        floatingWork?.cancel()
+        floatingWork = nil
+        floatingDeadline?.cancel()
+        floatingDeadline = nil
+        floatingRequest = nil
+        floatingBar.close()
+    }
+
+    private static var isInteractiveSession: Bool {
+        SessionActivity.shared.isActive && !KeepAwakeAutomationSupport.isScreenLocked(
+            sessionDictionary: CGSessionCopyCurrentDictionary() as? [String: Any])
+    }
+
+    private static func displayIsPresent(_ displayID: CGDirectDisplayID) -> Bool {
+        NSScreen.screens.contains {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
+        }
+    }
+
+    private func makeFloatingRequest() -> (NSScreen, FloatingRequest)? {
+        guard running, isEnabled, mode == .normalHidden, let layout = layout(), layout.canKeep(mode),
+              let controlWindow = control?.button?.window, controlWindow.windowNumber > 0, let anchor = control?.button?.window?.frame,
+              let screen = controlWindow.screen ?? NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) }),
+              let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
+              let hiddenID = hiddenDivider?.button?.window?.windowNumber, hiddenID > 0,
+              let alwaysID = alwaysHiddenDivider?.button?.window?.windowNumber, alwaysID > 0 else { return nil }
+        let display = CGDisplayBounds(displayID)
+        // Quartz can report offscreen status windows from multiple bars on the same
+        // row. Without unique ownership, keep the native organizer available.
+        guard !NSScreen.screens.contains(where: { other in
+            guard let id = (other.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
+                  id != displayID else { return false }
+            return abs(CGDisplayBounds(id).minY - display.minY) <= layout.area.height
+        }) else { return nil }
+        let bar = CGRect(x: display.minX, y: display.minY + screen.frame.maxY - anchor.maxY,
+                         width: display.width, height: anchor.height)
+        let section = MenuBarOrganizerFloatingItems.Section(hiddenDivider: CGWindowID(hiddenID),
+            alwaysHiddenDivider: CGWindowID(alwaysID), menuBar: bar, ownerPID: getpid())
+        let right = layout.area
+        let rightArea = CGRect(x: display.minX + right.minX - screen.frame.minX, y: bar.minY - 2,
+                               width: right.width, height: max(bar.height, right.height) + 4)
+        return (screen, FloatingRequest(displayID: displayID, anchor: anchor, controlID: CGWindowID(controlWindow.windowNumber),
+                                        rightArea: rightArea, displayBounds: display, section: section))
+    }
+
     private func setHiding(_ nextMode: MenuBarOrganizerMode) {
-        guard running, isEnabled, mode != nextMode else { return }
+        closeFloatingBar()
+        guard running, isEnabled, temporaryItem == nil, mode != nextMode else { return }
         guard layout()?.canKeep(mode) == true else {
             restoreForPlacement()
             return
@@ -144,7 +349,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         guard newMode != .all else { return }
         // Wait for AppKit placement to settle before checking the new layout.
         let timer = Timer(fire: Date(timeIntervalSinceNow: 0.25), interval: 1, repeats: true) { [weak self] _ in
-            self?.validateHiding()
+            MainActor.assumeIsolated { self?.validateHiding() }
         }
         RunLoop.main.add(timer, forMode: .common)
         safetyTimer = timer
@@ -165,8 +370,11 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     }
 
     private func validateHiding() {
-        guard running, mode != .all else { return }
-        if layout()?.canKeep(mode) != true { restoreForPlacement() }
+        guard running, mode != .all, temporaryItem == nil else { return }
+        if layout()?.canKeep(mode) != true { restoreForPlacement(); return }
+        if let request = floatingRequest, makeFloatingRequest()?.1 != request || !MenuBarOrganizerFloatingItems.allowed {
+            closeFloatingBar()
+        }
     }
 
     private func restoreForPlacement() {

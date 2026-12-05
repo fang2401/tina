@@ -340,7 +340,7 @@ enum SettingsDirectory {
                                                          typingSounds.pauseOnMedia, typingSounds.modifierKeys,
                                                          typingSounds.mouseClicks, typingSounds.showStatus,
                                                          typingSounds.importPack]),
-                                        (.menuBarOrganizer, [organizer.title, organizer.shortcut]),
+                                        (.menuBarOrganizer, [organizer.title, organizer.shortcut, organizer.floatingBar]),
                                         (.keepAwake, [s.globalHotkeySection, s.hotkeyToggle]),
                                        ]),
                 // Searching any feature name lands here even when the feature
