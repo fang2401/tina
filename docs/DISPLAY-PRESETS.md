@@ -146,34 +146,8 @@ preset that changes resolution does not re-trigger itself.
 
 ## System design
 
-### Files
-
-| Piece | File |
-|---|---|
-| Model, matching, mode choice, reports, identities | `Sources/Tina/Core/DisplayPresetSupport.swift` |
-| Strings (all 15 languages) | `Sources/Tina/Core/DisplayPresetStrings.swift` |
-| Service: capture, apply, rules, hotkeys, storage | `Sources/Tina/Services/Display/DisplayPresetService.swift` |
-| Settings surface | `Sources/Tina/UI/Settings/DisplayPresetSettings.swift` |
-| Panel chips | `Sources/Tina/UI/MenuPanel/BrightnessSection.swift` |
-| Tests | `Tests/DisplayPresetTests.swift` |
-
-### Data model
-
-```text
-DisplayPreset
-  id: UUID
-  name: String
-  symbol: String
-  displays: [Display]
-    fingerprint: "vendor:model:serial"
-    name, isBuiltIn
-    resolution? { width, height, pixelWidth, pixelHeight, refreshRate }
-    brightness? Double
-    volume? Double, muted? Bool
-  mainDisplayFingerprint: String?
-  shortcut: String?          // GlobalShortcut storage form
-  trigger? { fingerprint, displayName, event: connected | disconnected }
-```
+See the [preset model](../Sources/Tina/Core/DisplayPresetSupport.swift) and
+[display service](../Sources/Tina/Services/Display/DisplayPresetService.swift).
 
 The list is JSON in one registered preference (`displayPresets`), so it
 travels with Settings backup like every other preference. Decoding is

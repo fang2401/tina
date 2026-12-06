@@ -139,20 +139,9 @@ The confirmations call out the interruption rather than the mechanism:
 
 ## System design
 
-### Types
-
-- `QuickToggleAction` gains four storage ids: `restartDock`, `restartFinder`,
-  `restartMenuBar`, `restartInputMethod`. They map to `AppFeature.quickToggles`,
-  so availability, the feature hub, the section gate and settings backup apply
-  without new plumbing.
-- `QuickTogglesService.RunState` gains `succeeded` for the transient result
-  caption. Success states reset after 2.4 seconds; failure and permission
-  states stay until the next run or a permission refresh.
-- `QuickTogglesService.InputMethodTarget` is a runtime binding (bundle id,
-  localized name, bundle path, pid). The published value drives row enablement.
-- `QuickTogglesSupport.InputMethodCandidate` and the pure
-  `inputMethodTarget(sourceID:candidates:)` decision keep AppKit and Carbon out
-  of the tested layer.
+The restart actions share the existing Quick Toggles feature gate and
+permission flow. Success captions reset after a brief delay. Failures remain
+visible until the next run or permission refresh.
 
 ### Resolving the input method
 
@@ -185,19 +174,7 @@ termination and relaunch run on the service's work queue.
 All killing runs off the main thread. Each strategy returns a Boolean; only
 `true` maps to `succeeded`.
 
-### Preferences
-
-Four visibility keys join the quick-toggle set:
-`panelToggleRestartDock`, `panelToggleRestartFinder`,
-`panelToggleRestartMenuBar`, `panelToggleRestartInputMethod`. They are
-registered `true`, included in `panelToggleOrder`, reset by the section's reset
-action, and travel in settings backup like the other quick-toggle keys.
-
-### Localization
-
-All new copy is part of `QuickToggleFeatureStrings`, which carries one static
-per language. The fifteen languages are updated together, and a test checks
-that every new field is present and non-empty in each of them.
+Visibility, order and backup use the existing Quick Toggles settings.
 
 ## Verification
 
