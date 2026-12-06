@@ -141,28 +141,10 @@ layout grid.
 
 ## Verification
 
-Run in the `tina-tile-windows` worktree:
-
-- `./build.sh --test --test-suite=window-tiling` passes 58 checks covering
-  candidate generation, duplicate collapsing, clamping, ordering, frame
-  geometry, gaps, cycle advance/restart, action identifiers and every
-  language's text format.
-- `./build.sh --test` passed the full suite (124,912 checks) on the feature
-  branch, including the localization contract and the repository text checks.
-  After merging `dev` (which added the recorder key overlay), local full runs
-  hit two unrelated, environment-dependent flakes: one switcher layout suite
-  and one speed-test check. Both suites pass when rerun alone, and CI on the
-  pre-merge head passed. CI is the authority for the merged head.
-- `./build.sh --dev` builds and signs the developer bundle.
-- `./build.sh` builds and signs the official bundle, and `./build/Tina
-  --selftest` reports `SELFTEST OK`.
-
-Not verified here: live multi-window Accessibility behaviour, the confirmation
-panel's placement, and per-app minimum-size clamping were not exercised against
-a real desktop. The build and unit tests prove the layout model and the
-integration compiles; they do not prove that every app accepts the writes. A
-manual pass with several apps, a Dock and a menu bar should confirm the
-intended result before release.
+Run `./build.sh --test-suite=window-tiling` for layout, ordering, clamping,
+cycle behavior and localization. On a Mac with Accessibility access, exercise
+several windows with different minimum sizes and verify the confirmation panel
+and resulting layout with the Dock and menu bar visible.
 
 ## Limits
 

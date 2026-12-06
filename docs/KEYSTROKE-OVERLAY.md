@@ -194,12 +194,8 @@ tap produces the same notice and a log entry.
 
 ## Verification
 
-- `./build.sh --dev` — compiles the app bundle.
-- `./build.sh --test` — 125,243 checks pass, including
-  `RecorderKeystrokeTests` for defaults, backup inclusion, normalization,
-  active-press lookup, key naming, the rasterizer and the composer plan, the
-  live row being placed inside the recorded area, and the recorder harness
-  checks that the key tap is installed and removed on the main thread.
+- Run `./build.sh --test-suite=recorder` for layout, defaults, backups,
+  rendering and the key tap lifecycle.
 - Manual review, in the main session only (subagents must not drive windows or
   `screencapture`):
   1. Grant Input Monitoring, turn the switch on, record a few shortcuts and a

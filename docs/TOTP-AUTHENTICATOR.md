@@ -192,12 +192,12 @@ The pure half lives in
 - grouping, masking, the stable algorithm list and JSON round trips that contain
   no secret.
 
-Commands used locally:
+Run the harness and build the staged Developer app:
 
 ```sh
-./build.sh --test          # TESTS OK, 124457 checks
-./build.sh --dev           # Developer bundle assembles and signs
-./build/TinaDeveloper --selftest
+./build.sh --test
+./build.sh --dev
+'./build/stage.noindex/Tina (Developer).app/Contents/MacOS/TinaDeveloper' --selftest
 ```
 
 The window behaviour, the Keychain write and the Vision QR read are not

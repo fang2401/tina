@@ -149,58 +149,13 @@ does not pause it.
 
 ## System design
 
-### Files
+See the [window model](../Sources/Tina/Core/WindowPinningSupport.swift),
+[pinning service](../Sources/Tina/Services/WindowPinning/WindowPinningService.swift)
+and [registered defaults](../Sources/Tina/Core/Defaults.swift).
 
-| Piece | File |
-|---|---|
-| Pure model, candidate rules, geometry, occlusion | `Sources/Tina/Core/WindowPinningSupport.swift` |
-| Strings (all 15 languages) | `Sources/Tina/Core/WindowPinningStrings.swift` |
-| Service, WindowServer snapshot, picker model | `Sources/Tina/Services/WindowPinning/WindowPinningService.swift` |
-| Capture stream, controller, floating panel | `Sources/Tina/Services/WindowPinning/PinnedWindowController.swift` |
-| Picker | `Sources/Tina/UI/WindowPinning/WindowPinningPickerView.swift` |
-| Settings page | `Sources/Tina/UI/Settings/WindowPinningSettings.swift` |
-| Tests | `Tests/WindowPinningTests.swift` |
-
-Integration points: `FeatureCatalog`, `FeatureRuntime`, `Defaults`,
-`FeatureVisibilitySupport`, `SettingsDirectory`, `SettingsView`,
-`MenuPanelView`, `PanelLayout`, `FeaturePresets`, `ReleaseChangeAliases`,
-`AppDelegate` permission sync lists, `build.sh` test sources.
-
-### Data model
-
-```text
-WindowPinCandidate
-  windowID: CGWindowID
-  pid: pid_t
-  appName, title, bundleIdentifier
-  frame: CGRect            // WindowServer, top-left origin
-
-WindowPinSummary
-  id, title, appName, isPaused
-
-PinnedWindowController
-  candidate, source frame and size
-  capture: WindowPinCapture
-  panel: WindowPinPanel
-  user-paused, visibility-paused, handed-off
-```
-
-Pins are intentionally not persisted. A mirror is a live object; restoring one
-after a relaunch would have to re-identify the same window, which the
-WindowServer ids do not guarantee. The preferences that shape new pins are
-persisted:
-
-| Key | Default |
-|---|---|
-| `windowPinningEnabled` | `false` |
-| `windowPinningFrameRate` | `30`, clamped to 1–60 |
-| `windowPinningHandoff` | `click` (or `hover`) |
-| `windowPinningKeepFocus` | `true` |
-| `windowPinningPauseWhenHidden` | `true` |
-| `panelUtilityWindowPinning` | `true` |
-
-All of them are registered defaults, so Settings backup exports and imports
-them with the rest.
+Pins are intentionally transient. A mirror is a live object, and WindowServer
+IDs cannot identify the same window after relaunch. Preferences for new pins
+travel in Settings backup.
 
 ### Window enumeration
 
@@ -301,15 +256,7 @@ but hand-off falls back to activating the source app.
 
 ## Verification
 
-Run in the `feature/window-pinning` worktree on this Mac:
-
-| Check | Result |
-|---|---|
-| `./build.sh --dev` | build succeeded |
-| `./build/TinaDeveloper --selftest` | `SELFTEST OK` |
-| `./build.sh --test` | `TESTS OK (125807 checks)`, including 113 window-pinning checks |
-| `./build.sh` | official build succeeded |
-| `./build/Tina --selftest` | `SELFTEST OK` |
+Run `./build.sh --test-suite=window-pinning`.
 
 The automated checks cover the pure decisions: candidate filtering, first-run
 and resize geometry, cascaded placement, exact occlusion, pause rules,
@@ -317,7 +264,7 @@ preference defaults, every translation and the catalog contract. They do not
 capture a real window, raise one through Accessibility, drag a panel or grant
 a permission.
 
-A manual pass still needs a real desktop:
+Manual checks on a Mac:
 
 1. Install the feature from the Hub and grant Screen Recording and
    Accessibility.
