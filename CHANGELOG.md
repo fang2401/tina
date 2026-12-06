@@ -42,6 +42,17 @@ here before the version in `Resources/Info.plist` is bumped.
 - Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range, and Run Again uses the files shown there. Thanks to @xandev641.
 - A resting Dynamic Island lets menu bar items receive their clicks and drags, including on displays that show a copy of the island. Thanks to @qfmmx.
 
+## [3.13.0] - 2026-12-06
+
+### Added
+- Search the Features page by name or description and open matching settings.
+
+### Changed
+- Finder’s New File toolbar button opens a folder chooser so you can confirm where the document goes.
+
+### Fixed
+- Restore a removed New File toolbar button from Finder settings, with guided steps when Finder needs you to finish the placement.
+
 ## [3.12.0] - 2026-12-05
 
 ### Summary

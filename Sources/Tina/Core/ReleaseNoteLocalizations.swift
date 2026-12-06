@@ -52,6 +52,11 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.13.0
+        "Search the Features page by name or description and open matching settings.": "在「功能」页面按名称或说明搜索，并打开匹配的设置。",
+        "Finder’s New File toolbar button opens a folder chooser so you can confirm where the document goes.": "点击 Finder 工具栏中的「新建文件」会打开文件夹选择器，供你确认文档的保存位置。",
+        "Restore a removed New File toolbar button from Finder settings, with guided steps when Finder needs you to finish the placement.": "在 Finder 功能设置中恢复已移除的「新建文件」工具栏按钮。如果需要在 Finder 中手动放置按钮，Tina 会显示操作步骤。",
+
         // Unreleased
         "Swipe sideways with two fingers across the top of the open Dynamic Island to change pages. The same gesture works on the page itself outside the music player, where swipes still change tracks. Thanks to @itsonlyjames and @ilim-cell.": "在展开的灵动岛顶部用两指横滑即可切换页面。页面内也支持此手势，音乐播放器内的横滑仍用于切歌。感谢 @itsonlyjames 和 @ilim-cell。",
         "With Click to open, turn on Close when the pointer leaves to close Dynamic Island after your chosen delay. Thanks to @daifuku700 and @suhrudsh.": "使用「点击打开」时，可开启「指针离开时关闭」，让灵动岛按所选延迟自动关闭。感谢 @daifuku700 和 @suhrudsh。",
@@ -205,6 +210,11 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.13.0
+        "Search the Features page by name or description and open matching settings.": "在「功能」頁面依名稱或說明搜尋，並開啟相符的設定。",
+        "Finder’s New File toolbar button opens a folder chooser so you can confirm where the document goes.": "點一下 Finder 工具列中的「新增檔案」會開啟資料夾選擇器，讓你確認文件的儲存位置。",
+        "Restore a removed New File toolbar button from Finder settings, with guided steps when Finder needs you to finish the placement.": "在 Finder 功能設定中復原已移除的「新增檔案」工具列按鈕。如果需要在 Finder 中手動放置按鈕，Tina 會顯示操作步驟。",
+
         // Unreleased
         "Swipe sideways with two fingers across the top of the open Dynamic Island to change pages. The same gesture works on the page itself outside the music player, where swipes still change tracks. Thanks to @itsonlyjames and @ilim-cell.": "在展開的靈動島頂部用兩指橫向滑動即可切換頁面。頁面內也支援此手勢，音樂播放器內橫向滑動仍用於切歌。感謝 @itsonlyjames 和 @ilim-cell。",
         "With Click to open, turn on Close when the pointer leaves to close Dynamic Island after your chosen delay. Thanks to @daifuku700 and @suhrudsh.": "使用「點按開啟」時，可開啟「指標離開時關閉」，讓靈動島按所選延遲自動關閉。感謝 @daifuku700 和 @suhrudsh。",
