@@ -23,9 +23,11 @@ MARKUP = re.compile(
     r"(?P<comment><!--.*?(?:-->|$))"
     r"|(?<!`)(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)"
     r"|(?<!\\)\[[^\[\]]+\]\(" + DESTINATION + TITLE + r"\)"
+    r"|<(?:a|img|source)\b[^>]*?\b(?:href|src)=[\"'](?P<html_path>[^\"']+)[\"']"
 )
 REFERENCE = re.compile(r"^ {0,3}\[[^\[\]]+\]:[ \t]*" + DESTINATION + TITLE + r"\s*$")
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)\s*$")
+UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)\s*$")
 HTML_ANCHOR = re.compile(r"<a\b[^>]*\b(?:id|name)=[\"']([^\"']+)[\"']")
 LICENSE = re.compile(r"// SPDX-License-Identifier: (?:MIT|GPL-3\.0-or-later)")
 COPYRIGHT = re.compile(r"// Copyright \(C\) \d{4}(?:-\d{4})? \S.*")
@@ -62,12 +64,20 @@ def visible_lines(text):
 def markdown_anchors(document):
     anchors = set()
     headings = set()
-    for _, line in visible_lines(document.read_text(encoding="utf-8")):
+    previous = ""
+    previous_number = 0
+    for line_number, line in visible_lines(document.read_text(encoding="utf-8")):
         anchors.update(HTML_ANCHOR.findall(line))
         match = HEADING.match(line)
-        if not match:
+        heading = match[1] if match else None
+        if UNDERLINE.fullmatch(line) and line_number == previous_number + 1 and previous:
+            heading = previous
+        # A separate heading or block marker cannot start an underlined heading.
+        previous = "" if heading or line.lstrip().startswith(("#", "<", ">", "- ", "* ", "+ ", "|")) else line.strip()
+        previous_number = line_number
+        if not heading:
             continue
-        title = re.sub(r"\s+#+$", "", match[1])
+        title = re.sub(r"\s+#+$", "", heading)
         title = re.sub(r"!?\[([^\[\]]+)\]\([^)]*\)", r"\1", title)
         title = unescape(re.sub(r"<[^>]+>", "", title)).lower()
         # Keep word characters, combining marks, spaces and hyphens. Strip
@@ -92,7 +102,7 @@ def check_links(document, text, tracked, root):
         reference = REFERENCE.match(line)
         matches = (reference,) if reference else MARKUP.finditer(line)
         for match in matches:
-            target = match["angled"] or match["plain"]
+            target = match["angled"] or match["plain"] or match.groupdict().get("html_path")
             if not target:
                 continue
             url = urlsplit(target)
