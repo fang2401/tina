@@ -16,6 +16,18 @@ enum PreferencesFeatureTests {
         // MARK: Registered defaults
 
         let registeredDefaults = Defaults.registeredDefaults
+        let unregisteredKeys = SettingsBackupSupport.unregisteredPreferenceKeys
+        let machineStateKeys = SettingsBackupSupport.machineStateKeys
+        let exportedKeys = SettingsBackupSupport.exportKeys()
+        let registeredExceptions = unregisteredKeys.intersection(registeredDefaults.keys)
+        let excludedExceptions = unregisteredKeys.intersection(machineStateKeys)
+        let missingAvailability = Set(AppFeature.allCases.map(\.availabilityKey)).subtracting(exportedKeys)
+        suite.expect(registeredExceptions.isEmpty,
+                     "an absence-based preference has no registered value: \(registeredExceptions.sorted())")
+        suite.expect(excludedExceptions.isEmpty,
+                     "an absence-based portable preference is not machine state: \(excludedExceptions.sorted())")
+        suite.expect(missingAvailability.isEmpty,
+                     "feature availability survives settings backups: \(missingAvailability.sorted())")
         suite.expect(registeredDefaults[DefaultsKey.monitorMemoryMetric] as? String == "used",
                "monitor memory metric defaults to memory used")
         suite.expect(Defaults.sanitizedMonitorMemoryMetric("app") == "app",
