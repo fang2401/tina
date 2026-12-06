@@ -202,26 +202,9 @@ they are deleted with the take.
 
 ## Verification
 
-Verified for the sidecar change on 2026-11-22:
-
-- `./build.sh --test` — 125,243 checks pass, including
-  `RecorderCameraOverlayTests`: layout geometry (clamping, aspect, drag/resize
-  normalization, corner radius), the placement timeline (ordering, clamping,
-  lookup, save/reopen), registered defaults, settings-backup keys and the
-  preference round-trip. The suite also drives the real compositor with
-  synthetic screen and camera buffers and checks the pixels: the screen
-  outside the bubble is untouched, the camera lands in the square, a circle
-  leaves its corner showing the screen while a rounded square does not,
-  mirroring swaps the camera's halves, and the rebuilt sample buffer keeps its
-  presentation time and duration. The composer test renders a zoomed picture
-  with a bottom-right bubble and confirms the bubble survives the zoom.
-  `RecorderExportRenderingTests` writes a real camera sidecar, composes it with
-  a real master, and exports both a video and a GIF, then reads the bubble back
-  out of each file. `RecorderKeystrokeTests` checks the live row is placed
-  inside a recorded window.
-- `./build.sh --dev` — the developer app builds.
-
-Not verified:
+Run `./build.sh --test-suite=recorder` to check layout, sidecar persistence,
+compositing against synthetic buffers and video and GIF rendering. Use a Mac
+with a camera and display for these checks.
 
 - **Camera capture and the floating panel.** `AVCaptureVideoDataOutput`, the
   preview layer and drag/resize need a real camera, a display and a person

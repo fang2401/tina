@@ -185,7 +185,7 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 
 ## Private by default
 
-Tina is local-first, with no account, analytics or tracking. The network is touched only by things you can see: update checks, the speed test, Homebrew actions and optional online lyric lookup. The full story is in the [privacy notes](docs/PRIVACY.md).
+Tina is local-first, with no account, analytics or tracking. See the [privacy notes](docs/PRIVACY.md#network-connections) for the features that connect to the network and what each sends.
 
 Tina does not operate a hosted screenshot/recording sharing or feedback backend. The local capture, editing and export tools all work; the expiring-link upload buttons will report that the service is unavailable.
 

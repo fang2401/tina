@@ -301,15 +301,7 @@ but hand-off falls back to activating the source app.
 
 ## Verification
 
-Run in the `feature/window-pinning` worktree on this Mac:
-
-| Check | Result |
-|---|---|
-| `./build.sh --dev` | build succeeded |
-| `./build/TinaDeveloper --selftest` | `SELFTEST OK` |
-| `./build.sh --test` | `TESTS OK (125807 checks)`, including 113 window-pinning checks |
-| `./build.sh` | official build succeeded |
-| `./build/Tina --selftest` | `SELFTEST OK` |
+Run `./build.sh --test-suite=window-pinning`.
 
 The automated checks cover the pure decisions: candidate filtering, first-run
 and resize geometry, cascaded placement, exact occlusion, pause rules,
@@ -317,7 +309,7 @@ preference defaults, every translation and the catalog contract. They do not
 capture a real window, raise one through Accessibility, drag a panel or grant
 a permission.
 
-A manual pass still needs a real desktop:
+Manual checks on a Mac:
 
 1. Install the feature from the Hub and grant Screen Recording and
    Accessibility.
