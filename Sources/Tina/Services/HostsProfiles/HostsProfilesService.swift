@@ -42,6 +42,8 @@ final class HostsProfilesService: ObservableObject {
 
     @Published private(set) var profiles: [HostsProfile] = []
     @Published private(set) var state: HostsAppliedState = .unknown
+    @Published private(set) var systemHostsContent: String?
+    @Published private(set) var systemHostsReadFailed = false
     @Published private(set) var backups: [HostsBackup] = []
     @Published private(set) var isWorking = false
     @Published private(set) var lastFailure: HostsProfilesFailure?
@@ -112,21 +114,118 @@ final class HostsProfilesService: ObservableObject {
         return copy.id
     }
 
-    func delete(_ id: UUID) {
+    /// Deletes a profile. If it was enabled, immediately removes its entries
+    /// from `/etc/hosts` (rolling back if the write fails or is cancelled).
+    func delete(_ id: UUID, completion: ((Bool) -> Void)? = nil) {
         load()
+        guard let target = profiles.first(where: { $0.id == id }) else {
+            completion?(false)
+            return
+        }
+        let previous = profiles
         profiles.removeAll { $0.id == id }
         persist()
-        recomputeState()
+        if target.isEnabled {
+            syncHosts(previousProfiles: previous, completion: completion)
+        } else {
+            recomputeState()
+            completion?(true)
+        }
     }
 
-    func move(_ id: UUID, by offset: Int) {
+    /// Reorders a profile. If it is enabled and multiple profiles are enabled,
+    /// immediately updates `/etc/hosts` so resolution priority stays in sync.
+    func move(_ id: UUID, by offset: Int, completion: ((Bool) -> Void)? = nil) {
         load()
-        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else {
+            completion?(false)
+            return
+        }
         let target = index + offset
-        guard profiles.indices.contains(target) else { return }
+        guard profiles.indices.contains(target) else {
+            completion?(false)
+            return
+        }
+        let previous = profiles
+        let affectsEnabledOrder = profiles[index].isEnabled && profiles[target].isEnabled
         profiles.swapAt(index, target)
         persist()
-        recomputeState()
+        if affectsEnabledOrder {
+            syncHosts(previousProfiles: previous, completion: completion)
+        } else {
+            recomputeState()
+            completion?(true)
+        }
+    }
+
+    /// Saves edits to a profile's name and content. If the profile is currently
+    /// enabled, immediately writes `/etc/hosts` (rolling back if invalid or if
+    /// the write fails). If disabled, saves locally without touching `/etc/hosts`.
+    func saveProfile(_ id: UUID, name: String, content: String,
+                     completion: ((Bool) -> Void)? = nil) {
+        load()
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else {
+            completion?(false)
+            return
+        }
+        var candidate = profiles[index]
+        candidate.name = name
+        candidate.content = content
+
+        if candidate.isEnabled {
+            let issues = HostsProfilesSupport.validate(candidate)
+            guard issues.isEmpty else {
+                lastFailure = .invalid(issues)
+                completion?(false)
+                return
+            }
+        }
+
+        let previous = profiles
+        profiles[index] = candidate
+        persist()
+        lastFailure = nil
+
+        if candidate.isEnabled {
+            syncHosts(previousProfiles: previous, completion: completion)
+        } else {
+            recomputeState()
+            completion?(true)
+        }
+    }
+
+    /// Toggles a profile's enabled state and immediately updates `/etc/hosts`.
+    /// Optionally commits pending draft edits (`pendingName`, `pendingContent`)
+    /// in the same step so enabling never writes stale content.
+    func setEnabled(_ id: UUID, _ enabled: Bool,
+                    pendingName: String? = nil,
+                    pendingContent: String? = nil,
+                    completion: ((Bool) -> Void)? = nil) {
+        load()
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else {
+            completion?(false)
+            return
+        }
+
+        var candidate = profiles[index]
+        if let pendingName { candidate.name = pendingName }
+        if let pendingContent { candidate.content = pendingContent }
+        candidate.isEnabled = enabled
+
+        if enabled {
+            let issues = HostsProfilesSupport.validate(candidate)
+            guard issues.isEmpty else {
+                lastFailure = .invalid(issues)
+                completion?(false)
+                return
+            }
+        }
+
+        let previous = profiles
+        profiles[index] = candidate
+        persist()
+        lastFailure = nil
+        syncHosts(previousProfiles: previous, completion: completion)
     }
 
     func updateName(_ id: UUID, to name: String) {
@@ -145,20 +244,20 @@ final class HostsProfilesService: ObservableObject {
         recomputeState()
     }
 
-    func setEnabled(_ id: UUID, _ enabled: Bool) {
-        load()
-        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
-        profiles[index].isEnabled = enabled
-        persist()
-        recomputeState()
-    }
-
     func issues(for id: UUID) -> [HostsValidationIssue] {
         guard let profile = profiles.first(where: { $0.id == id }) else { return [] }
         return HostsProfilesSupport.validate(profile)
     }
 
     var enabledProfiles: [HostsProfile] { profiles.filter(\.isEnabled) }
+
+    /// Whether the current enabled profiles differ from the managed block in `/etc/hosts`.
+    var hasPendingChanges: Bool {
+        switch state {
+        case .notApplied, .outdated: return true
+        case .applied, .empty, .unknown: return false
+        }
+    }
 
     // MARK: - Reading state
 
@@ -169,6 +268,8 @@ final class HostsProfilesService: ObservableObject {
             let backups = self.readBackups()
             DispatchQueue.main.async {
                 self.cachedHosts = current
+                self.systemHostsContent = current
+                self.systemHostsReadFailed = (current == nil)
                 self.backups = backups
                 guard let current else {
                     self.state = .unknown
@@ -194,51 +295,84 @@ final class HostsProfilesService: ObservableObject {
         state = actual == expected ? .applied(lineCount: count) : .outdated(lineCount: count)
     }
 
-    // MARK: - Apply
+    // MARK: - Sync & Apply
 
-    func apply() {
+    /// Writes the enabled profiles to `/etc/hosts`. Rolls back `profiles` to
+    /// `previousProfiles` if validation fails, the file cannot be updated, or
+    /// the user cancels the one-time administrator authorization prompt.
+    private func syncHosts(previousProfiles: [HostsProfile]?,
+                           completion: ((Bool) -> Void)? = nil) {
         guard !isWorking else {
+            if let previousProfiles {
+                profiles = previousProfiles
+                persist()
+                recomputeState()
+            }
             lastFailure = .busy
+            completion?(false)
             return
         }
         load()
         let issues = HostsProfilesSupport.validate(profiles.filter(\.isEnabled))
         guard issues.isEmpty else {
+            if let previousProfiles {
+                profiles = previousProfiles
+                persist()
+                recomputeState()
+            }
             lastFailure = .invalid(issues)
+            completion?(false)
             return
         }
 
         isWorking = true
         lastFailure = nil
-        let profiles = self.profiles
+        let targetProfiles = self.profiles
         let prompt = strings.adminPrompt
 
         work.async {
             guard let current = try? String(contentsOf: self.hostsURL, encoding: .utf8) else {
-                self.finish(.failure(.readFailed))
+                self.finish(.failure(.readFailed),
+                            rollbackTo: previousProfiles,
+                            completion: completion)
                 return
             }
-            let block = HostsProfilesSupport.managedBlock(for: profiles)
+            let block = HostsProfilesSupport.managedBlock(for: targetProfiles)
             guard let updated = HostsProfilesSupport.applying(block: block, to: current) else {
-                self.finish(.failure(.unbalanced))
+                self.finish(.failure(.unbalanced),
+                            rollbackTo: previousProfiles,
+                            completion: completion)
                 return
             }
             if updated == current {
-                DispatchQueue.main.async {
-                    self.cachedHosts = current
-                    self.updateState(current: current)
-                    self.finish(.success(()))
-                }
+                self.finish(.success(current),
+                            rollbackTo: nil,
+                            completion: completion)
                 return
             }
             guard self.writeBackup(current, reason: "apply") else {
-                self.finish(.failure(.backupFailed))
+                self.finish(.failure(.backupFailed),
+                            rollbackTo: previousProfiles,
+                            completion: completion)
                 return
             }
             self.install(updated, prompt: prompt) { result in
-                self.finish(result)
+                switch result {
+                case .success:
+                    self.finish(.success(updated),
+                                rollbackTo: nil,
+                                completion: completion)
+                case .failure(let failure):
+                    self.finish(.failure(failure),
+                                rollbackTo: previousProfiles,
+                                completion: completion)
+                }
             }
         }
+    }
+
+    func apply() {
+        syncHosts(previousProfiles: nil)
     }
 
     // MARK: - Restore
@@ -254,31 +388,48 @@ final class HostsProfilesService: ObservableObject {
 
         work.async {
             guard let restored = try? String(contentsOf: backup.url, encoding: .utf8) else {
-                self.finish(.failure(.readFailed))
+                self.finish(.failure(.readFailed), rollbackTo: nil, completion: nil)
                 return
             }
             guard let current = try? String(contentsOf: self.hostsURL, encoding: .utf8) else {
-                self.finish(.failure(.readFailed))
+                self.finish(.failure(.readFailed), rollbackTo: nil, completion: nil)
                 return
             }
             guard self.writeBackup(current, reason: "restore") else {
-                self.finish(.failure(.backupFailed))
+                self.finish(.failure(.backupFailed), rollbackTo: nil, completion: nil)
                 return
             }
             self.install(restored, prompt: prompt) { result in
-                self.finish(result)
+                switch result {
+                case .success:
+                    self.finish(.success(restored), rollbackTo: nil, completion: nil)
+                case .failure(let failure):
+                    self.finish(.failure(failure), rollbackTo: nil, completion: nil)
+                }
             }
         }
     }
 
-    // MARK: - Privileged write
+    // MARK: - Direct & One-Time Privileged Write
 
-    /// Writes through a temp file so the user's content never becomes part of
-    /// a shell command. The path is generated here and single-quoted; the only
-    /// shell text is the fixed `install` and `rm` command line.
+    /// Attempts a direct in-place write first (succeeds with zero password
+    /// prompts once this user has been granted write ACL on `/etc/hosts`).
+    /// Falls back to one administrator authorization that writes `/etc/hosts`
+    /// and attaches a per-user ACL so future toggles and saves need no prompt.
     private func install(_ content: String,
                          prompt: String,
                          completion: @escaping (Result<Void, HostsProfilesFailure>) -> Void) {
+        // Fast path: write in-place (preserving inode & ACL) without elevation.
+        if (try? Data(content.utf8).write(to: hostsURL, options: [])) != nil,
+           let after = try? String(contentsOf: hostsURL, encoding: .utf8),
+           after == content {
+            completion(.success(()))
+            return
+        }
+
+        // First-time elevation: write via a private temp file and grant this
+        // account a narrow macOS ACL on `/etc/hosts` so future writes stay
+        // password-free while keeping `0644 root:wheel`.
         let temp = FileManager.default.temporaryDirectory
             .appendingPathComponent("tina-hosts-\(UUID().uuidString).conf")
         do {
@@ -289,9 +440,19 @@ final class HostsProfilesService: ObservableObject {
         }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600],
                                                ofItemAtPath: temp.path)
-        let quoted = Self.shellQuoted(temp.path)
-        let command = "/usr/bin/install -m 0644 -o root -g wheel \(quoted) /etc/hosts"
-            + " && /bin/rm -f \(quoted)"
+        let quotedTemp = Self.shellQuoted(temp.path)
+        let quotedTarget = Self.shellQuoted(hostsURL.path)
+        let username = NSUserName()
+        let aclGrant: String
+        if !username.isEmpty {
+            let aclRule = Self.shellQuoted("user:\(username):allow:read,write,append")
+            aclGrant = " && (/bin/chmod +a \(aclRule) \(quotedTarget) || true)"
+        } else {
+            aclGrant = ""
+        }
+        let command = "/usr/bin/install -m 0644 -o root -g wheel \(quotedTemp) \(quotedTarget)"
+            + aclGrant
+            + " && /bin/rm -f \(quotedTemp)"
 
         AdminShell.run(command, prompt: prompt) { ok in
             try? FileManager.default.removeItem(at: temp)
@@ -310,15 +471,28 @@ final class HostsProfilesService: ObservableObject {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    private func finish(_ result: Result<Void, HostsProfilesFailure>) {
+    private func finish(_ result: Result<String, HostsProfilesFailure>,
+                        rollbackTo previousProfiles: [HostsProfile]?,
+                        completion: ((Bool) -> Void)?) {
         DispatchQueue.main.async {
             self.isWorking = false
             switch result {
-            case .success:
+            case .success(let latestHosts):
                 self.lastFailure = nil
+                self.cachedHosts = latestHosts
+                self.systemHostsContent = latestHosts
+                self.systemHostsReadFailed = false
+                self.updateState(current: latestHosts)
                 self.refresh()
+                completion?(true)
             case .failure(let failure):
+                if let previousProfiles {
+                    self.profiles = previousProfiles
+                    self.persist()
+                    self.recomputeState()
+                }
                 self.lastFailure = failure
+                completion?(false)
             }
         }
     }

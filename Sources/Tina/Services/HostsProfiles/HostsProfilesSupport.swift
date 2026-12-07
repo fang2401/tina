@@ -328,4 +328,276 @@ enum HostsProfilesSupport {
         guard let data = try? JSONEncoder().encode(profiles) else { return nil }
         return String(data: data, encoding: .utf8)
     }
+
+    // MARK: - Editor syntax, stats & comment toggling
+
+    enum SyntaxKind: Equatable {
+        case address
+        case hostname
+        case comment
+        case managedStart
+        case managedEnd
+        case profileHeader
+        case invalid
+    }
+
+    struct SyntaxToken: Equatable {
+        let range: NSRange
+        let kind: SyntaxKind
+    }
+
+    struct ManagedMarkerLine: Equatable {
+        enum Boundary: Equatable {
+            case start
+            case end
+        }
+        /// 1-based line number.
+        let lineNumber: Int
+        let lineRange: NSRange
+        let boundary: Boundary
+    }
+
+    struct SyntaxAnalysis: Equatable {
+        let tokens: [SyntaxToken]
+        let managedMarkers: [ManagedMarkerLine]
+    }
+
+    struct DocumentStats: Equatable {
+        let lineCount: Int
+        let entryCount: Int
+        let byteCount: Int
+    }
+
+    private static let switchHostsStart = "# --- SWITCHHOSTS_CONTENT_START ---"
+    private static let switchHostsEnd = "# --- SWITCHHOSTS_CONTENT_END ---"
+
+    static func documentStats(for text: String) -> DocumentStats {
+        let lines = text.isEmpty ? [] : text.components(separatedBy: "\n")
+        let entries = effectiveLineCount(of: text)
+        return DocumentStats(lineCount: max(1, lines.count),
+                             entryCount: entries,
+                             byteCount: text.utf8.count)
+    }
+
+    static func formattedByteCount(_ bytes: Int, locale: Locale = Locale(identifier: "en_US_POSIX")) -> String {
+        if bytes < 1024 {
+            return "\(bytes) B"
+        }
+        let kb = Double(bytes) / 1024.0
+        if kb < 1024.0 {
+            return String(format: "%.1f KB", locale: locale, kb)
+        }
+        let mb = kb / 1024.0
+        return String(format: "%.1f MB", locale: locale, mb)
+    }
+
+    /// Produces UTF-16 `NSRange` tokens suitable for `NSTextStorage` syntax
+    /// highlighting. Pure so the tokenization rules can be pinned in tests.
+    static func analyzeSyntax(in text: String, highlightInvalid: Bool) -> SyntaxAnalysis {
+        let nsText = text as NSString
+        let length = nsText.length
+        var tokens: [SyntaxToken] = []
+        var markers: [ManagedMarkerLine] = []
+
+        var location = 0
+        var lineNumber = 1
+        while location < length {
+            let lineRange = nsText.lineRange(for: NSRange(location: location, length: 0))
+            let nextLocation = NSMaxRange(lineRange)
+
+            var contentLength = lineRange.length
+            while contentLength > 0 {
+                let ch = nsText.character(at: lineRange.location + contentLength - 1)
+                if ch == 0x0A || ch == 0x0D {
+                    contentLength -= 1
+                } else {
+                    break
+                }
+            }
+            let contentRange = NSRange(location: lineRange.location, length: contentLength)
+            let line = nsText.substring(with: contentRange)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+
+            if trimmed.isEmpty {
+                location = nextLocation
+                lineNumber += 1
+                continue
+            }
+
+            if trimmed == managedBlockStart || trimmed == switchHostsStart {
+                tokens.append(SyntaxToken(range: contentRange, kind: .managedStart))
+                markers.append(ManagedMarkerLine(lineNumber: lineNumber,
+                                                 lineRange: contentRange,
+                                                 boundary: .start))
+            } else if trimmed == managedBlockEnd || trimmed == switchHostsEnd {
+                tokens.append(SyntaxToken(range: contentRange, kind: .managedEnd))
+                markers.append(ManagedMarkerLine(lineNumber: lineNumber,
+                                                 lineRange: contentRange,
+                                                 boundary: .end))
+            } else if trimmed.hasPrefix("# === ") && trimmed.hasSuffix(" ===") && trimmed.count > 10 {
+                tokens.append(SyntaxToken(range: contentRange, kind: .profileHeader))
+            } else if trimmed.hasPrefix("#") {
+                tokens.append(SyntaxToken(range: contentRange, kind: .comment))
+            } else {
+                // Split code portion and optional inline comment using UTF-16 offsets.
+                let nsLine = line as NSString
+                let hashRange = nsLine.range(of: "#")
+                let codeEndOffset = hashRange.location == NSNotFound ? nsLine.length : hashRange.location
+                if hashRange.location != NSNotFound {
+                    let commentRange = NSRange(location: contentRange.location + hashRange.location,
+                                               length: nsLine.length - hashRange.location)
+                    tokens.append(SyntaxToken(range: commentRange, kind: .comment))
+                }
+
+                // Tokenize whitespace-separated words in the code portion.
+                var wordIndex = 0
+                var cursor = 0
+                while cursor < codeEndOffset {
+                    while cursor < codeEndOffset && isSpaceOrTab(nsLine.character(at: cursor)) {
+                        cursor += 1
+                    }
+                    let start = cursor
+                    while cursor < codeEndOffset && !isSpaceOrTab(nsLine.character(at: cursor)) {
+                        cursor += 1
+                    }
+                    guard cursor > start else { break }
+
+                    let wordRange = NSRange(location: contentRange.location + start, length: cursor - start)
+                    let word = nsLine.substring(with: NSRange(location: start, length: cursor - start))
+                    if wordIndex == 0 {
+                        if isValidAddress(word) {
+                            tokens.append(SyntaxToken(range: wordRange, kind: .address))
+                        } else if highlightInvalid {
+                            tokens.append(SyntaxToken(range: wordRange, kind: .invalid))
+                        }
+                    } else {
+                        if isValidHostname(word) {
+                            tokens.append(SyntaxToken(range: wordRange, kind: .hostname))
+                        } else if highlightInvalid {
+                            tokens.append(SyntaxToken(range: wordRange, kind: .invalid))
+                        }
+                    }
+                    wordIndex += 1
+                }
+            }
+
+            location = nextLocation
+            lineNumber += 1
+        }
+
+        return SyntaxAnalysis(tokens: tokens, managedMarkers: markers)
+    }
+
+    private static func isSpaceOrTab(_ unit: unichar) -> Bool {
+        unit == 0x20 || unit == 0x09
+    }
+
+    struct CommentToggleEdit: Equatable {
+        let span: NSRange
+        let replacement: String
+        let selection: NSRange
+    }
+
+    /// Toggles `# ` comments across every line touched by `selection`.
+    /// Uncomments only when every non-empty touched line is already commented;
+    /// otherwise comments every non-empty touched line (or the single selected
+    /// empty line). Returns the minimal replacement span so Undo stays scoped.
+    static func togglingComments(in text: String, selection: NSRange) -> CommentToggleEdit? {
+        let nsText = text as NSString
+        guard selection.location <= nsText.length,
+              NSMaxRange(selection) <= nsText.length
+        else { return nil }
+
+        // If the selection ends right at the start of the next line (with length > 0),
+        // exclude that trailing line so selecting "line 1\n" only toggles line 1.
+        var effectiveSelection = selection
+        if effectiveSelection.length > 0 {
+            let endPos = NSMaxRange(effectiveSelection)
+            if endPos > 0 && nsText.character(at: endPos - 1) == 0x0A {
+                effectiveSelection.length -= 1
+            }
+        }
+
+        let span = nsText.lineRange(for: effectiveSelection)
+        let block = nsText.substring(with: span)
+        let hasTrailingNewline = block.hasSuffix("\n")
+        let body = hasTrailingNewline ? String(block.dropLast()) : block
+        let rawLines = body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+
+        let nonEmptyIndices = rawLines.indices.filter {
+            !rawLines[$0].trimmingCharacters(in: .whitespaces).isEmpty
+        }
+
+        let shouldUncomment: Bool
+        if nonEmptyIndices.isEmpty {
+            shouldUncomment = false
+        } else {
+            shouldUncomment = nonEmptyIndices.allSatisfy {
+                rawLines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("#")
+            }
+        }
+
+        var firstLineDelta = 0
+        var totalDelta = 0
+        var updatedLines: [String] = []
+        updatedLines.reserveCapacity(rawLines.count)
+
+        for (idx, line) in rawLines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let isOnlyLine = rawLines.count == 1
+            if trimmed.isEmpty && !isOnlyLine {
+                updatedLines.append(line)
+                continue
+            }
+
+            let leadingSpacesCount = line.prefix(while: { $0 == " " || $0 == "\t" }).count
+            let indentEnd = line.index(line.startIndex, offsetBy: leadingSpacesCount)
+            let indent = String(line[..<indentEnd])
+            let rest = String(line[indentEnd...])
+
+            let newLine: String
+            let delta: Int
+            if shouldUncomment {
+                if rest.hasPrefix("# ") {
+                    newLine = indent + String(rest.dropFirst(2))
+                    delta = -2
+                } else if rest.hasPrefix("#") {
+                    newLine = indent + String(rest.dropFirst(1))
+                    delta = -1
+                } else {
+                    newLine = line
+                    delta = 0
+                }
+            } else {
+                if trimmed.isEmpty {
+                    newLine = indent + "# "
+                    delta = 2
+                } else {
+                    newLine = indent + "# " + rest
+                    delta = 2
+                }
+            }
+
+            if idx == 0 { firstLineDelta = delta }
+            totalDelta += delta
+            updatedLines.append(newLine)
+        }
+
+        let replacement = updatedLines.joined(separator: "\n") + (hasTrailingNewline ? "\n" : "")
+        let maxEnd = span.location + (replacement as NSString).length
+        let newLocation: Int
+        let newLength: Int
+        if selection.length == 0 {
+            newLocation = min(maxEnd, max(span.location, selection.location + firstLineDelta))
+            newLength = 0
+        } else {
+            newLocation = min(maxEnd, max(span.location, selection.location + firstLineDelta))
+            let newEnd = min(maxEnd, max(newLocation, NSMaxRange(selection) + totalDelta))
+            newLength = newEnd - newLocation
+        }
+
+        return CommentToggleEdit(span: span,
+                                 replacement: replacement,
+                                 selection: NSRange(location: newLocation, length: newLength))
+    }
 }

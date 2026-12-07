@@ -7,15 +7,27 @@ it.
 
 ## What it does
 
-- **Profiles.** Each profile has a name, a hosts fragment and an enabled
-  switch. The list order is the write order, so a host name repeated across two
-  profiles resolves to the first enabled one.
-- **Apply.** One button writes the enabled profiles into `/etc/hosts` and asks
-  macOS for an administrator password once. The menu panel offers the same
-  switches and the same button.
-- **Backups.** Before every write, the whole current file is saved under the
-  app's Application Support folder. The last ten backups are kept, and any of
-  them can be restored from Settings or the panel.
+- **System Hosts (read-only).** A permanent top item shows the live `/etc/hosts`
+  file in read-only mode with syntax highlighting, line numbers, search (`⌘F`),
+  and highlighted managed-block boundaries. It refreshes automatically after
+  every apply or restore.
+- **Profiles.** Each profile has a name, a hosts fragment and a prominent
+  enable switch. The list order is the write order, so a host name repeated
+  across two profiles resolves to the first enabled one.
+- **Friendly editor.** The profile editor provides a monospaced font, synced
+  line numbers with error markers, live hosts syntax highlighting, find bar
+  (`⌘F`), comment toggling (`⌘/`), line moving (`⌥↑`/`⌥↓`), optional word wrap,
+  clickable validation errors, and a live status bar (lines, entries, bytes).
+- **Instant toggle & Save.** Toggling a profile switch ON or OFF updates
+  `/etc/hosts` immediately without a separate Apply step. Saving (`⌘S`) an
+  enabled profile writes `/etc/hosts` right away; saving a disabled profile
+  only updates Tina's local storage.
+- **One-time authorization.** The first write asks macOS for an administrator
+  password once and attaches a per-user ACL (`user:<name>:allow:read,write,append`)
+  on `/etc/hosts` while keeping `0644 root:wheel`. Every subsequent toggle or
+  save writes directly in-place with no password prompt.
+- **Backups.** Before every write, the whole current file is saved silently
+  under the app's Application Support folder (keeping the last ten backups).
 - **Validation.** Lines are checked as they are typed. Only an IP address
   followed by host names, a comment, or a blank line is accepted. Invalid
   entries block the apply button and say which line and why.
@@ -38,11 +50,13 @@ other line exactly as it was. Clearing every profile removes the block and
 leaves the rest of the file untouched. `localhost` and any entries maintained
 by the system or other tools are therefore never rewritten by a profile.
 
-The write itself is a one-time elevation through the same `AdminShell` helper
-the closed-lid setting uses: `/usr/bin/install` runs once as root with a temp
-file prepared by Tina. There is no resident helper, no launch agent and no
-sudoers rule, so the password is requested only when a write is actually
-needed. The temp file is removed whichever way the prompt ends.
+The write first attempts a direct in-place write to `/etc/hosts`. When the
+file is not yet writable by the current account, Tina elevates once through
+`AdminShell` to install the updated content and attach a per-user macOS ACL
+(`chmod +a "user:<name>:allow:read,write,append" /etc/hosts`). There is no
+resident helper, no launch agent and no sudoers rule; subsequent switches and
+saves write in-place without prompting again. The temp file is removed
+whichever way the prompt ends.
 
 Validation runs before the prompt. Addresses are read with `inet_pton`, so only
 real IPv4 or IPv6 values (with an optional `%zone`) pass; host names are
@@ -58,15 +72,15 @@ instead.
 
 ## Limitations
 
-- **One administrator prompt per write.** Saving profile edits does not ask for
-  a password; applying or restoring does. A write that changes nothing does not
-  ask.
+- **One-time administrator prompt.** The first write (or after a macOS update
+  resets `/etc/hosts` permissions) requests an administrator password once to
+  grant the current user ACL write access. Subsequent toggles and saves need
+  no prompt.
 - **No DNS flush.** New name lookups see the change. Connections that are
   already open keep using their address until the app reconnects.
 - **No remote subscriptions.** Profiles are local. Fetching and refreshing
   hosts lists from a URL is not part of this version.
-- **No grouping or syntax highlighting.** The editor is plain text with
-  validation.
+- **No grouping.** Profiles are kept in a flat ordered list.
 - **Only Tina's block is managed.** Lines outside it are preserved, not
   switched, and manually removing the markers makes the apply refuse.
 - **Restore writes the whole file.** Restoring a backup puts that exact file

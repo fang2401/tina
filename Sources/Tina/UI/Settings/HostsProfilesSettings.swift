@@ -1,17 +1,36 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import SwiftUI
 
-/// The full hosts page: profiles on the left, the selected profile's editor on
-/// the right, and one apply/restore footer. Validation runs as the text is
-/// typed, so an apply is never the first moment a bad line is noticed.
+/// Sidebar selection for the SwitchHosts-style split view: a permanent
+/// read-only System Hosts entry at the top, followed by user profiles.
+private enum HostsSidebarSelection: Hashable {
+    case system
+    case profile(UUID)
+}
+
+private struct HostsProfileDraft: Equatable {
+    var name: String
+    var content: String
+}
+
+/// The full hosts page: a pinned read-only System Hosts entry and switchable
+/// user profiles on the left, and a syntax-highlighted code editor with line
+/// numbers on the right. Toggling a switch takes effect immediately; saving an
+/// enabled profile applies immediately, while saving a disabled profile only
+/// updates local storage.
 struct HostsProfilesSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = HostsProfilesService.shared
-    @State private var selection: UUID?
+    @State private var selection: HostsSidebarSelection = .system
+    @State private var drafts: [UUID: HostsProfileDraft] = [:]
     @State private var pendingDelete: HostsProfile?
-    @State private var pendingRestore: HostsBackup?
+    @State private var wrapsLines = false
+    @State private var copiedSystemHosts = false
+    @State private var recentlySavedProfileID: UUID?
+    @State private var editorController = HostsEditorController()
 
     private var strings: HostsProfilesStrings { FeatureStrings.hostsProfiles(l10n.language) }
 
@@ -21,24 +40,22 @@ struct HostsProfilesSettings: View {
             Divider()
             HStack(spacing: 0) {
                 profileColumn
-                    .frame(width: 232)
+                    .frame(width: 220)
                 Divider()
                 editorColumn
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            Divider()
-            footer
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
             service.load()
-            if selection == nil { selection = service.profiles.first?.id }
+            service.refresh()
         }
         .onChange(of: service.profiles.map(\.id)) { _, ids in
-            if let selection, !ids.contains(selection) {
-                self.selection = ids.first
-            } else if selection == nil {
-                selection = ids.first
+            let validIDs = Set(ids)
+            drafts = drafts.filter { validIDs.contains($0.key) }
+            if case .profile(let id) = selection, !validIDs.contains(id) {
+                selection = .system
             }
         }
         .alert(strings.deleteConfirmTitle,
@@ -46,22 +63,16 @@ struct HostsProfilesSettings: View {
                                     set: { if !$0 { pendingDelete = nil } })) {
             Button(l10n.s.uninstallerCancel, role: .cancel) { pendingDelete = nil }
             Button(strings.delete, role: .destructive) {
-                if let pendingDelete { service.delete(pendingDelete.id) }
+                if let pendingDelete {
+                    let id = pendingDelete.id
+                    service.delete(id) { ok in
+                        if ok { drafts.removeValue(forKey: id) }
+                    }
+                }
                 pendingDelete = nil
             }
         } message: {
             Text(strings.deleteConfirmMessage)
-        }
-        .alert(strings.restoreConfirmTitle,
-               isPresented: Binding(get: { pendingRestore != nil },
-                                    set: { if !$0 { pendingRestore = nil } })) {
-            Button(l10n.s.uninstallerCancel, role: .cancel) { pendingRestore = nil }
-            Button(strings.restore) {
-                if let pendingRestore { service.restore(pendingRestore) }
-                pendingRestore = nil
-            }
-        } message: {
-            Text(strings.restoreConfirmMessage)
         }
     }
 
@@ -83,15 +94,20 @@ struct HostsProfilesSettings: View {
             statusBadge
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 11)
+        .padding(.vertical, 10)
     }
 
     private var statusBadge: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 7, height: 7)
-            Text(statusText)
+            if service.isWorking {
+                ProgressView()
+                    .controlSize(.mini)
+            } else {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 7, height: 7)
+            }
+            Text(service.isWorking ? strings.saving : statusText)
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
         }
@@ -103,9 +119,8 @@ struct HostsProfilesSettings: View {
     private var statusColor: Color {
         switch service.state {
         case .applied: return .green
-        case .outdated: return .orange
-        case .notApplied, .empty: return .secondary
-        case .unknown: return .secondary
+        case .outdated, .notApplied: return .orange
+        case .empty, .unknown: return .secondary
         }
     }
 
@@ -119,235 +134,600 @@ struct HostsProfilesSettings: View {
         }
     }
 
-    // MARK: - Profiles
+    // MARK: - Sidebar
 
     private var profileColumn: some View {
         VStack(spacing: 0) {
-            List(selection: $selection) {
-                ForEach(service.profiles) { profile in
-                    profileRow(profile)
-                        .tag(profile.id)
-                        .contextMenu {
-                            Button(strings.duplicate) { _ = service.duplicate(profile.id) }
-                            Button(strings.delete, role: .destructive) { pendingDelete = profile }
+            ScrollView {
+                LazyVStack(spacing: 3) {
+                    systemHostsRow
+
+                    Divider()
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 6)
+
+                    if service.profiles.isEmpty {
+                        VStack(spacing: 6) {
+                            Text(strings.emptyProfiles)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(strings.emptyProfilesHint)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .multilineTextAlignment(.center)
+                            Button(strings.addProfile) {
+                                let id = service.addProfile()
+                                selection = .profile(id)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .padding(.top, 2)
                         }
-                }
-            }
-            .listStyle(.sidebar)
-            if service.profiles.isEmpty {
-                VStack(spacing: 6) {
-                    Text(strings.emptyProfiles).font(.caption).foregroundStyle(.secondary)
-                    Text(strings.emptyProfilesHint)
-                        .font(.caption2).foregroundStyle(.tertiary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(12)
-            }
-            Divider()
-            HStack(spacing: 2) {
-                iconButton("plus", help: strings.addProfile) {
-                    let id = service.addProfile()
-                    selection = id
-                }
-                iconButton("doc.on.doc", help: strings.duplicate) {
-                    if let selection, let copy = service.duplicate(selection) {
-                        self.selection = copy
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 16)
+                    } else {
+                        ForEach(service.profiles) { profile in
+                            profileRow(profile)
+                                .contextMenu {
+                                    Button(strings.duplicate) {
+                                        if let copy = service.duplicate(profile.id) {
+                                            selection = .profile(copy)
+                                        }
+                                    }
+                                    Button(strings.moveUp) { service.move(profile.id, by: -1) }
+                                        .disabled(!canMove(profile.id, by: -1))
+                                    Button(strings.moveDown) { service.move(profile.id, by: 1) }
+                                        .disabled(!canMove(profile.id, by: 1))
+                                    Divider()
+                                    Button(strings.delete, role: .destructive) { pendingDelete = profile }
+                                }
+                        }
                     }
                 }
-                .disabled(selection == nil)
-                iconButton("trash", help: strings.delete) {
-                    if let profile = selectedProfile { pendingDelete = profile }
-                }
-                .disabled(selection == nil)
-                Spacer()
-                iconButton("chevron.up", help: strings.moveUp) {
-                    if let selection { service.move(selection, by: -1) }
-                }
-                .disabled(selection == nil)
-                iconButton("chevron.down", help: strings.moveDown) {
-                    if let selection { service.move(selection, by: 1) }
-                }
-                .disabled(selection == nil)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 8)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+
+            Divider()
+            sidebarToolbar
         }
+    }
+
+    private var systemHostsRow: some View {
+        let isSelected = (selection == .system)
+        return Button {
+            selection = .system
+            service.refresh()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .frame(width: 16)
+                Text(strings.systemHosts)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Color.accentColor : .primary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(strings.readOnly)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(Color.primary.opacity(0.06), in: Capsule())
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+            .background(sidebarRowBackground(isSelected: isSelected))
+        }
+        .buttonStyle(.plain)
     }
 
     private func profileRow(_ profile: HostsProfile) -> some View {
-        HStack(spacing: 7) {
+        let isSelected = (selection == .profile(profile.id))
+        let displayName = effectiveName(for: profile)
+        let dirty = isDirty(profile)
+        let hasIssues = !issues(for: profile).isEmpty
+        return HStack(spacing: 7) {
+            Button {
+                selection = .profile(profile.id)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(
+                            hasIssues
+                                ? Color.orange
+                                : (profile.isEnabled || isSelected ? Color.accentColor : .secondary)
+                        )
+                        .frame(width: 16)
+                    Text(displayName.isEmpty ? strings.newProfileName : displayName)
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Color.accentColor : .primary)
+                        .lineLimit(1)
+                    if dirty {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 5, height: 5)
+                            .help(strings.unsaved)
+                    }
+                    if hasIssues {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                    }
+                    Spacer(minLength: 2)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
             Toggle("", isOn: Binding(
                 get: { profile.isEnabled },
-                set: { service.setEnabled(profile.id, $0) }))
+                set: { newValue in
+                    let pending = drafts[profile.id]
+                    service.setEnabled(profile.id,
+                                       newValue,
+                                       pendingName: pending?.name,
+                                       pendingContent: pending?.content) { ok in
+                        if ok {
+                            drafts.removeValue(forKey: profile.id)
+                        }
+                    }
+                }))
             .labelsHidden()
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(profile.name.isEmpty ? strings.newProfileName : profile.name)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .lineLimit(1)
-                Text(String(format: "%d", entryCount(profile)))
-                    .font(.system(size: 9.5, design: .rounded))
-                    .foregroundStyle(.secondary)
-            }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .disabled(service.isWorking)
+            .accessibilityLabel(displayName.isEmpty ? strings.newProfileName : displayName)
         }
-        .padding(.vertical, 1)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(sidebarRowBackground(isSelected: isSelected))
     }
 
-    private func entryCount(_ profile: HostsProfile) -> Int {
-        HostsProfilesSupport.effectiveLineCount(
-            of: HostsProfilesSupport.managedBlock(
-                for: [HostsProfile(id: profile.id, name: profile.name,
-                                   content: profile.content, isEnabled: true)]))
+    @ViewBuilder
+    private func sidebarRowBackground(isSelected: Bool) -> some View {
+        if isSelected {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.14))
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(Color.accentColor)
+                    .frame(width: 3)
+                    .padding(.vertical, 4)
+            }
+        } else {
+            Color.clear
+        }
+    }
+
+    private var sidebarToolbar: some View {
+        HStack(spacing: 2) {
+            iconButton("plus", help: strings.addProfile) {
+                let id = service.addProfile()
+                selection = .profile(id)
+            }
+            iconButton("doc.on.doc", help: strings.duplicate) {
+                if let profile = selectedProfile, let copy = service.duplicate(profile.id) {
+                    selection = .profile(copy)
+                }
+            }
+            .disabled(selectedProfile == nil || service.isWorking)
+            iconButton("trash", help: strings.delete) {
+                if let profile = selectedProfile { pendingDelete = profile }
+            }
+            .disabled(selectedProfile == nil || service.isWorking)
+            Spacer()
+            iconButton("chevron.up", help: strings.moveUp) {
+                if let profile = selectedProfile { service.move(profile.id, by: -1) }
+            }
+            .disabled(service.isWorking || (selectedProfile.map { !canMove($0.id, by: -1) } ?? true))
+            iconButton("chevron.down", help: strings.moveDown) {
+                if let profile = selectedProfile { service.move(profile.id, by: 1) }
+            }
+            .disabled(service.isWorking || (selectedProfile.map { !canMove($0.id, by: 1) } ?? true))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+    }
+
+    private func canMove(_ id: UUID, by offset: Int) -> Bool {
+        guard let index = service.profiles.firstIndex(where: { $0.id == id }) else { return false }
+        return service.profiles.indices.contains(index + offset)
     }
 
     private var selectedProfile: HostsProfile? {
-        guard let selection else { return nil }
-        return service.profiles.first { $0.id == selection }
+        guard case .profile(let id) = selection else { return nil }
+        return service.profiles.first { $0.id == id }
     }
 
-    // MARK: - Editor
+    // MARK: - Draft helpers
+
+    private func effectiveName(for profile: HostsProfile) -> String {
+        drafts[profile.id]?.name ?? profile.name
+    }
+
+    private func effectiveContent(for profile: HostsProfile) -> String {
+        drafts[profile.id]?.content ?? profile.content
+    }
+
+    private func isDirty(_ profile: HostsProfile) -> Bool {
+        guard let draft = drafts[profile.id] else { return false }
+        return draft.name != profile.name || draft.content != profile.content
+    }
+
+    private func updateDraft(for profile: HostsProfile, name: String? = nil, content: String? = nil) {
+        let next = HostsProfileDraft(
+            name: name ?? effectiveName(for: profile),
+            content: content ?? effectiveContent(for: profile)
+        )
+        if next.name == profile.name && next.content == profile.content {
+            drafts.removeValue(forKey: profile.id)
+        } else {
+            drafts[profile.id] = next
+        }
+        if recentlySavedProfileID == profile.id {
+            recentlySavedProfileID = nil
+        }
+    }
+
+    private func issues(for profile: HostsProfile) -> [HostsValidationIssue] {
+        let candidate = HostsProfile(
+            id: profile.id,
+            name: effectiveName(for: profile),
+            content: effectiveContent(for: profile),
+            isEnabled: profile.isEnabled
+        )
+        return HostsProfilesSupport.validate(candidate)
+    }
+
+    private func save(_ profile: HostsProfile) {
+        let name = effectiveName(for: profile)
+        let content = effectiveContent(for: profile)
+        guard isDirty(profile) else { return }
+        if profile.isEnabled && !issues(for: profile).isEmpty { return }
+
+        service.saveProfile(profile.id, name: name, content: content) { ok in
+            if ok {
+                drafts.removeValue(forKey: profile.id)
+                recentlySavedProfileID = profile.id
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                    if recentlySavedProfileID == profile.id {
+                        recentlySavedProfileID = nil
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Editor Column
+
+    private var editorColumn: some View {
+        VStack(spacing: 0) {
+            editorToolbar
+            Divider()
+            editorSurface
+            if let profile = selectedProfile {
+                issuesBanner(for: profile)
+            }
+            failureBanner
+            Divider()
+            editorStatusBar
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+    }
+
+    private var editorToolbar: some View {
+        HStack(spacing: 8) {
+            if let profile = selectedProfile {
+                let dirty = isDirty(profile)
+                let blockedByIssues = profile.isEnabled && !issues(for: profile).isEmpty
+                Image(systemName: "doc.text")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(profile.isEnabled ? Color.accentColor : .secondary)
+                TextField(strings.namePlaceholder, text: Binding(
+                    get: { effectiveName(for: profile) },
+                    set: { updateDraft(for: profile, name: $0) }))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color.primary.opacity(0.05),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .frame(maxWidth: 220)
+                .onSubmit { save(profile) }
+
+                Spacer(minLength: 8)
+
+                toolbarIconButton("number", help: strings.toggleComment, active: false) {
+                    editorController.toggleComment()
+                }
+                toolbarIconButton("magnifyingglass", help: strings.find, active: false) {
+                    editorController.openFindBar()
+                }
+                toolbarIconButton("arrow.turn.down.left", help: strings.wordWrap, active: wrapsLines) {
+                    wrapsLines.toggle()
+                }
+
+                saveButton(for: profile, dirty: dirty, blockedByIssues: blockedByIssues)
+            } else {
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                Text(strings.systemHosts)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(strings.readOnly)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+
+                Spacer(minLength: 8)
+
+                toolbarIconButton(copiedSystemHosts ? "checkmark" : "doc.on.doc",
+                                  help: copiedSystemHosts ? strings.copied : strings.copyAll,
+                                  active: copiedSystemHosts) {
+                    copySystemHosts()
+                }
+                .disabled(service.systemHostsContent == nil)
+
+                toolbarIconButton("arrow.clockwise", help: strings.refresh, active: false) {
+                    service.refresh()
+                }
+                toolbarIconButton("magnifyingglass", help: strings.find, active: false) {
+                    editorController.openFindBar()
+                }
+                .disabled(service.systemHostsContent == nil)
+                toolbarIconButton("arrow.turn.down.left", help: strings.wordWrap, active: wrapsLines) {
+                    wrapsLines.toggle()
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.6))
+    }
 
     @ViewBuilder
-    private var editorColumn: some View {
-        if let profile = selectedProfile {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Text(strings.nameLabel)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    TextField(strings.namePlaceholder, text: Binding(
-                        get: { profile.name },
-                        set: { service.updateName(profile.id, to: $0) }))
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
-                }
-                Text(strings.contentHelp)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                PlainTextEditor(text: Binding(
-                    get: { profile.content },
-                    set: { service.updateContent(profile.id, to: $0) }), fontSize: 12)
-                .padding(7)
-                .background(Color.primary.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.08)))
-                .frame(minHeight: 180)
-
-                issuesView(for: profile)
-                Text(strings.systemNote)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+    private func saveButton(for profile: HostsProfile, dirty: Bool, blockedByIssues: Bool) -> some View {
+        let showSaved = (recentlySavedProfileID == profile.id && !dirty)
+        let button = Button {
+            save(profile)
+        } label: {
+            if showSaved {
+                Label(strings.saved, systemImage: "checkmark")
+                    .font(.system(size: 11, weight: .medium))
+            } else {
+                Text(strings.save)
+                    .font(.system(size: 11, weight: .medium))
             }
-            .padding(16)
+        }
+        .controlSize(.small)
+        .keyboardShortcut("s", modifiers: .command)
+        .disabled(!dirty || service.isWorking || blockedByIssues)
+
+        if dirty && !blockedByIssues {
+            button.buttonStyle(.borderedProminent)
         } else {
-            VStack(spacing: 8) {
-                Image(systemName: "network")
+            button.buttonStyle(.bordered)
+        }
+    }
+
+    @ViewBuilder
+    private var editorSurface: some View {
+        if let profile = selectedProfile {
+            let profileIssues = issues(for: profile)
+            let errorLines = Set(profileIssues.map(\.lineNumber).filter { $0 > 0 })
+            HostsCodeEditor(
+                text: Binding(
+                    get: { effectiveContent(for: profile) },
+                    set: { updateDraft(for: profile, content: $0) }),
+                documentID: profile.id.uuidString,
+                isReadOnly: false,
+                wrapsLines: wrapsLines,
+                errorLines: errorLines,
+                managedStartBadge: strings.managedStartBadge,
+                managedEndBadge: strings.managedEndBadge,
+                controller: editorController,
+                onSave: { save(profile) }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+        } else if service.systemHostsReadFailed {
+            VStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 24))
-                    .foregroundStyle(.tertiary)
-                Text(strings.emptyProfiles).font(.callout).foregroundStyle(.secondary)
-                Text(strings.emptyProfilesHint)
-                    .font(.caption).foregroundStyle(.tertiary)
-                Button(strings.addProfile) {
-                    selection = service.addProfile()
+                    .foregroundStyle(.orange)
+                Text(strings.failureRead)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Button(strings.refresh) {
+                    service.refresh()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let content = service.systemHostsContent {
+            HostsCodeEditor(
+                text: .constant(content),
+                documentID: "system-hosts",
+                isReadOnly: true,
+                wrapsLines: wrapsLines,
+                errorLines: [],
+                managedStartBadge: strings.managedStartBadge,
+                managedEndBadge: strings.managedEndBadge,
+                controller: editorController
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+        } else {
+            VStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text(strings.statusUnknown)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     @ViewBuilder
-    private func issuesView(for profile: HostsProfile) -> some View {
-        let issues = service.issues(for: profile.id)
-        if !issues.isEmpty {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(strings.issuesHeader)
-                    .font(.system(size: 10.5, weight: .semibold))
+    private func issuesBanner(for profile: HostsProfile) -> some View {
+        let profileIssues = issues(for: profile)
+        if !profileIssues.isEmpty {
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                        Text(strings.issuesHeader)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.orange)
+                    }
+                    ForEach(Array(profileIssues.prefix(8).enumerated()), id: \.offset) { _, issue in
+                        Button {
+                            if issue.lineNumber > 0 {
+                                editorController.jumpToLine(issue.lineNumber)
+                            }
+                        } label: {
+                            Text(message(for: issue))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.orange)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if profileIssues.count > 8 {
+                        Text("+\(profileIssues.count - 8)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+            }
+            .frame(maxHeight: 84)
+            .background(Color.orange.opacity(0.08))
+        }
+    }
+
+    @ViewBuilder
+    private var failureBanner: some View {
+        if let failure = service.lastFailure, let text = failureText(failure) {
+            Divider()
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11))
                     .foregroundStyle(.orange)
-                ForEach(Array(issues.prefix(6).enumerated()), id: \.offset) { _, issue in
-                    Text(message(for: issue))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if issues.count > 6 {
-                    Text("+\(issues.count - 6)")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.orange)
-                }
-            }
-        }
-    }
-
-    // MARK: - Footer
-
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                if let failure = service.lastFailure, let text = failureText(failure) {
-                    Label(text, systemImage: "exclamationmark.triangle")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.orange)
-                        .lineLimit(2)
-                } else {
-                    Text(strings.applyHint)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 10)
-                Menu {
-                    if service.backups.isEmpty {
-                        Text(strings.noBackups)
-                    } else {
-                        ForEach(service.backups) { backup in
-                            Button(backupTitle(backup)) { pendingRestore = backup }
-                        }
-                    }
-                } label: {
-                    Label(strings.restore, systemImage: "clock.arrow.circlepath")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .disabled(service.backups.isEmpty || service.isWorking)
-
+                Text(text)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                Spacer(minLength: 6)
                 Button {
-                    service.apply()
+                    service.clearFailure()
                 } label: {
-                    if service.isWorking {
-                        HStack(spacing: 5) {
-                            ProgressView().controlSize(.small)
-                            Text(strings.applying)
-                        }
-                    } else {
-                        Text(strings.apply)
-                    }
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18, height: 18)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(service.isWorking || !enabledIssues.isEmpty)
-                .help(enabledIssues.isEmpty ? strings.panelCaption
-                      : enabledIssues.first.map(message(for:)) ?? "")
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.orange.opacity(0.08))
+        }
+    }
+
+    private var editorStatusBar: some View {
+        let activeText: String
+        let profileIssues: [HostsValidationIssue]
+        let dirty: Bool
+        if let profile = selectedProfile {
+            activeText = effectiveContent(for: profile)
+            profileIssues = issues(for: profile)
+            dirty = isDirty(profile)
+        } else {
+            activeText = service.systemHostsContent ?? ""
+            profileIssues = []
+            dirty = false
+        }
+        let stats = HostsProfilesSupport.documentStats(for: activeText)
+
+        return HStack(spacing: 12) {
+            Text(String(format: strings.lineCountFormat, stats.lineCount))
+            Text(String(format: strings.entryCountFormat, stats.entryCount))
+            Text(HostsProfilesSupport.formattedByteCount(stats.byteCount))
+
+            if selectedProfile == nil {
+                Text(strings.readOnly)
+                    .foregroundStyle(.tertiary)
+            } else if !profileIssues.isEmpty {
+                HStack(spacing: 3) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.orange)
+                    Text(String(format: strings.issueCountFormat, profileIssues.count))
+                        .foregroundStyle(.orange)
+                }
+            } else if dirty {
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 6, height: 6)
+                    Text(strings.unsaved)
+                        .foregroundStyle(Color.accentColor)
+                }
+            } else {
+                HStack(spacing: 3) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.green)
+                    Text(strings.validStatus)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            if selectedProfile == nil {
+                Text("/etc/hosts")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .help(strings.systemHostsHint)
+            } else {
+                Text(strings.contentHelp)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(.tertiary)
+                    .help(strings.contentHelp)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .font(.system(size: 10.5))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.6))
     }
 
-    private var enabledIssues: [HostsValidationIssue] {
-        HostsProfilesSupport.validate(service.enabledProfiles)
-    }
+    // MARK: - Helpers
 
-    private func backupTitle(_ backup: HostsBackup) -> String {
-        let reason = backup.wasApply ? strings.reasonApply : strings.reasonRestore
-        let stamp = backup.modifiedAt.formatted(date: .numeric, time: .shortened)
-        return "\(stamp) · \(reason)"
+    private func copySystemHosts() {
+        guard let content = service.systemHostsContent else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(content, forType: .string)
+        copiedSystemHosts = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            copiedSystemHosts = false
+        }
     }
 
     private func failureText(_ failure: HostsProfilesFailure) -> String? {
@@ -380,6 +760,21 @@ struct HostsProfilesSettings: View {
             Image(systemName: symbol)
                 .font(.system(size: 10.5, weight: .semibold))
                 .frame(width: 22, height: 20)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private func toolbarIconButton(_ symbol: String, help: String, active: Bool,
+                                   action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(active ? Color.accentColor : .secondary)
+                .frame(width: 24, height: 22)
+                .background(active ? Color.accentColor.opacity(0.14) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
         .buttonStyle(.plain)
         .help(help)

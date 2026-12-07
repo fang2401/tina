@@ -55,6 +55,28 @@ struct HostsProfilesStrings {
     let emptyProfiles: String
     let emptyProfilesHint: String
     let systemNote: String
+    let systemHosts: String
+    let readOnly: String
+    let managedStartBadge: String
+    let managedEndBadge: String
+    let refresh: String
+    let copyAll: String
+    let copied: String
+    let find: String
+    let toggleComment: String
+    let wordWrap: String
+    /// "%d" is the total number of lines.
+    let lineCountFormat: String
+    /// "%d" is the number of active mapping entries.
+    let entryCountFormat: String
+    let validStatus: String
+    /// "%d" is the number of validation issues.
+    let issueCountFormat: String
+    let systemHostsHint: String
+    let save: String
+    let saving: String
+    let saved: String
+    let unsaved: String
 }
 
 extension FeatureStrings {
@@ -112,7 +134,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "The current hosts file is backed up first, so this can be undone.",
         reasonApply: "before apply",
         reasonRestore: "before restore",
-        adminPrompt: "Tina needs administrator approval to write the managed block in the system hosts file. The current file is backed up first.",
+        adminPrompt: "Tina needs one-time administrator approval to grant your account write access to /etc/hosts. Future switches and saves will take effect without asking again.",
         statusApplied: "Applied · %d active lines",
         statusOutdated: "Not applied · the file holds %d managed lines",
         statusNotApplied: "Not applied",
@@ -127,7 +149,26 @@ extension HostsProfilesStrings {
         failureBusy: "Another apply is already running.",
         emptyProfiles: "No hosts profiles yet",
         emptyProfilesHint: "Create a profile, add your entries and enable it.",
-        systemNote: "Only the block between Tina’s markers is replaced. Other lines in /etc/hosts stay as they are."
+        systemNote: "Only the block between Tina’s markers is replaced. Other lines in /etc/hosts stay as they are.",
+        systemHosts: "System Hosts",
+        readOnly: "Read-only",
+        managedStartBadge: "Managed start",
+        managedEndBadge: "Managed end",
+        refresh: "Refresh",
+        copyAll: "Copy",
+        copied: "Copied",
+        find: "Find (⌘F)",
+        toggleComment: "Toggle comment (⌘/)",
+        wordWrap: "Wrap lines",
+        lineCountFormat: "%d lines",
+        entryCountFormat: "%d entries",
+        validStatus: "Valid",
+        issueCountFormat: "%d issues",
+        systemHostsHint: "Live read-only view of /etc/hosts. Toggling a switch or saving an enabled profile updates it immediately.",
+        save: "Save",
+        saving: "Saving…",
+        saved: "Saved",
+        unsaved: "Unsaved"
     )
 
     static let zhHans = HostsProfilesStrings(
@@ -162,7 +203,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "恢复前会先备份当前 hosts，因此可以撤销。",
         reasonApply: "应用前",
         reasonRestore: "恢复前",
-        adminPrompt: "Tina 需要管理员授权，才能写入系统 hosts 文件中的托管区块。写入前会先备份当前文件。",
+        adminPrompt: "Tina 需要一次管理员授权，为当前用户授予 /etc/hosts 写入权限。授权后，后续开关与保存将直接生效，无需再次输入密码。",
         statusApplied: "已应用 · %d 条生效",
         statusOutdated: "未应用 · 文件中已有 %d 条托管记录",
         statusNotApplied: "未应用",
@@ -177,7 +218,26 @@ extension HostsProfilesStrings {
         failureBusy: "已有一次应用正在进行。",
         emptyProfiles: "还没有 hosts 配置",
         emptyProfilesHint: "新建一个配置，填入映射并启用。",
-        systemNote: "只替换 Tina 标记之间的区块，/etc/hosts 的其他行保持不变。"
+        systemNote: "只替换 Tina 标记之间的区块，/etc/hosts 的其他行保持不变。",
+        systemHosts: "系统 Hosts",
+        readOnly: "只读",
+        managedStartBadge: "托管开始",
+        managedEndBadge: "托管结束",
+        refresh: "刷新",
+        copyAll: "复制",
+        copied: "已复制",
+        find: "查找 (⌘F)",
+        toggleComment: "切换注释 (⌘/)",
+        wordWrap: "自动换行",
+        lineCountFormat: "%d 行",
+        entryCountFormat: "%d 条映射",
+        validStatus: "格式有效",
+        issueCountFormat: "%d 处错误",
+        systemHostsHint: "当前已生效的 /etc/hosts 只读视图，切换开关或保存已启用配置后自动更新。",
+        save: "保存",
+        saving: "正在保存…",
+        saved: "已保存",
+        unsaved: "未保存"
     )
 
     static let zhTW = HostsProfilesStrings(
@@ -212,7 +272,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "還原前會先備份目前的 hosts，因此可以復原。",
         reasonApply: "套用前",
         reasonRestore: "還原前",
-        adminPrompt: "Tina 需要管理者授權，才能寫入系統 hosts 檔案中的託管區塊。寫入前會先備份目前檔案。",
+        adminPrompt: "Tina 需要一次管理者授權，為目前使用者授予 /etc/hosts 寫入權限。授權後，後續開關與儲存會直接生效，不需再次輸入密碼。",
         statusApplied: "已套用 · %d 筆生效",
         statusOutdated: "未套用 · 檔案中已有 %d 筆託管記錄",
         statusNotApplied: "未套用",
@@ -227,7 +287,26 @@ extension HostsProfilesStrings {
         failureBusy: "已有一次套用正在進行。",
         emptyProfiles: "尚無 hosts 設定",
         emptyProfilesHint: "新增一組設定，填入對應後啟用。",
-        systemNote: "只會替換 Tina 標記之間的區塊，/etc/hosts 的其他行保持不變。"
+        systemNote: "只會替換 Tina 標記之間的區塊，/etc/hosts 的其他行保持不變。",
+        systemHosts: "系統 Hosts",
+        readOnly: "唯讀",
+        managedStartBadge: "託管開始",
+        managedEndBadge: "託管結束",
+        refresh: "重新整理",
+        copyAll: "複製",
+        copied: "已複製",
+        find: "尋找 (⌘F)",
+        toggleComment: "切換註解 (⌘/)",
+        wordWrap: "自動換行",
+        lineCountFormat: "%d 行",
+        entryCountFormat: "%d 筆對應",
+        validStatus: "格式有效",
+        issueCountFormat: "%d 處錯誤",
+        systemHostsHint: "目前已生效的 /etc/hosts 唯讀檢視，切換開關或儲存已啟用設定後自動更新。",
+        save: "儲存",
+        saving: "正在儲存…",
+        saved: "已儲存",
+        unsaved: "未儲存"
     )
 
     static let zhHK = HostsProfilesStrings(
@@ -262,7 +341,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "還原前會先備份目前的 hosts，因此可以復原。",
         reasonApply: "套用前",
         reasonRestore: "還原前",
-        adminPrompt: "Tina 需要管理員授權，才能寫入系統 hosts 檔案中的託管區塊。寫入前會先備份目前檔案。",
+        adminPrompt: "Tina 需要一次管理員授權，為目前用戶授予 /etc/hosts 寫入權限。授權後，後續開關與儲存會直接生效，不需再次輸入密碼。",
         statusApplied: "已套用 · %d 筆生效",
         statusOutdated: "未套用 · 檔案中已有 %d 筆託管記錄",
         statusNotApplied: "未套用",
@@ -277,7 +356,26 @@ extension HostsProfilesStrings {
         failureBusy: "已有一次套用正在進行。",
         emptyProfiles: "尚無 hosts 設定",
         emptyProfilesHint: "新增一組設定，填入對應後啟用。",
-        systemNote: "只會替換 Tina 標記之間的區塊，/etc/hosts 的其他行保持不變。"
+        systemNote: "只會替換 Tina 標記之間的區塊，/etc/hosts 的其他行保持不變。",
+        systemHosts: "系統 Hosts",
+        readOnly: "唯讀",
+        managedStartBadge: "託管開始",
+        managedEndBadge: "託管結束",
+        refresh: "重新整理",
+        copyAll: "複製",
+        copied: "已複製",
+        find: "尋找 (⌘F)",
+        toggleComment: "切換註解 (⌘/)",
+        wordWrap: "自動換行",
+        lineCountFormat: "%d 行",
+        entryCountFormat: "%d 筆對應",
+        validStatus: "格式有效",
+        issueCountFormat: "%d 處錯誤",
+        systemHostsHint: "目前已生效的 /etc/hosts 唯讀檢視，切換開關或儲存已啟用設定後自動更新。",
+        save: "儲存",
+        saving: "正在儲存…",
+        saved: "已儲存",
+        unsaved: "未儲存"
     )
 
     static let ja = HostsProfilesStrings(
@@ -312,7 +410,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "復元前に現在の hosts をバックアップするため、元に戻せます。",
         reasonApply: "適用前",
         reasonRestore: "復元前",
-        adminPrompt: "システムの hosts ファイルに管理ブロックを書き込むため、管理者の承認が必要です。書き込み前に現在のファイルをバックアップします。",
+        adminPrompt: "現在のユーザーに /etc/hosts の書き込み権限を付与するため、初回のみ管理者承認が必要です。以降はパスワードなしで即座に反映されます。",
         statusApplied: "適用済み · %d 行が有効",
         statusOutdated: "未適用 · ファイルには管理行が %d 行あります",
         statusNotApplied: "未適用",
@@ -327,7 +425,26 @@ extension HostsProfilesStrings {
         failureBusy: "別の適用が実行中です。",
         emptyProfiles: "hosts プロファイルがまだありません",
         emptyProfilesHint: "プロファイルを作成し、エントリを入力して有効にします。",
-        systemNote: "Tina のマーカーの間だけを置き換えます。/etc/hosts の他の行はそのまま残ります。"
+        systemNote: "Tina のマーカーの間だけを置き換えます。/etc/hosts の他の行はそのまま残ります。",
+        systemHosts: "システム Hosts",
+        readOnly: "読み取り専用",
+        managedStartBadge: "管理開始",
+        managedEndBadge: "管理終了",
+        refresh: "再読み込み",
+        copyAll: "コピー",
+        copied: "コピーしました",
+        find: "検索 (⌘F)",
+        toggleComment: "コメント切替 (⌘/)",
+        wordWrap: "行を折り返す",
+        lineCountFormat: "%d 行",
+        entryCountFormat: "%d 件",
+        validStatus: "有効",
+        issueCountFormat: "%d 件のエラー",
+        systemHostsHint: "現在の /etc/hosts の読み取り専用表示です。スイッチ切替や有効なプロファイルの保存で即座に更新されます。",
+        save: "保存",
+        saving: "保存中…",
+        saved: "保存済み",
+        unsaved: "未保存"
     )
 
     static let ko = HostsProfilesStrings(
@@ -362,7 +479,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "복원 전에 현재 hosts를 백업하므로 되돌릴 수 있습니다.",
         reasonApply: "적용 전",
         reasonRestore: "복원 전",
-        adminPrompt: "시스템 hosts 파일의 관리 블록을 쓰려면 관리자 승인이 필요합니다. 쓰기 전에 현재 파일을 백업합니다.",
+        adminPrompt: "현재 계정에 /etc/hosts 쓰기 권한을 부여하려면 한 번만 관리자 승인이 필요합니다. 이후에는 암호 없이 바로 적용됩니다.",
         statusApplied: "적용됨 · %d개 줄 사용 중",
         statusOutdated: "적용 안 됨 · 파일에 관리 줄이 %d개 있음",
         statusNotApplied: "적용 안 됨",
@@ -377,7 +494,26 @@ extension HostsProfilesStrings {
         failureBusy: "이미 다른 적용이 진행 중입니다.",
         emptyProfiles: "아직 hosts 프로필이 없습니다",
         emptyProfilesHint: "프로필을 만들고 항목을 입력한 뒤 사용하세요.",
-        systemNote: "Tina 표시 사이의 블록만 바꿉니다. /etc/hosts의 다른 줄은 그대로 둡니다."
+        systemNote: "Tina 표시 사이의 블록만 바꿉니다. /etc/hosts의 다른 줄은 그대로 둡니다.",
+        systemHosts: "시스템 Hosts",
+        readOnly: "읽기 전용",
+        managedStartBadge: "관리 시작",
+        managedEndBadge: "관리 끝",
+        refresh: "새로고침",
+        copyAll: "복사",
+        copied: "복사됨",
+        find: "찾기 (⌘F)",
+        toggleComment: "주석 전환 (⌘/)",
+        wordWrap: "줄 바꿈",
+        lineCountFormat: "%d줄",
+        entryCountFormat: "%d개 항목",
+        validStatus: "유효함",
+        issueCountFormat: "오류 %d개",
+        systemHostsHint: "현재 적용된 /etc/hosts의 읽기 전용 보기입니다. 스위치를 켜거나 켜진 프로필을 저장하면 바로 반영됩니다.",
+        save: "저장",
+        saving: "저장 중…",
+        saved: "저장됨",
+        unsaved: "저장 안 됨"
     )
 
     static let de = HostsProfilesStrings(
@@ -412,7 +548,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "Die aktuelle hosts-Datei wird vorher gesichert, daher lässt sich das rückgängig machen.",
         reasonApply: "vor dem Anwenden",
         reasonRestore: "vor dem Wiederherstellen",
-        adminPrompt: "Tina benötigt eine Administrator-Freigabe, um den verwalteten Block in die System-Hosts-Datei zu schreiben. Die aktuelle Datei wird vorher gesichert.",
+        adminPrompt: "Tina benötigt einmalig eine Administrator-Freigabe, um Ihrem Konto Schreibrechte für /etc/hosts zu erteilen. Weitere Änderungen werden danach ohne erneute Passwortabfrage wirksam.",
         statusApplied: "Angewendet · %d aktive Zeilen",
         statusOutdated: "Nicht angewendet · die Datei enthält %d verwaltete Zeilen",
         statusNotApplied: "Nicht angewendet",
@@ -427,7 +563,26 @@ extension HostsProfilesStrings {
         failureBusy: "Es läuft bereits eine Anwendung.",
         emptyProfiles: "Noch keine Hosts-Profile",
         emptyProfilesHint: "Ein Profil erstellen, Einträge hinzufügen und aktivieren.",
-        systemNote: "Nur der Block zwischen Tinas Markierungen wird ersetzt. Andere Zeilen in /etc/hosts bleiben unverändert."
+        systemNote: "Nur der Block zwischen Tinas Markierungen wird ersetzt. Andere Zeilen in /etc/hosts bleiben unverändert.",
+        systemHosts: "System-Hosts",
+        readOnly: "Schreibgeschützt",
+        managedStartBadge: "Verwaltet ab",
+        managedEndBadge: "Verwaltet bis",
+        refresh: "Aktualisieren",
+        copyAll: "Kopieren",
+        copied: "Kopiert",
+        find: "Suchen (⌘F)",
+        toggleComment: "Kommentar umschalten (⌘/)",
+        wordWrap: "Zeilenumbruch",
+        lineCountFormat: "%d Zeilen",
+        entryCountFormat: "%d Einträge",
+        validStatus: "Gültig",
+        issueCountFormat: "%d Fehler",
+        systemHostsHint: "Aktuelle schreibgeschützte Ansicht von /etc/hosts. Aktualisiert sich sofort beim Umschalten oder Speichern aktiver Profile.",
+        save: "Speichern",
+        saving: "Speichern…",
+        saved: "Gespeichert",
+        unsaved: "Ungespeichert"
     )
 
     static let fr = HostsProfilesStrings(
@@ -462,7 +617,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "Le fichier hosts actuel est sauvegardé d’abord, cette action peut donc être annulée.",
         reasonApply: "avant application",
         reasonRestore: "avant restauration",
-        adminPrompt: "Tina a besoin d’une autorisation administrateur pour écrire le bloc géré dans le fichier hosts du système. Le fichier actuel est sauvegardé d’abord.",
+        adminPrompt: "Tina a besoin d’une autorisation administrateur unique pour accorder à votre compte l’accès en écriture à /etc/hosts. Les modifications suivantes s’appliqueront sans redemander le mot de passe.",
         statusApplied: "Appliqué · %d lignes actives",
         statusOutdated: "Non appliqué · le fichier contient %d lignes gérées",
         statusNotApplied: "Non appliqué",
@@ -477,7 +632,26 @@ extension HostsProfilesStrings {
         failureBusy: "Une autre application est déjà en cours.",
         emptyProfiles: "Aucun profil hosts pour l’instant",
         emptyProfilesHint: "Créez un profil, ajoutez vos entrées et activez-le.",
-        systemNote: "Seul le bloc entre les marqueurs de Tina est remplacé. Les autres lignes de /etc/hosts restent intactes."
+        systemNote: "Seul le bloc entre les marqueurs de Tina est remplacé. Les autres lignes de /etc/hosts restent intactes.",
+        systemHosts: "Hosts système",
+        readOnly: "Lecture seule",
+        managedStartBadge: "Début géré",
+        managedEndBadge: "Fin gérée",
+        refresh: "Actualiser",
+        copyAll: "Copier",
+        copied: "Copié",
+        find: "Rechercher (⌘F)",
+        toggleComment: "Commenter / décommenter (⌘/)",
+        wordWrap: "Retour à la ligne",
+        lineCountFormat: "%d lignes",
+        entryCountFormat: "%d entrées",
+        validStatus: "Valide",
+        issueCountFormat: "%d erreurs",
+        systemHostsHint: "Aperçu en lecture seule de /etc/hosts. Mis à jour immédiatement lors de l’activation ou de l’enregistrement d’un profil actif.",
+        save: "Enregistrer",
+        saving: "Enregistrement…",
+        saved: "Enregistré",
+        unsaved: "Non enregistré"
     )
 
     static let it = HostsProfilesStrings(
@@ -512,7 +686,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "Il file hosts attuale viene salvato prima, quindi l’operazione si può annullare.",
         reasonApply: "prima dell’applicazione",
         reasonRestore: "prima del ripristino",
-        adminPrompt: "Tina richiede l’autorizzazione amministratore per scrivere il blocco gestito nel file hosts di sistema. Il file attuale viene salvato prima.",
+        adminPrompt: "Tina richiede una sola autorizzazione amministratore per concedere al tuo account i permessi di scrittura su /etc/hosts. Le modifiche successive avranno effetto senza chiedere di nuovo la password.",
         statusApplied: "Applicato · %d righe attive",
         statusOutdated: "Non applicato · il file contiene %d righe gestite",
         statusNotApplied: "Non applicato",
@@ -527,7 +701,26 @@ extension HostsProfilesStrings {
         failureBusy: "Un’altra applicazione è già in corso.",
         emptyProfiles: "Nessun profilo hosts per ora",
         emptyProfilesHint: "Crea un profilo, aggiungi le voci e attivalo.",
-        systemNote: "Viene sostituito solo il blocco tra i marcatori di Tina. Le altre righe di /etc/hosts restano invariate."
+        systemNote: "Viene sostituito solo il blocco tra i marcatori di Tina. Le altre righe di /etc/hosts restano invariate.",
+        systemHosts: "Hosts di sistema",
+        readOnly: "Sola lettura",
+        managedStartBadge: "Inizio gestito",
+        managedEndBadge: "Fine gestita",
+        refresh: "Aggiorna",
+        copyAll: "Copia",
+        copied: "Copiato",
+        find: "Cerca (⌘F)",
+        toggleComment: "Attiva/disattiva commento (⌘/)",
+        wordWrap: "A capo automatico",
+        lineCountFormat: "%d righe",
+        entryCountFormat: "%d voci",
+        validStatus: "Valido",
+        issueCountFormat: "%d errori",
+        systemHostsHint: "Vista in sola lettura di /etc/hosts. Si aggiorna subito attivando un profilo o salvandone uno attivo.",
+        save: "Salva",
+        saving: "Salvataggio…",
+        saved: "Salvato",
+        unsaved: "Non salvato"
     )
 
     static let es = HostsProfilesStrings(
@@ -562,7 +755,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "El archivo hosts actual se respalda primero, así que se puede deshacer.",
         reasonApply: "antes de aplicar",
         reasonRestore: "antes de restaurar",
-        adminPrompt: "Tina necesita autorización de administrador para escribir el bloque gestionado en el archivo hosts del sistema. El archivo actual se respalda primero.",
+        adminPrompt: "Tina necesita una autorización de administrador única para conceder a tu cuenta permiso de escritura en /etc/hosts. Los cambios siguientes surtirán efecto sin pedir la contraseña de nuevo.",
         statusApplied: "Aplicado · %d líneas activas",
         statusOutdated: "Sin aplicar · el archivo tiene %d líneas gestionadas",
         statusNotApplied: "Sin aplicar",
@@ -577,7 +770,26 @@ extension HostsProfilesStrings {
         failureBusy: "Ya hay una aplicación en curso.",
         emptyProfiles: "Todavía no hay perfiles hosts",
         emptyProfilesHint: "Crea un perfil, añade tus entradas y actívalo.",
-        systemNote: "Solo se sustituye el bloque entre los marcadores de Tina. Las demás líneas de /etc/hosts quedan como están."
+        systemNote: "Solo se sustituye el bloque entre los marcadores de Tina. Las demás líneas de /etc/hosts quedan como están.",
+        systemHosts: "Hosts del sistema",
+        readOnly: "Solo lectura",
+        managedStartBadge: "Inicio gestionado",
+        managedEndBadge: "Fin gestionado",
+        refresh: "Actualizar",
+        copyAll: "Copiar",
+        copied: "Copiado",
+        find: "Buscar (⌘F)",
+        toggleComment: "Alternar comentario (⌘/)",
+        wordWrap: "Ajustar líneas",
+        lineCountFormat: "%d líneas",
+        entryCountFormat: "%d entradas",
+        validStatus: "Válido",
+        issueCountFormat: "%d errores",
+        systemHostsHint: "Vista en solo lectura de /etc/hosts. Se actualiza al instante al activar un perfil o guardar uno activo.",
+        save: "Guardar",
+        saving: "Guardando…",
+        saved: "Guardado",
+        unsaved: "Sin guardar"
     )
 
     static let ptBR = HostsProfilesStrings(
@@ -612,7 +824,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "O arquivo hosts atual é salvo antes, então isso pode ser desfeito.",
         reasonApply: "antes de aplicar",
         reasonRestore: "antes de restaurar",
-        adminPrompt: "O Tina precisa de autorização de administrador para gravar o bloco gerenciado no arquivo hosts do sistema. O arquivo atual é salvo antes.",
+        adminPrompt: "O Tina precisa de uma autorização de administrador única para conceder à sua conta permissão de gravação em /etc/hosts. As alterações seguintes entrarão em vigor sem pedir a senha novamente.",
         statusApplied: "Aplicado · %d linhas ativas",
         statusOutdated: "Não aplicado · o arquivo tem %d linhas gerenciadas",
         statusNotApplied: "Não aplicado",
@@ -627,7 +839,26 @@ extension HostsProfilesStrings {
         failureBusy: "Já existe uma aplicação em andamento.",
         emptyProfiles: "Ainda não há perfis hosts",
         emptyProfilesHint: "Crie um perfil, adicione suas entradas e ative-o.",
-        systemNote: "Só o bloco entre os marcadores do Tina é substituído. As demais linhas de /etc/hosts permanecem."
+        systemNote: "Só o bloco entre os marcadores do Tina é substituído. As demais linhas de /etc/hosts permanecem.",
+        systemHosts: "Hosts do sistema",
+        readOnly: "Somente leitura",
+        managedStartBadge: "Início gerenciado",
+        managedEndBadge: "Fim gerenciado",
+        refresh: "Atualizar",
+        copyAll: "Copiar",
+        copied: "Copiado",
+        find: "Buscar (⌘F)",
+        toggleComment: "Alternar comentário (⌘/)",
+        wordWrap: "Quebrar linhas",
+        lineCountFormat: "%d linhas",
+        entryCountFormat: "%d entradas",
+        validStatus: "Válido",
+        issueCountFormat: "%d erros",
+        systemHostsHint: "Visualização somente leitura de /etc/hosts. Atualiza imediatamente ao alternar ou salvar um perfil ativo.",
+        save: "Salvar",
+        saving: "Salvando…",
+        saved: "Salvo",
+        unsaved: "Não salvo"
     )
 
     static let tr = HostsProfilesStrings(
@@ -662,7 +893,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "Önce mevcut hosts dosyası yedeklenir, bu yüzden işlem geri alınabilir.",
         reasonApply: "uygulamadan önce",
         reasonRestore: "geri yüklemeden önce",
-        adminPrompt: "Sistem hosts dosyasındaki yönetilen bloğu yazmak için Tina yönetici onayı ister. Önce mevcut dosya yedeklenir.",
+        adminPrompt: "Tina, hesabınıza /etc/hosts için yazma izni vermek üzere tek seferlik yönetici onayı ister. Sonraki değişiklikler parola sormadan hemen uygulanır.",
         statusApplied: "Uygulandı · %d etkin satır",
         statusOutdated: "Uygulanmadı · dosyada %d yönetilen satır var",
         statusNotApplied: "Uygulanmadı",
@@ -677,7 +908,26 @@ extension HostsProfilesStrings {
         failureBusy: "Zaten bir uygulama sürüyor.",
         emptyProfiles: "Henüz hosts profili yok",
         emptyProfilesHint: "Bir profil oluşturun, girdilerinizi ekleyin ve etkinleştirin.",
-        systemNote: "Yalnızca Tina işaretleri arasındaki blok değiştirilir. /etc/hosts içindeki diğer satırlar olduğu gibi kalır."
+        systemNote: "Yalnızca Tina işaretleri arasındaki blok değiştirilir. /etc/hosts içindeki diğer satırlar olduğu gibi kalır.",
+        systemHosts: "Sistem Hosts",
+        readOnly: "Salt okunur",
+        managedStartBadge: "Yönetilen başlangıç",
+        managedEndBadge: "Yönetilen bitiş",
+        refresh: "Yenile",
+        copyAll: "Kopyala",
+        copied: "Kopyalandı",
+        find: "Bul (⌘F)",
+        toggleComment: "Yorumu aç/kapat (⌘/)",
+        wordWrap: "Satırları kaydır",
+        lineCountFormat: "%d satır",
+        entryCountFormat: "%d girdi",
+        validStatus: "Geçerli",
+        issueCountFormat: "%d hata",
+        systemHostsHint: "/etc/hosts dosyasının salt okunur görünümü. Anahtar değiştiğinde veya etkin bir profil kaydedildiğinde hemen güncellenir.",
+        save: "Kaydet",
+        saving: "Kaydediliyor…",
+        saved: "Kaydedildi",
+        unsaved: "Kaydedilmedi"
     )
 
     static let ru = HostsProfilesStrings(
@@ -712,7 +962,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "Сначала будет сохранена текущая копия hosts, поэтому действие можно отменить.",
         reasonApply: "перед применением",
         reasonRestore: "перед восстановлением",
-        adminPrompt: "Tina нужен доступ администратора, чтобы записать управляемый блок в системный файл hosts. Сначала текущий файл будет сохранён.",
+        adminPrompt: "Tina требуется однократное подтверждение администратора, чтобы выдать вашей учётной записи право записи в /etc/hosts. Дальнейшие переключения и сохранения будут применяться без запроса пароля.",
         statusApplied: "Применено · активных строк: %d",
         statusOutdated: "Не применено · в файле управляемых строк: %d",
         statusNotApplied: "Не применено",
@@ -727,7 +977,26 @@ extension HostsProfilesStrings {
         failureBusy: "Другое применение уже выполняется.",
         emptyProfiles: "Профилей hosts пока нет",
         emptyProfilesHint: "Создайте профиль, добавьте записи и включите его.",
-        systemNote: "Заменяется только блок между маркерами Tina. Остальные строки /etc/hosts остаются без изменений."
+        systemNote: "Заменяется только блок между маркерами Tina. Остальные строки /etc/hosts остаются без изменений.",
+        systemHosts: "Системный Hosts",
+        readOnly: "Только чтение",
+        managedStartBadge: "Начало блока",
+        managedEndBadge: "Конец блока",
+        refresh: "Обновить",
+        copyAll: "Копировать",
+        copied: "Скопировано",
+        find: "Поиск (⌘F)",
+        toggleComment: "Комментарий (⌘/)",
+        wordWrap: "Перенос строк",
+        lineCountFormat: "Строк: %d",
+        entryCountFormat: "Записей: %d",
+        validStatus: "Корректно",
+        issueCountFormat: "Ошибок: %d",
+        systemHostsHint: "Текущий файл /etc/hosts (только чтение). Обновляется сразу при переключении или сохранении активного профиля.",
+        save: "Сохранить",
+        saving: "Сохранение…",
+        saved: "Сохранено",
+        unsaved: "Не сохранено"
     )
 
     static let uk = HostsProfilesStrings(
@@ -762,7 +1031,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "Спочатку буде збережено поточний файл hosts, тому дію можна скасувати.",
         reasonApply: "перед застосуванням",
         reasonRestore: "перед відновленням",
-        adminPrompt: "Tina потрібен дозвіл адміністратора, щоб записати керований блок у системний файл hosts. Спочатку поточний файл буде збережено.",
+        adminPrompt: "Tina потрібен одноразовий дозвіл адміністратора, щоб надати вашому обліковому запису право запису в /etc/hosts. Подальші перемикання та збереження застосовуватимуться без запиту пароля.",
         statusApplied: "Застосовано · активних рядків: %d",
         statusOutdated: "Не застосовано · у файлі керованих рядків: %d",
         statusNotApplied: "Не застосовано",
@@ -777,7 +1046,26 @@ extension HostsProfilesStrings {
         failureBusy: "Інше застосування вже виконується.",
         emptyProfiles: "Профілів hosts ще немає",
         emptyProfilesHint: "Створіть профіль, додайте записи та ввімкніть його.",
-        systemNote: "Замінюється лише блок між маркерами Tina. Інші рядки /etc/hosts залишаються без змін."
+        systemNote: "Замінюється лише блок між маркерами Tina. Інші рядки /etc/hosts залишаються без змін.",
+        systemHosts: "Системний Hosts",
+        readOnly: "Лише читання",
+        managedStartBadge: "Початок блоку",
+        managedEndBadge: "Кінець блоку",
+        refresh: "Оновити",
+        copyAll: "Копіювати",
+        copied: "Скопійовано",
+        find: "Пошук (⌘F)",
+        toggleComment: "Коментар (⌘/)",
+        wordWrap: "Перенесення рядків",
+        lineCountFormat: "Рядків: %d",
+        entryCountFormat: "Записів: %d",
+        validStatus: "Коректно",
+        issueCountFormat: "Помилок: %d",
+        systemHostsHint: "Поточний файл /etc/hosts (лише читання). Оновлюється одразу після перемикання або збереження активного профілю.",
+        save: "Зберегти",
+        saving: "Збереження…",
+        saved: "Збережено",
+        unsaved: "Не збережено"
     )
 
     static let sk = HostsProfilesStrings(
@@ -812,7 +1100,7 @@ extension HostsProfilesStrings {
         restoreConfirmMessage: "Najprv sa zálohuje aktuálny súbor hosts, takže akciu možno vrátiť.",
         reasonApply: "pred použitím",
         reasonRestore: "pred obnovením",
-        adminPrompt: "Tina potrebuje povolenie správcu na zápis spravovaného bloku do systémového súboru hosts. Aktuálny súbor sa najprv zálohuje.",
+        adminPrompt: "Tina potrebuje jednorazové povolenie správcu na udelenie práva zápisu do /etc/hosts pre váš účet. Ďalšie prepínania a ukladania sa použijú bez opätovného zadania hesla.",
         statusApplied: "Použité · aktívne riadky: %d",
         statusOutdated: "Nepoužité · v súbore je spravovaných riadkov: %d",
         statusNotApplied: "Nepoužité",
@@ -827,6 +1115,25 @@ extension HostsProfilesStrings {
         failureBusy: "Už prebieha iné použitie.",
         emptyProfiles: "Zatiaľ nie sú žiadne profily hosts",
         emptyProfilesHint: "Vytvorte profil, pridajte záznamy a zapnite ho.",
-        systemNote: "Nahrádza sa iba blok medzi značkami Tina. Ostatné riadky v /etc/hosts zostávajú bez zmeny."
+        systemNote: "Nahrádza sa iba blok medzi značkami Tina. Ostatné riadky v /etc/hosts zostávajú bez zmeny.",
+        systemHosts: "Systémový Hosts",
+        readOnly: "Iba na čítanie",
+        managedStartBadge: "Začiatok bloku",
+        managedEndBadge: "Koniec bloku",
+        refresh: "Obnoviť",
+        copyAll: "Kopírovať",
+        copied: "Skopírované",
+        find: "Hľadať (⌘F)",
+        toggleComment: "Prepnúť komentár (⌘/)",
+        wordWrap: "Zalamovať riadky",
+        lineCountFormat: "%d riadkov",
+        entryCountFormat: "%d záznamov",
+        validStatus: "Platné",
+        issueCountFormat: "%d chýb",
+        systemHostsHint: "Aktuálny súbor /etc/hosts iba na čítanie. Aktualizuje sa hneď po prepnutí alebo uložení zapnutého profilu.",
+        save: "Uložiť",
+        saving: "Ukladá sa…",
+        saved: "Uložené",
+        unsaved: "Neuložené"
     )
 }

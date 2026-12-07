@@ -3,13 +3,12 @@
 
 import SwiftUI
 
-/// Quick switching from the menu panel: tick the profiles that should be
-/// active, apply once, and see how many lines the system file is using.
+/// Quick switching from the menu panel: toggle any profile switch and it
+/// writes `/etc/hosts` immediately without an extra Apply button.
 struct PanelHostsProfilesView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = HostsProfilesService.shared
     @Environment(\.notchPresentation) private var inNotch
-    @State private var pendingRestore: HostsBackup?
 
     var onClose: () -> Void
 
@@ -28,7 +27,6 @@ struct PanelHostsProfilesView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .panelCard()
             }
-            actions
         }
         .onAppear {
             PanelInteractionState.shared.viewKeepsPopoverOpen = true
@@ -37,17 +35,6 @@ struct PanelHostsProfilesView: View {
         }
         .onDisappear { PanelInteractionState.shared.viewKeepsPopoverOpen = false }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .alert(strings.restoreConfirmTitle,
-               isPresented: Binding(get: { pendingRestore != nil },
-                                    set: { if !$0 { pendingRestore = nil } })) {
-            Button(l10n.s.uninstallerCancel, role: .cancel) { pendingRestore = nil }
-            Button(strings.restore) {
-                if let pendingRestore { service.restore(pendingRestore) }
-                pendingRestore = nil
-            }
-        } message: {
-            Text(strings.restoreConfirmMessage)
-        }
     }
 
     private var header: some View {
@@ -80,10 +67,15 @@ struct PanelHostsProfilesView: View {
 
     private var status: some View {
         HStack(spacing: 6) {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 7, height: 7)
-            Text(statusText)
+            if service.isWorking {
+                ProgressView()
+                    .controlSize(.mini)
+            } else {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 7, height: 7)
+            }
+            Text(service.isWorking ? strings.saving : statusText)
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
             Spacer()
@@ -95,8 +87,8 @@ struct PanelHostsProfilesView: View {
     private var statusColor: Color {
         switch service.state {
         case .applied: return .green
-        case .outdated: return .orange
-        case .notApplied, .empty, .unknown: return .secondary
+        case .outdated, .notApplied: return .orange
+        case .empty, .unknown: return .secondary
         }
     }
 
@@ -122,62 +114,30 @@ struct PanelHostsProfilesView: View {
             }
             .panelCard()
         } else {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 7) {
                 ForEach(service.profiles) { profile in
-                    Toggle(isOn: Binding(
-                        get: { profile.isEnabled },
-                        set: { service.setEnabled(profile.id, $0) })) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "doc.text")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(profile.isEnabled ? Color.accentColor : .secondary)
+                            .frame(width: 14)
                         Text(profile.name.isEmpty ? strings.newProfileName : profile.name)
-                            .font(.system(size: 11))
+                            .font(.system(size: 11.5, weight: profile.isEnabled ? .medium : .regular))
                             .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Toggle("", isOn: Binding(
+                            get: { profile.isEnabled },
+                            set: { service.setEnabled(profile.id, $0) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .disabled(service.isWorking)
                     }
-                    .toggleStyle(.checkbox)
-                    .controlSize(.small)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .panelCard()
         }
-    }
-
-    private var actions: some View {
-        HStack(spacing: 8) {
-            Menu {
-                if service.backups.isEmpty {
-                    Text(strings.noBackups)
-                } else {
-                    ForEach(service.backups) { backup in
-                        Button(backupTitle(backup)) { pendingRestore = backup }
-                    }
-                }
-            } label: {
-                Image(systemName: "clock.arrow.circlepath")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .frame(width: 26)
-            .disabled(service.backups.isEmpty || service.isWorking)
-            .help(strings.restore)
-
-            Spacer()
-
-            Button {
-                service.apply()
-            } label: {
-                Text(service.isWorking ? strings.applying : strings.apply)
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .disabled(service.isWorking || !HostsProfilesSupport.validate(service.enabledProfiles).isEmpty)
-        }
-    }
-
-    private func backupTitle(_ backup: HostsBackup) -> String {
-        let reason = backup.wasApply ? strings.reasonApply : strings.reasonRestore
-        let stamp = backup.modifiedAt.formatted(date: .numeric, time: .shortened)
-        return "\(stamp) · \(reason)"
     }
 
     private func failureText(_ failure: HostsProfilesFailure) -> String? {
