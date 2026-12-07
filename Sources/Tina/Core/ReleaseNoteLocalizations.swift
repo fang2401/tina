@@ -52,6 +52,12 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.14.0
+        "Persist your Menu Bar Organizer layout across restarts and toggles with a drag-and-drop Visible, Hidden, and Always Hidden editor in Settings.": "菜单栏图标整理支持在设置中通过拖拽可视化编辑常显、隐藏与始终隐藏区，并持久化保存布局配置，关闭再开启或重启后自动恢复。",
+        "Customize the Menu Bar Organizer toggle icon with arrow, ellipsis, dot, or any SF Symbol.": "菜单栏图标整理的折叠开关图标支持自定义为箭头、省略号、圆点或任意 SF Symbol。",
+        "Brightened the Apple menu logo presets and switched its Settings row icon to the Apple logo.": "优化了 Apple 菜单标志内置样式的配色亮度，并将设置项图标更换为 Apple 标志。",
+        "Clicking Show Tina’s icon no longer rebuilds an already-visible status item or breaks Menu Bar Organizer layout validation.": "点击「显示 Tina 图标」不再无条件重建已可见的状态栏图标，避免破坏菜单栏图标整理的分隔线布局。",
+
         // 3.13.0
         "Search the Features page by name or description and open matching settings.": "在「功能」页面按名称或说明搜索，并打开匹配的设置。",
         "Finder’s New File toolbar button opens a folder chooser so you can confirm where the document goes.": "点击 Finder 工具栏中的「新建文件」会打开文件夹选择器，供你确认文档的保存位置。",
@@ -210,6 +216,12 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.14.0
+        "Persist your Menu Bar Organizer layout across restarts and toggles with a drag-and-drop Visible, Hidden, and Always Hidden editor in Settings.": "選單列圖示整理支援在設定中透過拖曳視覺化編輯常顯、隱藏與永遠隱藏區，並持久保存版面設定，關閉再開啟或重新啟動後自動還原。",
+        "Customize the Menu Bar Organizer toggle icon with arrow, ellipsis, dot, or any SF Symbol.": "選單列圖示整理的收合開關圖示支援自訂為箭頭、省略號、圓點或任一 SF Symbol。",
+        "Brightened the Apple menu logo presets and switched its Settings row icon to the Apple logo.": "最佳化 Apple 選單標誌內建樣式的配色亮度，並將設定項目圖示改為 Apple 標誌。",
+        "Clicking Show Tina’s icon no longer rebuilds an already-visible status item or breaks Menu Bar Organizer layout validation.": "按一下「顯示 Tina 圖示」不再無條件重建已可見的狀態列圖示，避免破壞選單列圖示整理的分隔線版面。",
+
         // 3.13.0
         "Search the Features page by name or description and open matching settings.": "在「功能」頁面依名稱或說明搜尋，並開啟相符的設定。",
         "Finder’s New File toolbar button opens a folder chooser so you can confirm where the document goes.": "點一下 Finder 工具列中的「新增檔案」會開啟資料夾選擇器，讓你確認文件的儲存位置。",

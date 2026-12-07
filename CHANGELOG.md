@@ -42,6 +42,18 @@ here before the version in `Resources/Info.plist` is bumped.
 - Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range, and Run Again uses the files shown there. Thanks to @xandev641.
 - A resting Dynamic Island lets menu bar items receive their clicks and drags, including on displays that show a copy of the island. Thanks to @qfmmx.
 
+## [3.14.0] - 2026-12-07
+
+### Added
+- Persist your Menu Bar Organizer layout across restarts and toggles with a drag-and-drop Visible, Hidden, and Always Hidden editor in Settings.
+- Customize the Menu Bar Organizer toggle icon with arrow, ellipsis, dot, or any SF Symbol.
+
+### Changed
+- Brightened the Apple menu logo presets and switched its Settings row icon to the Apple logo.
+
+### Fixed
+- Clicking Show Tina’s icon no longer rebuilds an already-visible status item or breaks Menu Bar Organizer layout validation.
+
 ## [3.13.0] - 2026-12-06
 
 ### Added
