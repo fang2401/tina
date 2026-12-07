@@ -202,6 +202,90 @@ enum HostsProfilesTests {
                 && HostsProfilesSupport.decodeProfiles("not json").isEmpty,
                      "missing or corrupt stored data reads as an empty list")
 
+        // MARK: Editor syntax analysis, stats and comment toggling
+
+        let sampleHosts = """
+        # System header
+        127.0.0.1 localhost
+        fe80::1%lo0 scoped.local # inline
+        \(HostsProfilesSupport.managedBlockStart)
+        # === Local ===
+        10.0.0.2 api.local
+        \(HostsProfilesSupport.managedBlockEnd)
+        """
+        let analysis = HostsProfilesSupport.analyzeSyntax(in: sampleHosts, highlightInvalid: true)
+        let nsSample = sampleHosts as NSString
+        let kindsAndTexts = analysis.tokens.map { ($0.kind, nsSample.substring(with: $0.range)) }
+        suite.expect(kindsAndTexts.contains(where: { $0.0 == .comment && $0.1 == "# System header" }),
+                     "full-line comments tokenize as comments")
+        suite.expect(kindsAndTexts.contains(where: { $0.0 == .address && $0.1 == "127.0.0.1" }),
+                     "IPv4 addresses tokenize as addresses")
+        suite.expect(kindsAndTexts.contains(where: { $0.0 == .hostname && $0.1 == "localhost" }),
+                     "host names tokenize as hostnames")
+        suite.expect(kindsAndTexts.contains(where: { $0.0 == .address && $0.1 == "fe80::1%lo0" }),
+                     "scoped IPv6 addresses tokenize as addresses")
+        suite.expect(kindsAndTexts.contains(where: { $0.0 == .comment && $0.1 == "# inline" }),
+                     "inline comments tokenize as comments")
+        suite.expect(kindsAndTexts.contains(where: { $0.0 == .managedStart }),
+                     "managed block start marker is detected")
+        suite.expect(kindsAndTexts.contains(where: { $0.0 == .managedEnd }),
+                     "managed block end marker is detected")
+        suite.expect(kindsAndTexts.contains(where: { $0.0 == .profileHeader && $0.1 == "# === Local ===" }),
+                     "profile section headers tokenize distinctly")
+        suite.expect(analysis.managedMarkers.map(\.boundary) == [.start, .end],
+                     "managed boundary lines record start and end markers in order")
+
+        let invalidSyntax = HostsProfilesSupport.analyzeSyntax(in: "999.1.1.1 bad/host\n", highlightInvalid: true)
+        suite.expect(invalidSyntax.tokens.filter { $0.kind == .invalid }.count == 2,
+                     "invalid addresses and invalid host names highlight as invalid in edit mode")
+        let readOnlySyntax = HostsProfilesSupport.analyzeSyntax(in: "999.1.1.1 bad/host\n", highlightInvalid: false)
+        suite.expect(readOnlySyntax.tokens.filter { $0.kind == .invalid }.isEmpty,
+                     "read-only mode does not underline invalid tokens")
+
+        let switchHostsSample = "# --- SWITCHHOSTS_CONTENT_START ---\n127.0.0.1 demo.local\n# --- SWITCHHOSTS_CONTENT_END ---\n"
+        let switchAnalysis = HostsProfilesSupport.analyzeSyntax(in: switchHostsSample, highlightInvalid: false)
+        suite.expect(switchAnalysis.managedMarkers.map(\.boundary) == [.start, .end],
+                     "SwitchHosts managed markers are also recognized in system hosts view")
+
+        let stats = HostsProfilesSupport.documentStats(for: sampleHosts)
+        suite.expect(stats.lineCount == 7 && stats.entryCount == 3 && stats.byteCount == sampleHosts.utf8.count,
+                     "document stats count lines, active mapping entries and UTF-8 bytes")
+        suite.expect(HostsProfilesSupport.documentStats(for: "").lineCount == 1,
+                     "an empty document still reports line 1")
+        suite.expect(HostsProfilesSupport.formattedByteCount(852) == "852 B",
+                     "small byte counts format as bytes")
+        suite.expect(HostsProfilesSupport.formattedByteCount(2048) == "2.0 KB",
+                     "kilobyte counts format cleanly")
+
+        // Comment toggling
+        let singleComment = HostsProfilesSupport.togglingComments(
+            in: "127.0.0.1 api.local\n",
+            selection: NSRange(location: 4, length: 0))
+        suite.expect(singleComment?.replacement == "# 127.0.0.1 api.local\n"
+                && singleComment?.selection == NSRange(location: 6, length: 0),
+                     "toggling comment prefixes an active line and shifts the caret")
+
+        let singleUncomment = HostsProfilesSupport.togglingComments(
+            in: "  # 127.0.0.1 api.local\n",
+            selection: NSRange(location: 6, length: 0))
+        suite.expect(singleUncomment?.replacement == "  127.0.0.1 api.local\n"
+                && singleUncomment?.selection == NSRange(location: 4, length: 0),
+                     "toggling comment removes '# ' while keeping indentation")
+
+        let mixedBlock = "# 127.0.0.1 a.local\n127.0.0.1 b.local\n"
+        let commentMixed = HostsProfilesSupport.togglingComments(
+            in: mixedBlock,
+            selection: NSRange(location: 0, length: (mixedBlock as NSString).length))
+        suite.expect(commentMixed?.replacement == "# # 127.0.0.1 a.local\n# 127.0.0.1 b.local\n",
+                     "a mixed selection comments every non-empty line")
+
+        let allCommented = "# 127.0.0.1 a.local\n\n#127.0.0.1 b.local\n"
+        let uncommentAll = HostsProfilesSupport.togglingComments(
+            in: allCommented,
+            selection: NSRange(location: 0, length: (allCommented as NSString).length))
+        suite.expect(uncommentAll?.replacement == "127.0.0.1 a.local\n\n127.0.0.1 b.local\n",
+                     "when all non-empty lines are commented, toggling uncomments both '# ' and '#' and keeps blank lines")
+
         // MARK: Copy
 
         var fields = 0
