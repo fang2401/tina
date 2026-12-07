@@ -379,16 +379,16 @@ enum HostsProfilesSupport {
                              byteCount: text.utf8.count)
     }
 
-    static func formattedByteCount(_ bytes: Int) -> String {
+    static func formattedByteCount(_ bytes: Int, locale: Locale = Locale(identifier: "en_US_POSIX")) -> String {
         if bytes < 1024 {
             return "\(bytes) B"
         }
         let kb = Double(bytes) / 1024.0
         if kb < 1024.0 {
-            return String(format: "%.1f KB", kb)
+            return String(format: "%.1f KB", locale: locale, kb)
         }
         let mb = kb / 1024.0
-        return String(format: "%.1f MB", mb)
+        return String(format: "%.1f MB", locale: locale, mb)
     }
 
     /// Produces UTF-16 `NSRange` tokens suitable for `NSTextStorage` syntax
