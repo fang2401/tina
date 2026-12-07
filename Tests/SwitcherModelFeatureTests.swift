@@ -3326,6 +3326,18 @@ enum SwitcherModelFeatureTests {
             suite.expect(!StatusItemPlacementSupport.shouldKeepWaitingForSettlement(
                         isOnScreen: true, isSettling: false, settlingGraceLeft: 3),
                    "an on-screen icon does not keep waiting")
+            suite.expect(StatusItemPlacementSupport.reshowAction(isOnScreen: true, wasHiddenByPreference: false, organizerCollapsed: true) == .keepExisting
+                         && StatusItemPlacementSupport.reshowAction(isOnScreen: true, wasHiddenByPreference: true, organizerCollapsed: true) == .keepExisting,
+                   "an already-visible icon keeps its existing item and leaves a collapsed organizer untouched")
+            suite.expect(StatusItemPlacementSupport.reshowAction(isOnScreen: false, wasHiddenByPreference: true, organizerCollapsed: true) == .waitForVisibilityRestore,
+                   "clearing a hide-icon preference waits for visibility restoration before expanding or rebuilding")
+            suite.expect(StatusItemPlacementSupport.reshowAction(isOnScreen: false, wasHiddenByPreference: false, organizerCollapsed: true) == .revealOrganizerThenCheck,
+                   "a missing icon expands a collapsed organizer first before recreating the status item")
+            suite.expect(StatusItemPlacementSupport.reshowAction(isOnScreen: false, wasHiddenByPreference: false, organizerCollapsed: false) == .recreate,
+                   "a genuinely missing icon with no organizer or hide preference proceeds to rebuild")
+            statusDefaults.set(42.0, forKey: StatusItemPlacementSupport.preferredPositionKey(for: StatusItemPlacementSupport.mainAutosaveName(in: statusDefaults)))
+            suite.expect(StatusItemPlacementSupport.hasSavedPreferredPosition(in: statusDefaults),
+                   "saved preferred position is detected for the active placement generation")
             statusDefaults.removePersistentDomain(forName: statusPlacementSuite)
         }
 

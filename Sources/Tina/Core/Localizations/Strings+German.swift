@@ -963,7 +963,7 @@ extension Strings {
         updateShowcaseMessage: "Sieh dir kurz die wichtigsten Verbesserungen in diesem Update an.",
         updateShowcaseUnavailable: "Das Video konnte gerade nicht geladen werden. Du kannst trotzdem fortfahren.",
         updateShowcaseRestart: "Zum Anfang",
-        showMenuBarIcon: "Menüleistensymbol anzeigen",
+        showMenuBarIcon: "Tina-Symbol anzeigen",
         menuBarIconStillHiddenTitle: "Das Symbol ist weiterhin verborgen",
         menuBarIconStillHiddenBody: "Das Symbol wurde neu aufgebaut, aber macOS hat ihm keinen sichtbaren Platz gegeben. In der Menüleiste ist vermutlich kein Platz mehr: Entferne einige Menüleisten-Symbole (oder schließe Apps mit langen Menüs) und versuche es erneut.",
         menuBarIconManagerHintFormat: "%@ läuft und hält das Symbol womöglich in seinem verborgenen Bereich. Suche Tina dort, oder stelle %@ so ein, dass Tina immer angezeigt wird.",

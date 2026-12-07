@@ -963,7 +963,7 @@ extension Strings {
         updateShowcaseMessage: "このアップデートの主な改善点を短いプレビューで確認できます。",
         updateShowcaseUnavailable: "今は動画を読み込めません。続けることはできます。",
         updateShowcaseRestart: "最初に戻る",
-        showMenuBarIcon: "メニューバーにアイコンを表示",
+        showMenuBarIcon: "Tina アイコンを表示",
         menuBarIconStillHiddenTitle: "アイコンはまだ隠れています",
         menuBarIconStillHiddenBody: "アイコンを作り直しましたが、macOS が表示できる場所を割り当てませんでした。メニューバーに空きがない可能性が高いので、メニューバーのアイコンをいくつか減らす（またはメニューの長いアプリを閉じる）してから、もう一度お試しください。",
         menuBarIconManagerHintFormat: "%@ が起動中で、アイコンを隠しセクションにしまっている可能性があります。そこで Tina を探すか、%@ で Tina を常に表示する設定にしてください。",

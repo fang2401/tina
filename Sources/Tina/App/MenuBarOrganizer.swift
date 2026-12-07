@@ -14,6 +14,12 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     @Published private(set) var mode: MenuBarOrganizerMode = .all
     @Published private(set) var issue: MenuBarOrganizerIssue?
     @Published private(set) var isEnabled = false
+    @Published private(set) var savedLayout = MenuBarOrganizerSavedLayout()
+    @Published private(set) var liveItemIDs: Set<String> = []
+    @Published private(set) var itemPreviews: [String: NSImage] = [:]
+    @Published private(set) var isApplyingLayout = false
+    @Published private(set) var isRefreshingLayout = false
+    @Published private(set) var layoutNotice: MenuBarOrganizerLayoutNotice?
     var protectedButton: (() -> NSStatusBarButton?)?
 
     private let defaults = UserDefaults.standard
@@ -32,6 +38,10 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     private var finishTermination: (() -> Void)?
     private var terminationTimer: Timer?
     private var floatingRequest: FloatingRequest?
+    private let layoutApplier = MenuBarOrganizerLayoutApplier()
+    private var layoutTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
+    private var lastStoredLayoutRaw: String?
 
     private struct FloatingRequest: Equatable {
         let displayID: CGDirectDisplayID
@@ -85,6 +95,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         running = false
         observers.removeAll()
         hotkey.unregister()
+        cancelLayoutWork()
         // Keep the compact items installed until AppKit tears down on quit,
         // so it can preserve their native autosave positions.
         showAll()
@@ -109,8 +120,37 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         apply(.all)
     }
 
+    /// Reinstalls the organizer's own status items after Tina's main status
+    /// item was recreated, so macOS appends the dividers to the left of a
+    /// newly created Tina icon instead of stranding Tina in the hidden area.
+    func reinstallAfterProtectedItemRecovery(resetPositions: Bool) {
+        guard running, isEnabled else { return }
+        showAll()
+        let items = [alwaysHiddenDivider, hiddenDivider, control].compactMap { $0 }
+        alwaysHiddenDivider = nil
+        hiddenDivider = nil
+        control = nil
+        items.forEach(NSStatusBar.system.removeStatusItem)
+        if resetPositions {
+            for suffix in ["Control", "Hidden", "AlwaysHidden"] {
+                let name = "TinaMenuBarOrganizer.\(suffix)"
+                defaults.removeObject(forKey: StatusItemPlacementSupport.preferredPositionKey(for: name))
+                defaults.removeObject(forKey: "NSStatusItem Visible \(name)")
+                defaults.removeObject(forKey: "NSStatusItem VisibleCC \(name)")
+            }
+        }
+        control = makeItem("Control", length: NSStatusItem.squareLength)
+        hiddenDivider = makeItem("Hidden", length: Self.dividerWidth)
+        alwaysHiddenDivider = makeItem("AlwaysHidden", length: Self.dividerWidth)
+        control?.button?.target = self
+        control?.button?.action = #selector(controlClicked)
+        issue = nil
+        updateLabels()
+    }
+
     func syncWithPreferences() {
         guard running else { return }
+        reloadSavedLayoutIfNeeded()
         let wantsOrganizer = AppFeature.menuBarOrganizer.isAvailable && defaults.bool(forKey: DefaultsKey.menuBarOrganizerEnabled)
         let shouldInstall = wantsOrganizer && MenuBarOrganizerLayout.supportsNativeLayout
         if let temporaryItem, !shouldInstall || !defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar) {
@@ -139,7 +179,13 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                 alwaysHiddenDivider = makeItem("AlwaysHidden", length: Self.dividerWidth)
                 control?.button?.target = self
                 control?.button?.action = #selector(controlClicked)
+                isEnabled = true
+                updateLabels()
+                scheduleAutoRestoreSavedLayout()
+                return
             } else {
+                cancelLayoutWork()
+                snapshotBeforeDisablingIfValid()
                 showAll()
                 let items = [alwaysHiddenDivider, hiddenDivider, control].compactMap { $0 }
                 alwaysHiddenDivider = nil
@@ -147,6 +193,8 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                 control = nil
                 items.forEach(NSStatusBar.system.removeStatusItem)
                 issue = nil
+                layoutNotice = nil
+                liveItemIDs = []
             }
             isEnabled = install
         }
@@ -359,8 +407,9 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         let text = MenuBarOrganizerStrings(L10n.shared.language)
         let collapsed = mode == .normalHidden
         let action = collapsed ? text.showHidden : text.hideHidden
-        control?.button?.image = NSImage(systemSymbolName: collapsed ? "chevron.left" : "chevron.right",
-                                         accessibilityDescription: action)
+        let iconChoice = defaults.string(forKey: DefaultsKey.menuBarOrganizerControlIcon)
+        control?.button?.image = MenuBarOrganizerControlIcon.image(for: iconChoice, collapsed: collapsed,
+                                                                   accessibilityDescription: action)
         control?.button?.toolTip = action
         control?.button?.setAccessibilityLabel(action)
         hiddenDivider?.button?.title = collapsed ? "" : "│"
@@ -412,5 +461,237 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                                       control: controlFrame, hiddenDivider: dividerFrame,
                                       alwaysHiddenDivider: alwaysHiddenDivider?.button?.window?.frame,
                                       protectedItem: protectedFrame)
+    }
+
+    // MARK: - Persistent Layout Configuration
+
+    func refreshLayoutEditor() {
+        guard running, isEnabled else {
+            reloadSavedLayoutIfNeeded()
+            populateOfflinePreviews(for: savedLayout)
+            return
+        }
+        reloadSavedLayoutIfNeeded()
+        refreshTask?.cancel()
+        isRefreshingLayout = true
+        refreshTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.isRefreshingLayout = false }
+            guard let anchors = self.makeLayoutAnchors(),
+                  let capture = await MenuBarOrganizerLayoutApplier.captureLive(anchors: anchors,
+                                                                                 captureWindowImages: true),
+                  !Task.isCancelled else {
+                self.populateOfflinePreviews(for: self.savedLayout)
+                return
+            }
+            let liveIDs = Set(capture.classified.map(\.saved.id))
+            let reconciled = self.savedLayout.isEmpty
+                ? capture.snapshot
+                : self.savedLayout.reconcilingWithLive(capture.snapshot)
+            self.liveItemIDs = liveIDs
+            var mergedPreviews = self.itemPreviews
+            for (id, image) in capture.previews {
+                mergedPreviews[id] = image
+            }
+            self.itemPreviews = mergedPreviews
+            self.populateOfflinePreviews(for: reconciled)
+            if self.savedLayout != reconciled {
+                self.savedLayout = reconciled
+            }
+        }
+    }
+
+    func syncLayoutFromMenuBar() {
+        guard running, isEnabled else { return }
+        refreshTask?.cancel()
+        isRefreshingLayout = true
+        layoutNotice = nil
+        refreshTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.isRefreshingLayout = false }
+            guard let anchors = self.makeLayoutAnchors(),
+                  let capture = await MenuBarOrganizerLayoutApplier.captureLive(anchors: anchors,
+                                                                                 captureWindowImages: true),
+                  !Task.isCancelled else {
+                self.layoutNotice = .layoutUnavailable
+                return
+            }
+            let merged = self.savedLayout.mergingLiveSnapshot(capture.snapshot)
+            self.liveItemIDs = Set(capture.classified.map(\.saved.id))
+            var mergedPreviews = self.itemPreviews
+            for (id, image) in capture.previews {
+                mergedPreviews[id] = image
+            }
+            self.itemPreviews = mergedPreviews
+            self.populateOfflinePreviews(for: merged)
+            self.persistLayout(merged)
+        }
+    }
+
+    func moveLayoutItem(_ itemID: String, to section: MenuBarOrganizerSection, before targetID: String? = nil) {
+        let updated = savedLayout.moving(itemID: itemID, to: section, before: targetID)
+        guard updated != savedLayout else { return }
+        persistLayout(updated)
+        applySavedLayout(collapseIfHidden: false)
+    }
+
+    func shiftLayoutItem(_ itemID: String, by delta: Int) {
+        let updated = savedLayout.shifting(itemID: itemID, by: delta)
+        guard updated != savedLayout else { return }
+        persistLayout(updated)
+        applySavedLayout(collapseIfHidden: false)
+    }
+
+    func removeOfflineLayoutItem(_ itemID: String) {
+        let updated = savedLayout.removing(itemID: itemID)
+        guard updated != savedLayout else { return }
+        persistLayout(updated)
+    }
+
+    func clearSavedLayout() {
+        layoutTask?.cancel()
+        layoutTask = nil
+        isApplyingLayout = false
+        layoutNotice = nil
+        persistLayout(MenuBarOrganizerSavedLayout())
+        refreshLayoutEditor()
+    }
+
+    func applySavedLayout(collapseIfHidden: Bool = false) {
+        guard running, isEnabled, !savedLayout.isEmpty else { return }
+        guard MenuBarOrganizerLayoutApplier.canMoveItems else {
+            layoutNotice = .missingPermission
+            return
+        }
+        layoutTask?.cancel()
+        isApplyingLayout = true
+        layoutNotice = nil
+        let target = savedLayout
+        layoutTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.isApplyingLayout = false }
+            let previousMode = self.mode
+            if previousMode != .all {
+                self.showAll()
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            guard !Task.isCancelled, self.running, self.isEnabled else { return }
+            guard let anchors = self.makeLayoutAnchors() else {
+                self.layoutNotice = .layoutUnavailable
+                return
+            }
+            let outcome = await self.layoutApplier.apply(desired: target, anchors: anchors)
+            guard !Task.isCancelled else { return }
+            switch outcome {
+            case .applied:
+                self.layoutNotice = nil
+            case .missingPermission:
+                self.layoutNotice = .missingPermission
+            case .layoutUnavailable:
+                self.layoutNotice = .layoutUnavailable
+            case .partial:
+                self.layoutNotice = .partialApply
+            case .cancelled:
+                return
+            }
+            if previousMode != .all {
+                self.setHiding(previousMode)
+            } else if collapseIfHidden, target.hasHiddenItems, self.layout()?.canKeep(.all) == true {
+                self.setHiding(.normalHidden)
+            }
+            self.refreshLayoutEditor()
+        }
+    }
+
+    private func scheduleAutoRestoreSavedLayout() {
+        reloadSavedLayoutIfNeeded()
+        guard !savedLayout.isEmpty, MenuBarOrganizerLayoutApplier.canMoveItems else { return }
+        layoutTask?.cancel()
+        layoutTask = Task { [weak self] in
+            // Wait for AppKit to settle the freshly installed dividers before
+            // moving items relative to them.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self, self.running, self.isEnabled, !self.savedLayout.isEmpty else { return }
+            self.applySavedLayout(collapseIfHidden: true)
+        }
+    }
+
+    private func snapshotBeforeDisablingIfValid() {
+        guard layout()?.canKeep(mode) == true,
+              let anchors = makeLayoutAnchors(),
+              let windows = MenuBarOrganizerFloatingItems.windows() else { return }
+        let bundles = MenuBarOrganizerLayoutApplier.bundleIDMap(for: windows)
+        let classified = MenuBarOrganizerLayoutPlanner.classify(
+            windows: windows, bundleIDs: bundles, ownerPID: anchors.ownerPID,
+            hiddenDivider: anchors.hiddenDivider, alwaysHiddenDivider: anchors.alwaysHiddenDivider,
+            menuBar: anchors.menuBar
+        )
+        guard !classified.isEmpty else { return }
+        let snapshot = MenuBarOrganizerLayoutPlanner.snapshot(from: classified)
+        let merged = savedLayout.mergingLiveSnapshot(snapshot)
+        persistLayout(merged)
+    }
+
+    private func cancelLayoutWork() {
+        layoutTask?.cancel()
+        layoutTask = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        layoutApplier.flushPendingMouseUp()
+        isApplyingLayout = false
+        isRefreshingLayout = false
+    }
+
+    private func reloadSavedLayoutIfNeeded() {
+        let raw = defaults.string(forKey: DefaultsKey.menuBarOrganizerLayout) ?? ""
+        guard raw != lastStoredLayoutRaw else { return }
+        lastStoredLayoutRaw = raw
+        savedLayout = MenuBarOrganizerSavedLayout.decode(raw)
+    }
+
+    private func persistLayout(_ layout: MenuBarOrganizerSavedLayout) {
+        let encoded = layout.encode()
+        lastStoredLayoutRaw = encoded
+        savedLayout = layout
+        if defaults.string(forKey: DefaultsKey.menuBarOrganizerLayout) != encoded {
+            defaults.set(encoded, forKey: DefaultsKey.menuBarOrganizerLayout)
+        }
+    }
+
+    private func populateOfflinePreviews(for layout: MenuBarOrganizerSavedLayout) {
+        var updated = itemPreviews
+        var changed = false
+        for item in layout.visible + layout.hidden + layout.alwaysHidden where updated[item.id] == nil {
+            if let icon = MenuBarOrganizerLayoutApplier.appIcon(bundleID: item.identity.bundleID, pid: nil) {
+                updated[item.id] = icon
+                changed = true
+            }
+        }
+        if changed { itemPreviews = updated }
+    }
+
+    private func makeLayoutAnchors() -> MenuBarOrganizerLayoutApplier.Anchors? {
+        guard running, isEnabled,
+              let controlWindow = control?.button?.window, controlWindow.windowNumber > 0,
+              let anchor = control?.button?.window?.frame,
+              let screen = controlWindow.screen ?? NSScreen.screens.first(where: {
+                  $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY))
+              }),
+              let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
+              let hiddenID = hiddenDivider?.button?.window?.windowNumber, hiddenID > 0,
+              let alwaysID = alwaysHiddenDivider?.button?.window?.windowNumber, alwaysID > 0 else {
+            return nil
+        }
+        let display = CGDisplayBounds(displayID)
+        let bar = CGRect(x: display.minX, y: display.minY + screen.frame.maxY - anchor.maxY,
+                         width: display.width, height: anchor.height)
+        return MenuBarOrganizerLayoutApplier.Anchors(
+            control: CGWindowID(controlWindow.windowNumber),
+            hiddenDivider: CGWindowID(hiddenID),
+            alwaysHiddenDivider: CGWindowID(alwaysID),
+            menuBar: bar,
+            ownerPID: getpid(),
+            scale: screen.backingScaleFactor
+        )
     }
 }

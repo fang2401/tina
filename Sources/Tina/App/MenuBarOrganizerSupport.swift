@@ -1,7 +1,91 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import CoreGraphics
+
+enum MenuBarOrganizerControlIcon: String, CaseIterable, Identifiable {
+    case chevron = ""
+    case chevronDouble = "chevron.2"
+    case arrow = "arrow"
+    case chevronCircle = "chevron.circle"
+    case ellipsis = "ellipsis"
+    case ellipsisCircle = "ellipsis.circle"
+    case dot = "dot"
+    case lines = "line.3.horizontal"
+    case diamond = "diamond.fill"
+    case sparkle = "sparkle"
+    case grid = "square.grid.2x2"
+
+    var id: String { rawValue }
+
+    /// Presets shown in Settings; directional shapes flip between collapsed
+    /// and expanded states while symmetrical shapes stay constant.
+    func symbolName(collapsed: Bool) -> String {
+        switch self {
+        case .chevron: return collapsed ? "chevron.left" : "chevron.right"
+        case .chevronDouble: return collapsed ? "chevron.left.2" : "chevron.right.2"
+        case .arrow: return collapsed ? "arrow.left" : "arrow.right"
+        case .chevronCircle: return collapsed ? "chevron.left.circle" : "chevron.right.circle"
+        case .ellipsis: return "ellipsis"
+        case .ellipsisCircle: return "ellipsis.circle"
+        case .dot: return "circle.fill"
+        case .lines: return "line.3.horizontal"
+        case .diamond: return "diamond.fill"
+        case .sparkle: return "sparkle"
+        case .grid: return "square.grid.2x2"
+        }
+    }
+
+    var symbolConfiguration: NSImage.SymbolConfiguration? {
+        switch self {
+        case .dot:
+            return NSImage.SymbolConfiguration(pointSize: 7, weight: .bold)
+        case .diamond:
+            return NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
+        default:
+            return nil
+        }
+    }
+
+    static func sanitized(_ rawValue: String?) -> String {
+        let trimmed = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed == "chevron" ? "" : trimmed
+    }
+
+    static func preset(for rawValue: String?) -> Self? {
+        let key = sanitized(rawValue)
+        return Self(rawValue: key)
+    }
+
+    static func customSymbolName(for rawValue: String?) -> String {
+        let key = sanitized(rawValue)
+        guard !key.isEmpty, Self(rawValue: key) == nil else { return "" }
+        return key
+    }
+
+    static func resolvedSymbolName(for rawValue: String?, collapsed: Bool,
+                                   exists: (String) -> Bool = { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil }) -> String {
+        let key = sanitized(rawValue)
+        if let preset = Self(rawValue: key) {
+            let candidate = preset.symbolName(collapsed: collapsed)
+            return exists(candidate) ? candidate : Self.chevron.symbolName(collapsed: collapsed)
+        }
+        return exists(key) ? key : Self.chevron.symbolName(collapsed: collapsed)
+    }
+
+    static func image(for rawValue: String?, collapsed: Bool, accessibilityDescription: String?) -> NSImage? {
+        let key = sanitized(rawValue)
+        let symbolName = resolvedSymbolName(for: key, collapsed: collapsed)
+        guard let base = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityDescription) else {
+            return nil
+        }
+        if let preset = Self(rawValue: key), let config = preset.symbolConfiguration {
+            return base.withSymbolConfiguration(config) ?? base
+        }
+        return base
+    }
+}
 
 enum MenuBarOrganizerMode: Equatable {
     case all
@@ -71,5 +155,398 @@ struct MenuBarOrganizerLayout {
         !frame.isEmpty && frame.maxX.isFinite && frame.minY.isFinite && frame.maxY.isFinite
             && frame.maxX > area.minX && frame.maxX <= area.maxX
             && frame.minY >= area.minY && frame.maxY <= area.maxY
+    }
+}
+
+enum MenuBarOrganizerSection: String, Codable, CaseIterable, Identifiable, Sendable {
+    case visible
+    case hidden
+    case alwaysHidden
+
+    var id: String { rawValue }
+}
+
+/// Cross-launch identity for a menu bar status item. Combines the owning
+/// bundle (or process name), the static CGWindow title when available, and a
+/// left-to-right index to distinguish multiple items from the same app.
+struct MenuBarOrganizerItemID: Codable, Hashable, Sendable {
+    let bundleID: String
+    let itemName: String
+    let occurrence: Int
+
+    var storageID: String { "\(bundleID)|\(itemName)|\(occurrence)" }
+}
+
+struct MenuBarOrganizerSavedItem: Codable, Equatable, Identifiable, Sendable {
+    let identity: MenuBarOrganizerItemID
+    let displayName: String
+
+    var id: String { identity.storageID }
+}
+
+/// Persisted menu bar arrangement across the three organizer sections.
+/// Items within each section are stored in left-to-right display order.
+struct MenuBarOrganizerSavedLayout: Codable, Equatable, Sendable {
+    static let currentVersion = 1
+
+    var version: Int = currentVersion
+    var visible: [MenuBarOrganizerSavedItem] = []
+    var hidden: [MenuBarOrganizerSavedItem] = []
+    var alwaysHidden: [MenuBarOrganizerSavedItem] = []
+
+    var isEmpty: Bool {
+        visible.isEmpty && hidden.isEmpty && alwaysHidden.isEmpty
+    }
+
+    var totalItemCount: Int {
+        visible.count + hidden.count + alwaysHidden.count
+    }
+
+    var hasHiddenItems: Bool {
+        !hidden.isEmpty || !alwaysHidden.isEmpty
+    }
+
+    func items(in section: MenuBarOrganizerSection) -> [MenuBarOrganizerSavedItem] {
+        switch section {
+        case .visible: return visible
+        case .hidden: return hidden
+        case .alwaysHidden: return alwaysHidden
+        }
+    }
+
+    mutating func setItems(_ items: [MenuBarOrganizerSavedItem], in section: MenuBarOrganizerSection) {
+        switch section {
+        case .visible: visible = items
+        case .hidden: hidden = items
+        case .alwaysHidden: alwaysHidden = items
+        }
+    }
+
+    func section(for itemID: String) -> MenuBarOrganizerSection? {
+        if visible.contains(where: { $0.id == itemID }) { return .visible }
+        if hidden.contains(where: { $0.id == itemID }) { return .hidden }
+        if alwaysHidden.contains(where: { $0.id == itemID }) { return .alwaysHidden }
+        return nil
+    }
+
+    func item(withID itemID: String) -> MenuBarOrganizerSavedItem? {
+        (visible + hidden + alwaysHidden).first { $0.id == itemID }
+    }
+
+    func moving(itemID: String, to targetSection: MenuBarOrganizerSection,
+                before targetItemID: String? = nil) -> Self {
+        guard let item = item(withID: itemID) else { return self }
+        if let targetItemID, targetItemID == itemID { return self }
+        var copy = removing(itemID: itemID)
+        var target = copy.items(in: targetSection)
+        if let targetItemID, let idx = target.firstIndex(where: { $0.id == targetItemID }) {
+            target.insert(item, at: idx)
+        } else {
+            target.append(item)
+        }
+        copy.setItems(target, in: targetSection)
+        return copy
+    }
+
+    func shifting(itemID: String, by delta: Int) -> Self {
+        guard delta != 0, let currentSection = section(for: itemID) else { return self }
+        var copy = self
+        var list = copy.items(in: currentSection)
+        guard let index = list.firstIndex(where: { $0.id == itemID }) else { return self }
+        let destination = min(max(index + delta, 0), list.count - 1)
+        guard destination != index else { return self }
+        let element = list.remove(at: index)
+        list.insert(element, at: destination)
+        copy.setItems(list, in: currentSection)
+        return copy
+    }
+
+    func removing(itemID: String) -> Self {
+        var copy = self
+        copy.visible.removeAll { $0.id == itemID }
+        copy.hidden.removeAll { $0.id == itemID }
+        copy.alwaysHidden.removeAll { $0.id == itemID }
+        return copy
+    }
+
+    /// Replaces positions of currently running items with the live menu bar
+    /// snapshot while preserving offline items from the prior saved layout.
+    func mergingLiveSnapshot(_ live: Self) -> Self {
+        var result = live
+        let liveIDs = Set((live.visible + live.hidden + live.alwaysHidden).map(\.id))
+        let liveLooseKeys = Set((live.visible + live.hidden + live.alwaysHidden).map {
+            "\($0.identity.bundleID)|\($0.identity.occurrence)"
+        })
+        for section in MenuBarOrganizerSection.allCases {
+            var merged = result.items(in: section)
+            for saved in items(in: section) {
+                let looseKey = "\(saved.identity.bundleID)|\(saved.identity.occurrence)"
+                if !liveIDs.contains(saved.id) && !liveLooseKeys.contains(looseKey) {
+                    merged.append(saved)
+                }
+            }
+            result.setItems(merged, in: section)
+        }
+        return result
+    }
+
+    /// Keeps every saved item in its configured section and order, updates
+    /// matching live display names/identities, and appends newly seen live
+    /// items into their current live section.
+    func reconcilingWithLive(_ live: Self) -> Self {
+        let allLive = MenuBarOrganizerSection.allCases.flatMap { section in
+            live.items(in: section).map { (item: $0, section: section) }
+        }
+        var consumedLive = Set<Int>()
+        var result = Self()
+
+        func matchLiveIndex(for saved: MenuBarOrganizerSavedItem) -> Int? {
+            if let exact = allLive.indices.first(where: { !consumedLive.contains($0) && allLive[$0].item.identity == saved.identity }) {
+                return exact
+            }
+            return allLive.indices.first(where: {
+                !consumedLive.contains($0)
+                    && allLive[$0].item.identity.bundleID == saved.identity.bundleID
+                    && allLive[$0].item.identity.occurrence == saved.identity.occurrence
+            })
+        }
+
+        for section in MenuBarOrganizerSection.allCases {
+            var kept: [MenuBarOrganizerSavedItem] = []
+            var seen = Set<String>()
+            for saved in items(in: section) {
+                if let idx = matchLiveIndex(for: saved) {
+                    consumedLive.insert(idx)
+                    let liveItem = allLive[idx].item
+                    if seen.insert(liveItem.id).inserted {
+                        kept.append(liveItem)
+                    }
+                } else if seen.insert(saved.id).inserted {
+                    kept.append(saved)
+                }
+            }
+            result.setItems(kept, in: section)
+        }
+
+        for idx in allLive.indices where !consumedLive.contains(idx) {
+            let entry = allLive[idx]
+            var target = result.items(in: entry.section)
+            if !target.contains(where: { $0.id == entry.item.id }) {
+                target.append(entry.item)
+                result.setItems(target, in: entry.section)
+            }
+        }
+        return result
+    }
+
+    func encode() -> String {
+        guard !isEmpty else { return "" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(self),
+              let string = String(data: data, encoding: .utf8) else { return "" }
+        return string
+    }
+
+    static func decode(_ raw: String?) -> Self {
+        guard let raw, !raw.isEmpty, let data = raw.data(using: .utf8),
+              var decoded = try? JSONDecoder().decode(Self.self, from: data) else {
+            return Self()
+        }
+        // Deduplicate defensively so malformed backups never double-list an item.
+        var seen = Set<String>()
+        for section in MenuBarOrganizerSection.allCases {
+            let unique = decoded.items(in: section).filter { seen.insert($0.id).inserted }
+            decoded.setItems(unique, in: section)
+        }
+        return decoded
+    }
+}
+
+enum MenuBarOrganizerLayoutNotice: Equatable {
+    case missingPermission
+    case layoutUnavailable
+    case partialApply
+}
+
+/// Pure snapshot classification and move planning for the persistent menu bar
+/// layout. Kept independent of AppKit/CGEvent so unit tests cover every case.
+enum MenuBarOrganizerLayoutPlanner {
+    struct ClassifiedItem: Equatable, Sendable {
+        let saved: MenuBarOrganizerSavedItem
+        let window: MenuBarOrganizerFloatingItems.Window
+        let section: MenuBarOrganizerSection
+    }
+
+    private static let controlCenterBundleID = "com.apple.controlcenter"
+    private static let immovableControlCenterNames: Set<String> = ["Clock", "BentoBox", "BentoBox-0"]
+
+    static func classify(windows: [MenuBarOrganizerFloatingItems.Window],
+                         bundleIDs: [pid_t: String],
+                         ownerPID: pid_t,
+                         hiddenDivider: CGWindowID,
+                         alwaysHiddenDivider: CGWindowID,
+                         menuBar: CGRect) -> [ClassifiedItem] {
+        guard let hidden = windows.first(where: { $0.id == hiddenDivider && $0.pid == ownerPID }),
+              let always = windows.first(where: { $0.id == alwaysHiddenDivider && $0.pid == ownerPID }),
+              matchesMenuBar(hidden.frame, menuBar: menuBar),
+              matchesMenuBar(always.frame, menuBar: menuBar),
+              always.frame.maxX <= hidden.frame.minX + 1 else {
+            return []
+        }
+
+        let candidates = windows.filter { item in
+            guard item.pid > 0, item.pid != ownerPID,
+                  item.frame.width >= 2, item.frame.width <= 512,
+                  matchesMenuBar(item.frame, menuBar: menuBar) else { return false }
+            // Ghost status items parked off-screen at x >= menuBar.minX are not
+            // placed in any organizer section.
+            if !item.onScreen && item.frame.minX >= menuBar.minX - 1 { return false }
+            return true
+        }.sorted { $0.frame.minX < $1.frame.minX }
+
+        let immovableIDs = immovableWindowIDs(in: candidates, bundleIDs: bundleIDs)
+        let movable = candidates.filter { !immovableIDs.contains($0.id) }
+
+        var counts: [String: Int] = [:]
+        var result: [ClassifiedItem] = []
+        for window in movable {
+            let bundle = bundleIDs[window.pid].flatMap { $0.isEmpty ? nil : $0 }
+                ?? (window.owner.isEmpty ? "pid.\(window.pid)" : window.owner)
+            let name = window.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let counterKey = "\(bundle)|\(name)"
+            let occurrence = counts[counterKey, default: 0]
+            counts[counterKey] = occurrence + 1
+
+            let identity = MenuBarOrganizerItemID(bundleID: bundle, itemName: name, occurrence: occurrence)
+            let displayName = displayLabel(owner: window.owner, windowName: name, bundleID: bundle)
+            let section: MenuBarOrganizerSection
+            if window.frame.maxX <= always.frame.minX + 1 {
+                section = .alwaysHidden
+            } else if window.frame.maxX <= hidden.frame.minX + 1 {
+                section = .hidden
+            } else {
+                section = .visible
+            }
+            result.append(ClassifiedItem(
+                saved: MenuBarOrganizerSavedItem(identity: identity, displayName: displayName),
+                window: window,
+                section: section
+            ))
+        }
+        return result
+    }
+
+    static func snapshot(from classified: [ClassifiedItem]) -> MenuBarOrganizerSavedLayout {
+        var layout = MenuBarOrganizerSavedLayout()
+        for entry in classified {
+            var list = layout.items(in: entry.section)
+            list.append(entry.saved)
+            layout.setItems(list, in: entry.section)
+        }
+        return layout
+    }
+
+    /// Matches each item in `desired` to a currently live classified item,
+    /// preferring exact `(bundleID, itemName, occurrence)` matches and falling
+    /// back to `(bundleID, occurrence)` when Screen Recording toggles.
+    static func matchLiveWindows(desired: MenuBarOrganizerSavedLayout,
+                                 classified: [ClassifiedItem]) -> [MenuBarOrganizerSection: [MenuBarOrganizerFloatingItems.Window]] {
+        var used = Set<CGWindowID>()
+        var matched: [MenuBarOrganizerSection: [MenuBarOrganizerFloatingItems.Window]] = [
+            .visible: [], .hidden: [], .alwaysHidden: []
+        ]
+        for section in MenuBarOrganizerSection.allCases {
+            var windows: [MenuBarOrganizerFloatingItems.Window] = []
+            for saved in desired.items(in: section) {
+                let exact = classified.first {
+                    !used.contains($0.window.id) && $0.saved.identity == saved.identity
+                }
+                let fallback = exact ?? classified.first {
+                    !used.contains($0.window.id)
+                        && $0.saved.identity.bundleID == saved.identity.bundleID
+                        && $0.saved.identity.occurrence == saved.identity.occurrence
+                }
+                if let hit = fallback {
+                    used.insert(hit.window.id)
+                    windows.append(hit.window)
+                }
+            }
+            matched[section] = windows
+        }
+        return matched
+    }
+
+    /// Checks whether `item` is already in `sectionBounds` and positioned to
+    /// the left of `anchor` (strictly adjacent for hidden/always-hidden or when
+    /// `requireAdjacent` is true; order-preserving within the visible section
+    /// when `requireAdjacent` is false so items sitting to the right of Tina's
+    /// control icon are not unnecessarily dragged).
+    static func isAlreadyPlaced(_ item: MenuBarOrganizerFloatingItems.Window,
+                                leftOf anchor: MenuBarOrganizerFloatingItems.Window?,
+                                in windows: [MenuBarOrganizerFloatingItems.Window],
+                                sectionBounds: ClosedRange<CGFloat>,
+                                movingAwayIDs: Set<CGWindowID>,
+                                requireAdjacent: Bool) -> Bool {
+        guard item.frame.minX >= sectionBounds.lowerBound - 2,
+              item.frame.maxX <= sectionBounds.upperBound + 2 else { return false }
+        guard let anchor else { return true }
+        guard item.frame.maxX <= anchor.frame.minX + 2 else { return false }
+        guard requireAdjacent else { return true }
+        let between = windows.contains { other in
+            other.id != item.id && other.id != anchor.id
+                && !movingAwayIDs.contains(other.id)
+                && other.frame.width >= 2
+                && abs(other.frame.minY - anchor.frame.minY) <= 2
+                && other.frame.midX > item.frame.maxX - 1
+                && other.frame.midX < anchor.frame.minX + 1
+        }
+        return !between
+    }
+
+    private static func immovableWindowIDs(in candidates: [MenuBarOrganizerFloatingItems.Window],
+                                           bundleIDs: [pid_t: String]) -> Set<CGWindowID> {
+        var excluded = Set<CGWindowID>()
+        let ccWindows = candidates.filter { bundleIDs[$0.pid] == controlCenterBundleID }
+        var namedFound = false
+        for window in ccWindows {
+            let trimmed = window.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                namedFound = true
+                if immovableControlCenterNames.contains(trimmed) || trimmed.hasPrefix("BentoBox") {
+                    excluded.insert(window.id)
+                }
+            }
+        }
+        // Without Screen Recording, Control Center window names are blank;
+        // Clock and Control Center sit at the rightmost two slots and cannot be dragged.
+        if !namedFound {
+            let onScreenCC = ccWindows.filter(\.onScreen).sorted { $0.frame.minX < $1.frame.minX }
+            for immovable in onScreenCC.suffix(2) {
+                excluded.insert(immovable.id)
+            }
+        }
+        return excluded
+    }
+
+    private static func displayLabel(owner: String, windowName: String, bundleID: String) -> String {
+        let cleanOwner = owner.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName = windowName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if bundleID == controlCenterBundleID, !cleanName.isEmpty, !cleanName.hasPrefix("Item-") {
+            return cleanName
+        }
+        if !cleanOwner.isEmpty {
+            return cleanOwner
+        }
+        if !cleanName.isEmpty {
+            return cleanName
+        }
+        return bundleID.components(separatedBy: ".").last ?? bundleID
+    }
+
+    private static func matchesMenuBar(_ frame: CGRect, menuBar: CGRect) -> Bool {
+        !frame.isEmpty && frame.minX.isFinite && frame.maxX.isFinite
+            && abs(frame.minY - menuBar.minY) <= 2
+            && abs(frame.height - menuBar.height) <= 3
     }
 }

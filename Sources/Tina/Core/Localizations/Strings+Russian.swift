@@ -964,7 +964,7 @@ extension Strings {
         updateShowcaseMessage: "Быстро взгляните на главные улучшения этого обновления.",
         updateShowcaseUnavailable: "Сейчас не удалось загрузить видео. Вы всё равно можете продолжить.",
         updateShowcaseRestart: "Начать заново",
-        showMenuBarIcon: "Показывать значок в строке меню",
+        showMenuBarIcon: "Показать значок Tina",
         menuBarIconStillHiddenTitle: "Значок всё ещё скрыт",
         menuBarIconStillHiddenBody: "Значок был создан заново, но macOS не выделила ему видимого места. Скорее всего, в строке меню не хватает места: уберите несколько значков (или закройте приложения с длинными меню) и попробуйте снова.",
         menuBarIconManagerHintFormat: "%@ запущен и, возможно, держит значок в своей скрытой секции. Поищите Tina там или настройте %@ всегда показывать Tina.",

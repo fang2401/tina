@@ -14,23 +14,35 @@ enum AppleMenuLogoArtwork {
         switch style {
         case .rainbow:
             return apple { glyph in
-                let colors: [NSColor] = [.systemGreen, .systemYellow, .systemOrange, .systemRed, .systemPurple, .systemBlue]
-                let height = glyph.height / CGFloat(colors.count)
-                for (index, color) in colors.enumerated() {
-                    color.setFill()
-                    CGRect(x: glyph.minX, y: glyph.maxY - CGFloat(index + 1) * height,
-                           width: glyph.width, height: height).fill(using: .sourceAtop)
+                // Classic rainbow proportions: green covers the leaf and upper
+                // shoulder, followed by five even bands in explicit sRGB so
+                // light/dark appearance does not darken the stripes.
+                let bands: [(UInt32, CGFloat)] = [
+                    (0x61C942, 0.42),
+                    (0xFFD028, 0.116),
+                    (0xFF8C24, 0.116),
+                    (0xF54346, 0.116),
+                    (0xB34FD9, 0.116),
+                    (0x18B6FF, 0.116),
+                ]
+                var top = glyph.maxY
+                for (hex, fraction) in bands {
+                    let height = glyph.height * fraction
+                    rgbColor(hex).setFill()
+                    CGRect(x: glyph.minX, y: top - height - 0.5,
+                           width: glyph.width, height: height + 0.5).fill(using: .sourceAtop)
+                    top -= height
                 }
             }
         case .chrome:
-            return gradient([0x202B37, 0xABB5BE, 0xFAFDFF, 0x485264, 0xFFFFFF],
-                            stops: [0, 0.34, 0.49, 0.53, 1])
+            return gradient([0x7F8B99, 0xD2DBE4, 0xFFFFFF, 0x99A7B8, 0xE6EEF6, 0xC6D1DC],
+                            stops: [0, 0.27, 0.46, 0.52, 0.78, 1])
         case .silverGlass:
-            return gradient([0x51677C, 0xA7B9C2, 0xF6FCFF, 0xC4DAE1],
-                            stops: [0, 0.32, 0.78, 1])
+            return gradient([0x96A7B8, 0xC6D4E0, 0xECF3F9, 0xD4E0EA],
+                            stops: [0, 0.36, 0.76, 1], gloss: true)
         case .blueGlass:
-            return gradient([0x1C3382, 0x2168CE, 0x4BE1EB, 0xD3F7FF],
-                            stops: [0, 0.37, 0.79, 1])
+            return gradient([0x247EF5, 0x45AEFF, 0x7CE0FF, 0xC2F3FF],
+                            stops: [0, 0.38, 0.76, 1], gloss: true)
         case .customColor:
             let hex = AppleMenuLogoStyle.normalizedColor(color)
             guard let rgb = UInt32(hex.dropFirst(), radix: 16) else { return nil }
@@ -46,10 +58,10 @@ enum AppleMenuLogoArtwork {
     static func battery(percent: Int?, charging: Bool) -> NSImage? {
         let level = percent.map { min(100, max(0, $0)) }
         return apple { glyph in
-            rgbColor(0x697584).setFill()
+            rgbColor(0x95A2B0).setFill()
             glyph.fill(using: .sourceAtop)
             if let level {
-                let fill: NSColor = level <= 15 ? rgbColor(0xF66A54) : rgbColor(0x46CA7D)
+                let fill: NSColor = level <= 15 ? rgbColor(0xFF5A4E) : rgbColor(0x4CD964)
                 fill.setFill()
                 let height = glyph.height * CGFloat(level) / 100
                 CGRect(origin: glyph.origin, size: CGSize(width: glyph.width, height: height))
@@ -81,7 +93,7 @@ enum AppleMenuLogoArtwork {
         }
     }
 
-    private static func gradient(_ values: [UInt32], stops: [CGFloat]) -> NSImage? {
+    private static func gradient(_ values: [UInt32], stops: [CGFloat], gloss: Bool = false) -> NSImage? {
         guard let gradient = NSGradient(colors: values.map(rgbColor), atLocations: stops,
                                         colorSpace: .sRGB) else { return nil }
         return apple { glyph in
@@ -92,6 +104,16 @@ enum AppleMenuLogoArtwork {
             context.setBlendMode(.sourceAtop)
             context.beginTransparencyLayer(auxiliaryInfo: nil)
             gradient.draw(in: glyph, angle: 90)
+            if gloss,
+               let sheen = NSGradient(colors: [
+                   NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.36),
+                   NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.06),
+                   NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0),
+               ], atLocations: [0, 0.55, 1], colorSpace: .sRGB) {
+                let topHalf = CGRect(x: glyph.minX, y: glyph.midY - 0.5,
+                                     width: glyph.width, height: glyph.height / 2 + 0.5)
+                sheen.draw(in: topHalf, angle: -90)
+            }
             context.endTransparencyLayer()
             context.restoreGState()
         }

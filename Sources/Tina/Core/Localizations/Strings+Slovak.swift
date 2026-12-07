@@ -963,7 +963,7 @@ extension Strings {
         updateShowcaseMessage: "Pozrite si v rýchlosti hlavné vylepšenia tejto aktualizácie.",
         updateShowcaseUnavailable: "Video sa teraz nepodarilo načítať. Pokračovať môžete aj tak.",
         updateShowcaseRestart: "Prehrať znova",
-        showMenuBarIcon: "Zobraziť ikonu v lište s ponukami",
+        showMenuBarIcon: "Zobraziť ikonu Tina",
         menuBarIconStillHiddenTitle: "Ikona je stále skrytá",
         menuBarIconStillHiddenBody: "Ikona sa znova vytvorila, ale macOS jej nedal viditeľné miesto. Lišta s ponukami je pravdepodobne plná: odstráňte niektoré ikony (alebo zatvorte aplikácie s dlhými ponukami) a skúste to znova.",
         menuBarIconManagerHintFormat: "%@ je spustený a môže držať ikonu vo svojej skrytej časti. Pohľadajte tam Tina alebo v %@ nastavte, aby sa Tina zobrazoval vždy.",

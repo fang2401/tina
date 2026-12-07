@@ -964,7 +964,7 @@ extension Strings {
         updateShowcaseMessage: "快速預覽這次更新的主要改進。",
         updateShowcaseUnavailable: "現在無法載入影片。你仍然可以繼續。",
         updateShowcaseRestart: "回到開頭",
-        showMenuBarIcon: "顯示選單列圖示",
+        showMenuBarIcon: "顯示 Tina 圖示",
         menuBarIconStillHiddenTitle: "圖示仍然被隱藏",
         menuBarIconStillHiddenBody: "圖示已重建，但 macOS 沒有給它可見的位置。選單列可能已經沒有空間：請移除一些選單列圖示（或關閉選單很長的 App）後再試一次。",
         menuBarIconManagerHintFormat: "%@ 正在執行，可能把圖示收進了它的隱藏區域。請在那裡找找 Tina，或將 %@ 設定為一律顯示 Tina。",

@@ -963,7 +963,7 @@ extension Strings {
         updateShowcaseMessage: "快速预览这次更新的主要改进。",
         updateShowcaseUnavailable: "现在无法加载视频。你仍然可以继续。",
         updateShowcaseRestart: "回到开头",
-        showMenuBarIcon: "显示菜单栏图标",
+        showMenuBarIcon: "显示 Tina 图标",
         menuBarIconStillHiddenTitle: "图标仍然被隐藏",
         menuBarIconStillHiddenBody: "图标已重建，但 macOS 没有给它可见的位置。菜单栏可能已经没有空间：请移除一些菜单栏图标（或关闭菜单很长的 App）后再试一次。",
         menuBarIconManagerHintFormat: "%@ 正在运行，可能把图标收进了它的隐藏区域。请在那里找找 Tina，或将 %@ 设置为始终显示 Tina。",

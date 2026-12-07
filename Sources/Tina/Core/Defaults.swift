@@ -539,6 +539,8 @@ enum DefaultsKey {
     static let menuBarOrganizerFloatingBar = "menuBarOrganizerFloatingBar"
     static let menuBarOrganizerShortcutEnabled = "menuBarOrganizerShortcutEnabled"
     static let menuBarOrganizerShortcut = "menuBarOrganizerShortcut"
+    static let menuBarOrganizerControlIcon = "menuBarOrganizerControlIcon"
+    static let menuBarOrganizerLayout = "menuBarOrganizerLayout"
     static let appleMenuLogoStyle = "appleMenuLogoStyle"
     static let appleMenuLogoColor = "appleMenuLogoColor"
     static let appleMenuLogoEmoji = "appleMenuLogoEmoji"
@@ -2004,6 +2006,8 @@ enum Defaults {
         DefaultsKey.menuBarOrganizerFloatingBar: false,
         DefaultsKey.menuBarOrganizerShortcutEnabled: false,
         DefaultsKey.menuBarOrganizerShortcut: GlobalShortcut.menuBarOrganizerDefault.storageValue,
+        DefaultsKey.menuBarOrganizerControlIcon: "",
+        DefaultsKey.menuBarOrganizerLayout: "",
         DefaultsKey.appleMenuLogoStyle: AppleMenuLogoStyle.system.rawValue,
         DefaultsKey.appleMenuLogoColor: AppleMenuLogoStyle.defaultColor,
         DefaultsKey.appleMenuLogoEmoji: AppleMenuLogoStyle.defaultEmoji,
