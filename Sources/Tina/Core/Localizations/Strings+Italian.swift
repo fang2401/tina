@@ -963,7 +963,7 @@ extension Strings {
         updateShowcaseMessage: "Guarda una breve anteprima dei principali miglioramenti di questo aggiornamento.",
         updateShowcaseUnavailable: "Non è stato possibile caricare il video ora. Puoi continuare comunque.",
         updateShowcaseRestart: "Torna all’inizio",
-        showMenuBarIcon: "Mostra l’icona nella barra dei menu",
+        showMenuBarIcon: "Mostra l’icona di Tina",
         menuBarIconStillHiddenTitle: "L’icona è ancora nascosta",
         menuBarIconStillHiddenBody: "L’icona è stata ricreata, ma macOS non le ha dato un posto visibile. Probabilmente la barra dei menu è senza spazio: rimuovi alcune icone dalla barra (o chiudi le app con menu lunghi) e riprova.",
         menuBarIconManagerHintFormat: "%@ è aperto e potrebbe tenere l’icona nella sua sezione nascosta. Cerca Tina lì, oppure imposta %@ per mostrare sempre Tina.",

@@ -2230,16 +2230,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// and, if not, says so instead of looking like the button did nothing.
     @MainActor
     func reshowStatusItem() {
-        MenuBarOrganizer.shared.showAll()
+        let defaults = UserDefaults.standard
+        let wasHiddenByPreference = defaults.bool(forKey: DefaultsKey.menuBarHideIconWithMetrics)
+            || defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon)
+            || statusController?.mainItemHiddenByChoice == true
         // The button is an explicit "I want the icon back": neither hiding
         // option may immediately re-hide what the user just asked to see
         // (and then trip the "still hidden" alert).
-        UserDefaults.standard.set(false, forKey: DefaultsKey.menuBarHideIconWithMetrics)
-        UserDefaults.standard.set(false, forKey: DefaultsKey.notchHidesMenuBarIcon)
+        defaults.set(false, forKey: DefaultsKey.menuBarHideIconWithMetrics)
+        defaults.set(false, forKey: DefaultsKey.notchHidesMenuBarIcon)
+        if wasHiddenByPreference {
+            statusController?.refresh()
+        }
         guard !isReshowingStatusItem else { return }
-        isReshowingStatusItem = true
-        statusController?.recreateStatusItem()
-        verifyIconReappeared(attemptsLeft: Self.reshowVerifyAttempts)
+        continueReshowStatusItem(wasHiddenByPreference: wasHiddenByPreference)
+    }
+
+    @MainActor
+    private func continueReshowStatusItem(wasHiddenByPreference: Bool) {
+        let organizer = MenuBarOrganizer.shared
+        switch StatusItemPlacementSupport.reshowAction(
+            isOnScreen: iconIsOnScreen(),
+            wasHiddenByPreference: wasHiddenByPreference,
+            organizerCollapsed: organizer.isEnabled && organizer.mode != .all
+        ) {
+        case .keepExisting:
+            logStatusItemPlacement("already visible")
+            flashStatusItemButton()
+        case .waitForVisibilityRestore:
+            isReshowingStatusItem = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self else { return }
+                self.isReshowingStatusItem = false
+                self.continueReshowStatusItem(wasHiddenByPreference: false)
+            }
+        case .revealOrganizerThenCheck:
+            isReshowingStatusItem = true
+            organizer.showAll()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self else { return }
+                self.isReshowingStatusItem = false
+                self.continueReshowStatusItem(wasHiddenByPreference: false)
+            }
+        case .recreate:
+            isReshowingStatusItem = true
+            let hadSavedPosition = StatusItemPlacementSupport.hasSavedPreferredPosition(in: .standard)
+            statusController?.recreateStatusItem()
+            if organizer.isEnabled && !hadSavedPosition {
+                organizer.reinstallAfterProtectedItemRecovery(resetPositions: false)
+            }
+            verifyIconReappeared(attemptsLeft: Self.reshowVerifyAttempts)
+        }
+    }
+
+    @MainActor
+    private func flashStatusItemButton() {
+        guard let button = statusController?.button else { return }
+        button.highlight(true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak button] in
+            button?.highlight(false)
+        }
     }
 
     /// macOS places a rebuilt status item on its own schedule, and a busy bar
@@ -2310,6 +2360,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             guard placementWasReset else {
                 self.logStatusItemPlacement("resetting placement")
                 self.statusController?.resetStatusItemPlacementIdentity()
+                if MenuBarOrganizer.shared.isEnabled {
+                    MenuBarOrganizer.shared.reinstallAfterProtectedItemRecovery(resetPositions: true)
+                }
                 self.verifyIconReappeared(attemptsLeft: Self.reshowVerifyAttempts,
                                           settlingGraceLeft: Self.reshowSettlingGraceAttempts,
                                           placementWasReset: true)

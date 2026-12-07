@@ -964,7 +964,7 @@ extension Strings {
         updateShowcaseMessage: "이 업데이트의 주요 개선 사항을 짧은 미리보기로 확인할 수 있습니다.",
         updateShowcaseUnavailable: "지금은 동영상을 불러올 수 없습니다. 계속 진행할 수 있습니다.",
         updateShowcaseRestart: "처음부터 다시 보기",
-        showMenuBarIcon: "메뉴 막대에 아이콘 표시",
+        showMenuBarIcon: "Tina 아이콘 표시",
         menuBarIconStillHiddenTitle: "아이콘이 아직 숨겨져 있습니다",
         menuBarIconStillHiddenBody: "아이콘을 다시 만들었지만 macOS가 표시할 공간을 할당하지 않았습니다. 메뉴 막대에 빈 공간이 없을 가능성이 높습니다. 메뉴 막대 아이콘을 일부 줄이거나 메뉴가 긴 앱을 닫은 뒤 다시 시도하세요.",
         menuBarIconManagerHintFormat: "%@이(가) 실행 중이며 아이콘을 숨김 섹션에 넣었을 수 있습니다. 그곳에서 Tina를 찾거나 %@에서 Tina가 항상 표시되도록 설정하세요.",

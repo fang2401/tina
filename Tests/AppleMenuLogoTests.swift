@@ -84,6 +84,23 @@ enum AppleMenuLogoTests {
         }
         suite.expect(rendered.count == presets.count && Set(rendered).count == presets.count,
                      "each preset draws a distinct opaque silhouette on a clear surround")
+        if let rainbowData = AppleMenuLogoArtwork.preset(.rainbow)?.tiffRepresentation,
+           let rainbowRep = NSBitmapImageRep(data: rainbowData),
+           let shoulder = rainbowRep.colorAt(x: rainbowRep.pixelsWide / 2 - 2, y: 9)?.usingColorSpace(.sRGB) {
+            suite.expect(shoulder.greenComponent > shoulder.redComponent && shoulder.greenComponent > shoulder.blueComponent,
+                         "rainbow keeps the classic green band across the upper shoulder of the apple")
+        } else {
+            suite.expect(false, "rainbow preset renders a readable sRGB bitmap")
+        }
+        if let chromeData = AppleMenuLogoArtwork.preset(.chrome)?.tiffRepresentation,
+           let chromeRep = NSBitmapImageRep(data: chromeData),
+           let lower = chromeRep.colorAt(x: chromeRep.pixelsWide / 2, y: 17)?.usingColorSpace(.sRGB) {
+            let luminance = 0.2126 * lower.redComponent + 0.7152 * lower.greenComponent + 0.0722 * lower.blueComponent
+            suite.expect(luminance > 0.55,
+                         "chrome stays bright metallic silver rather than dark slate at the lower body")
+        } else {
+            suite.expect(false, "chrome preset renders a readable sRGB bitmap")
+        }
         let empty = AppleMenuLogoArtwork.battery(percent: 0, charging: false)?.tiffRepresentation
         let full = AppleMenuLogoArtwork.battery(percent: 100, charging: false)?.tiffRepresentation
         let charging = AppleMenuLogoArtwork.battery(percent: 100, charging: true)?.tiffRepresentation

@@ -371,4 +371,28 @@ enum StatusItemPlacementSupport {
                                                settlingGraceLeft: Int) -> Bool {
         !isOnScreen && isSettling && settlingGraceLeft > 0
     }
+
+    enum ReshowAction: Equatable {
+        /// The icon is already visible on screen; keep its slot and leave the organizer untouched.
+        case keepExisting
+        /// Tina's own hide-icon option was just cleared; let AppKit place the existing item before rebuilding.
+        case waitForVisibilityRestore
+        /// Expand the organizer first so an icon tucked into a hidden section can reappear without rebuilding.
+        case revealOrganizerThenCheck
+        /// The icon is genuinely missing from the menu bar and must be rebuilt.
+        case recreate
+    }
+
+    static func reshowAction(isOnScreen: Bool,
+                             wasHiddenByPreference: Bool,
+                             organizerCollapsed: Bool) -> ReshowAction {
+        if isOnScreen { return .keepExisting }
+        if wasHiddenByPreference { return .waitForVisibilityRestore }
+        if organizerCollapsed { return .revealOrganizerThenCheck }
+        return .recreate
+    }
+
+    static func hasSavedPreferredPosition(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: preferredPositionKey(for: mainAutosaveName(in: defaults))) != nil
+    }
 }

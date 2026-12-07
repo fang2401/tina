@@ -202,6 +202,12 @@ enum PreferencesFeatureTests {
                "a typed menu bar symbol name loses its surrounding spaces, and blank keeps the glyph")
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.menuBarIconSymbol),
                "the chosen menu bar symbol follows settings backups")
+        suite.expect(registeredDefaults[DefaultsKey.menuBarOrganizerControlIcon] as? String == ""
+                     && SettingsBackupSupport.exportKeys().contains(DefaultsKey.menuBarOrganizerControlIcon),
+               "the organizer toggle icon defaults to the chevron and travels in settings backups")
+        suite.expect(registeredDefaults[DefaultsKey.menuBarOrganizerLayout] as? String == ""
+                     && SettingsBackupSupport.exportKeys().contains(DefaultsKey.menuBarOrganizerLayout),
+               "the persisted menu bar organizer layout defaults to empty and travels in settings backups")
         let symbolExists: (String) -> Bool = { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil }
         suite.expect(Defaults.menuBarIconSymbolToSave(typed: " bolt.fill ", opening: "", exists: symbolExists) == "bolt.fill"
                      && Defaults.menuBarIconSymbolToSave(typed: "bolt.fil", opening: "star.fill", exists: symbolExists) == "star.fill"

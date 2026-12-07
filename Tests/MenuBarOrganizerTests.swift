@@ -42,6 +42,131 @@ enum MenuBarOrganizerTests {
                      "the longest screen controls a bounded finite spacer width")
         floatingItems(suite)
         floatingPlacement(suite)
+        controlIcons(suite)
+        persistentLayout(suite)
+    }
+
+    private static func persistentLayout(_ suite: TestSuite) {
+        typealias ItemID = MenuBarOrganizerItemID
+        typealias SavedItem = MenuBarOrganizerSavedItem
+        typealias SavedLayout = MenuBarOrganizerSavedLayout
+        typealias Planner = MenuBarOrganizerLayoutPlanner
+        typealias Window = MenuBarOrganizerFloatingItems.Window
+
+        let snip = SavedItem(identity: ItemID(bundleID: "com.Snipaste", itemName: "Item-0", occurrence: 0), displayName: "Snipaste")
+        let clash = SavedItem(identity: ItemID(bundleID: "io.clash", itemName: "Item-0", occurrence: 0), displayName: "Clash")
+        let rect = SavedItem(identity: ItemID(bundleID: "com.Rectangle", itemName: "", occurrence: 0), displayName: "Rectangle")
+        let offline = SavedItem(identity: ItemID(bundleID: "com.OfflineApp", itemName: "", occurrence: 0), displayName: "Offline")
+
+        var layout = SavedLayout(visible: [snip, clash], hidden: [rect], alwaysHidden: [offline])
+        let encoded = layout.encode()
+        suite.expect(!encoded.isEmpty && SavedLayout.decode(encoded) == layout,
+                     "saved menu bar layout round-trips cleanly through JSON")
+        suite.expect(SavedLayout.decode("not valid json").isEmpty && SavedLayout.decode("").isEmpty,
+                     "empty or corrupt saved layout decodes safely to empty")
+
+        // Moving between sections and inserting before a specific item.
+        let moved = layout.moving(itemID: clash.id, to: .hidden, before: rect.id)
+        suite.expect(moved.visible == [snip] && moved.hidden == [clash, rect] && moved.alwaysHidden == [offline],
+                     "moving an item into another section inserts before the drop target without duplicating")
+        let shifted = moved.shifting(itemID: clash.id, by: 1)
+        suite.expect(shifted.hidden == [rect, clash],
+                     "shifting reorders items within their section")
+
+        // Merging a live snapshot preserves offline items in their saved sections.
+        let liveSnapshot = SavedLayout(visible: [clash], hidden: [snip, rect], alwaysHidden: [])
+        let merged = layout.mergingLiveSnapshot(liveSnapshot)
+        suite.expect(merged.visible == [clash] && merged.hidden == [snip, rect] && merged.alwaysHidden == [offline],
+                     "merging a live snapshot updates running items while keeping offline saved items")
+
+        // Reconciling preserves saved order/sections and appends newly discovered apps.
+        let newcomer = SavedItem(identity: ItemID(bundleID: "com.NewApp", itemName: "", occurrence: 0), displayName: "NewApp")
+        let liveWithNew = SavedLayout(visible: [newcomer, rect, snip], hidden: [clash], alwaysHidden: [])
+        let reconciled = layout.reconcilingWithLive(liveWithNew)
+        suite.expect(reconciled.visible == [snip, clash, newcomer]
+                         && reconciled.hidden == [rect]
+                         && reconciled.alwaysHidden == [offline],
+                     "reconciling keeps saved section assignments and appends newly seen items")
+
+        // Live classification separates alwaysHidden / hidden / visible, excludes Tina, ghost items, and Clock/BentoBox.
+        let ownerPID: pid_t = 42
+        let menuBar = CGRect(x: 0, y: 0, width: 1800, height: 24)
+        func win(_ id: CGWindowID, x: CGFloat, w: CGFloat = 32, pid: pid_t, owner: String, name: String = "", onScreen: Bool = true) -> Window {
+            Window(id: id, pid: pid, name: name, owner: owner, frame: CGRect(x: x, y: 0, width: w, height: 24), onScreen: onScreen)
+        }
+        let windows = [
+            win(1, x: 700, w: 24, pid: ownerPID, owner: "Tina"), // alwaysHiddenDivider
+            win(2, x: 900, w: 24, pid: ownerPID, owner: "Tina"), // hiddenDivider
+            win(3, x: 1100, w: 24, pid: ownerPID, owner: "Tina"), // control
+            win(4, x: 640, pid: 101, owner: "OfflineApp"), // alwaysHidden
+            win(5, x: 780, pid: 102, owner: "Rectangle"), // hidden
+            win(6, x: 1020, pid: 103, owner: "Snipaste", name: "Item-0"), // visible
+            win(7, x: 1200, pid: 104, owner: "ControlCenter", name: "WiFi"), // movable CC visible
+            win(8, x: 1700, pid: 104, owner: "ControlCenter", name: "BentoBox-0"), // immovable
+            win(9, x: 1740, w: 60, pid: 104, owner: "ControlCenter", name: "Clock"), // immovable
+            win(10, x: 0, pid: 105, owner: "Ghost", onScreen: false), // unplaced ghost
+        ]
+        let bundles: [pid_t: String] = [
+            101: "com.OfflineApp",
+            102: "com.Rectangle",
+            103: "com.Snipaste",
+            104: "com.apple.controlcenter",
+            105: "com.Ghost",
+        ]
+        let classified = Planner.classify(windows: windows, bundleIDs: bundles, ownerPID: ownerPID,
+                                          hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar)
+        let snap = Planner.snapshot(from: classified)
+        suite.expect(snap.alwaysHidden.map(\.identity.bundleID) == ["com.OfflineApp"]
+                         && snap.hidden.map(\.identity.bundleID) == ["com.Rectangle"]
+                         && snap.visible.map(\.identity.bundleID) == ["com.Snipaste", "com.apple.controlcenter"],
+                     "live classification places each movable item in its section and excludes Tina, ghosts, Clock, and BentoBox")
+
+        // Relaxed fallback matching works even if Screen Recording changes itemName between saved and live.
+        let savedWithoutName = SavedLayout(visible: [SavedItem(identity: ItemID(bundleID: "com.Snipaste", itemName: "", occurrence: 0), displayName: "Snipaste")],
+                                           hidden: [], alwaysHidden: [])
+        let matched = Planner.matchLiveWindows(desired: savedWithoutName, classified: classified)
+        suite.expect(matched[.visible]?.map(\.id) == [6],
+                     "live matching falls back to bundleID and occurrence when window title availability changes")
+
+        // Visible items already to the right of hiddenDivider in correct order need zero moves even when sitting right of control.
+        let wifi = windows[6]
+        let snipWin = windows[5]
+        let visibleBounds = CGFloat(924)...CGFloat.greatestFiniteMagnitude
+        suite.expect(Planner.isAlreadyPlaced(wifi, leftOf: nil, in: windows, sectionBounds: visibleBounds, movingAwayIDs: [], requireAdjacent: false)
+                         && Planner.isAlreadyPlaced(snipWin, leftOf: wifi, in: windows, sectionBounds: visibleBounds, movingAwayIDs: [], requireAdjacent: false),
+                     "visible items already right of the divider in order are recognized as placed without unnecessary drags")
+
+        layout = layout.removing(itemID: offline.id)
+        suite.expect(layout.alwaysHidden.isEmpty, "removing an offline item drops it from the saved layout")
+    }
+
+    private static func controlIcons(_ suite: TestSuite) {
+        typealias Icon = MenuBarOrganizerControlIcon
+        let alwaysAvailable: (String) -> Bool = { $0 != "not.a.real.symbol" }
+        suite.expect(Icon.resolvedSymbolName(for: nil, collapsed: true, exists: alwaysAvailable) == "chevron.left"
+                         && Icon.resolvedSymbolName(for: "", collapsed: false, exists: alwaysAvailable) == "chevron.right"
+                         && Icon.resolvedSymbolName(for: "chevron", collapsed: true, exists: alwaysAvailable) == "chevron.left",
+                     "empty or default preference resolves to directional chevrons")
+        suite.expect(Icon.resolvedSymbolName(for: "chevron.2", collapsed: true, exists: alwaysAvailable) == "chevron.left.2"
+                         && Icon.resolvedSymbolName(for: "chevron.2", collapsed: false, exists: alwaysAvailable) == "chevron.right.2"
+                         && Icon.resolvedSymbolName(for: "arrow", collapsed: true, exists: alwaysAvailable) == "arrow.left"
+                         && Icon.resolvedSymbolName(for: "arrow", collapsed: false, exists: alwaysAvailable) == "arrow.right",
+                     "directional presets flip between collapsed and expanded states")
+        suite.expect(Icon.resolvedSymbolName(for: "ellipsis", collapsed: true, exists: alwaysAvailable) == "ellipsis"
+                         && Icon.resolvedSymbolName(for: "ellipsis", collapsed: false, exists: alwaysAvailable) == "ellipsis"
+                         && Icon.resolvedSymbolName(for: "dot", collapsed: true, exists: alwaysAvailable) == "circle.fill"
+                         && Icon.preset(for: "dot")?.symbolConfiguration != nil,
+                     "ellipsis and dot presets stay symmetrical and dot uses a compact configuration")
+        suite.expect(Icon.resolvedSymbolName(for: "  star.fill \n", collapsed: true, exists: alwaysAvailable) == "star.fill"
+                         && Icon.customSymbolName(for: " star.fill ") == "star.fill"
+                         && Icon.customSymbolName(for: "ellipsis") == "",
+                     "custom SF Symbol names are trimmed and distinguished from built-in presets")
+        suite.expect(Icon.resolvedSymbolName(for: "not.a.real.symbol", collapsed: true, exists: alwaysAvailable) == "chevron.left"
+                         && Icon.resolvedSymbolName(for: "not.a.real.symbol", collapsed: false, exists: alwaysAvailable) == "chevron.right",
+                     "unavailable custom symbols fall back to the default chevron")
+        suite.expect(Icon.allCases.allSatisfy { Icon.image(for: $0.rawValue, collapsed: true, accessibilityDescription: nil) != nil
+                                                && Icon.image(for: $0.rawValue, collapsed: false, accessibilityDescription: nil) != nil },
+                     "every built-in organizer control icon preset renders on this Mac")
     }
 
     private static func floatingItems(_ suite: TestSuite) {

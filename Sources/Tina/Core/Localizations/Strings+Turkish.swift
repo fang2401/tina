@@ -963,7 +963,7 @@ extension Strings {
         updateShowcaseMessage: "Bu güncellemedeki başlıca iyileştirmelere hızlıca göz at.",
         updateShowcaseUnavailable: "Video şu anda yüklenemedi. Yine de devam edebilirsin.",
         updateShowcaseRestart: "Yeniden başlat",
-        showMenuBarIcon: "Menü çubuğu simgesini göster",
+        showMenuBarIcon: "Tina simgesini göster",
         menuBarIconStillHiddenTitle: "Simge hâlâ gizli",
         menuBarIconStillHiddenBody: "Simge yeniden oluşturuldu ancak macOS ona görünür bir yer vermedi. Menü çubuğunda büyük olasılıkla yer kalmadı: bazı menü çubuğu simgelerini kaldırın (veya menüleri uzun uygulamaları kapatın) ve yeniden deneyin.",
         menuBarIconManagerHintFormat: "%@ açık ve simgeyi gizli bölümünde tutuyor olabilir. Tina’i orada arayın veya %@ uygulamasını Tina’i her zaman gösterecek şekilde ayarlayın.",

@@ -41,7 +41,7 @@ struct AppleMenuLogoSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SettingsMenuRow(symbol: nil, title: text.title, selection: style) {
+            SettingsMenuRow(symbol: "apple.logo", title: text.title, selection: style) {
                 ForEach(AppleMenuLogoStyle.allCases) { option in
                     Text(text.label(for: option)).tag(option)
                 }
