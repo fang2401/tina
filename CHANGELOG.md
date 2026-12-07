@@ -42,6 +42,16 @@ here before the version in `Resources/Info.plist` is bumped.
 - Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range, and Run Again uses the files shown there. Thanks to @xandev641.
 - A resting Dynamic Island lets menu bar items receive their clicks and drags, including on displays that show a copy of the island. Thanks to @qfmmx.
 
+## [3.15.0] - 2026-12-08
+
+### Added
+- View the live /etc/hosts file from a permanent read-only System Hosts item in Hosts Profiles, with copy, refresh, find (⌘F), and highlighted managed-block boundaries.
+- Edit hosts profiles in a dedicated monospaced code editor with line numbers, syntax highlighting for IP addresses, host names, comments, and managed blocks, ⌘/ comment toggling, ⌥↑/⌥↓ line moving, optional word wrap, clickable validation errors, and a live status bar.
+
+### Changed
+- Redesigned Hosts Profiles in Settings and the menu bar panel with SwitchHosts-style toggle switches that update /etc/hosts immediately without extra Apply or Restore buttons; saving (⌘S) applies immediately when a profile is enabled and stays local when disabled.
+- After one administrator approval, Tina grants the current account a macOS ACL on /etc/hosts (keeping 0644 root:wheel) so subsequent switches and saves apply without repeated password prompts.
+
 ## [3.14.0] - 2026-12-07
 
 ### Added

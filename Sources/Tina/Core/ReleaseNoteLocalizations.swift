@@ -52,6 +52,12 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.15.0
+        "View the live /etc/hosts file from a permanent read-only System Hosts item in Hosts Profiles, with copy, refresh, find (⌘F), and highlighted managed-block boundaries.": "hosts 配置左侧顶部常驻只读的「系统 Hosts」项，实时展示当前已生效的 /etc/hosts 内容，支持复制、刷新、查找（⌘F）与托管区块边界高亮。",
+        "Edit hosts profiles in a dedicated monospaced code editor with line numbers, syntax highlighting for IP addresses, host names, comments, and managed blocks, ⌘/ comment toggling, ⌥↑/⌥↓ line moving, optional word wrap, clickable validation errors, and a live status bar.": "新增专用 hosts 等宽代码编辑器，支持行号栏、IP/主机名/注释/托管区块语法高亮、⌘/ 切换注释、⌥↑/⌥↓ 移动行、自动换行切换、点击错误行跳转与底部状态栏。",
+        "Redesigned Hosts Profiles in Settings and the menu bar panel with SwitchHosts-style toggle switches that update /etc/hosts immediately without extra Apply or Restore buttons; saving (⌘S) applies immediately when a profile is enabled and stays local when disabled.": "参考 SwitchHosts 重构设置页与菜单栏面板的 hosts 配置交互：改用右侧拨动开关，切换即生效，移除多余的应用与恢复按钮；编辑时按 ⌘S 保存，开关打开时立刻生效，关闭时仅保存到本地。",
+        "After one administrator approval, Tina grants the current account a macOS ACL on /etc/hosts (keeping 0644 root:wheel) so subsequent switches and saves apply without repeated password prompts.": "首次管理员授权后通过 macOS ACL 为当前用户授予 /etc/hosts 写入权限（同时保持 0644 root:wheel），后续开关切换与保存直接生效，无需重复输入密码。",
+
         // 3.14.0
         "Persist your Menu Bar Organizer layout across restarts and toggles with a drag-and-drop Visible, Hidden, and Always Hidden editor in Settings.": "菜单栏图标整理支持在设置中通过拖拽可视化编辑常显、隐藏与始终隐藏区，并持久化保存布局配置，关闭再开启或重启后自动恢复。",
         "Customize the Menu Bar Organizer toggle icon with arrow, ellipsis, dot, or any SF Symbol.": "菜单栏图标整理的折叠开关图标支持自定义为箭头、省略号、圆点或任意 SF Symbol。",
@@ -216,6 +222,12 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.15.0
+        "View the live /etc/hosts file from a permanent read-only System Hosts item in Hosts Profiles, with copy, refresh, find (⌘F), and highlighted managed-block boundaries.": "hosts 設定左側頂部常駐唯讀的「系統 Hosts」項目，即時顯示目前已生效的 /etc/hosts 內容，支援複製、重新整理、尋找（⌘F）與託管區塊邊界突顯。",
+        "Edit hosts profiles in a dedicated monospaced code editor with line numbers, syntax highlighting for IP addresses, host names, comments, and managed blocks, ⌘/ comment toggling, ⌥↑/⌥↓ line moving, optional word wrap, clickable validation errors, and a live status bar.": "新增專用 hosts 等寬程式碼編輯器，支援行號列、IP/主機名稱/註解/託管區塊語法突顯、⌘/ 切換註解、⌥↑/⌥↓ 移動行、自動換行切換、點擊錯誤行跳轉與底部狀態列。",
+        "Redesigned Hosts Profiles in Settings and the menu bar panel with SwitchHosts-style toggle switches that update /etc/hosts immediately without extra Apply or Restore buttons; saving (⌘S) applies immediately when a profile is enabled and stays local when disabled.": "參考 SwitchHosts 重構設定頁與選單列面板的 hosts 設定互動：改用右側撥動開關，切換即生效，移除多餘的套用與還原按鈕；編輯時按 ⌘S 儲存，開關開啟時立刻生效，關閉時僅儲存至本機。",
+        "After one administrator approval, Tina grants the current account a macOS ACL on /etc/hosts (keeping 0644 root:wheel) so subsequent switches and saves apply without repeated password prompts.": "首次管理者授權後透過 macOS ACL 為目前使用者授予 /etc/hosts 寫入權限（同時維持 0644 root:wheel），後續開關切換與儲存直接生效，不需重複輸入密碼。",
+
         // 3.14.0
         "Persist your Menu Bar Organizer layout across restarts and toggles with a drag-and-drop Visible, Hidden, and Always Hidden editor in Settings.": "選單列圖示整理支援在設定中透過拖曳視覺化編輯常顯、隱藏與永遠隱藏區，並持久保存版面設定，關閉再開啟或重新啟動後自動還原。",
         "Customize the Menu Bar Organizer toggle icon with arrow, ellipsis, dot, or any SF Symbol.": "選單列圖示整理的收合開關圖示支援自訂為箭頭、省略號、圓點或任一 SF Symbol。",
