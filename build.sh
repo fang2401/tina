@@ -70,13 +70,15 @@ if (( DEV )); then
     APP_BUNDLE_ID="com.tina.utils.dev"
     BUILD_VARIANT_FLAGS=(-D TINA_DEVELOPMENT)
     APP_OPTIMIZATION_FLAGS=(-Onone)
+    APP_LINKER_FLAGS=()
     BUILD_CONFIGURATION="debug"
 else
     APP_NAME="Tina"
     EXECUTABLE="Tina"
     APP_BUNDLE_ID="com.tina.utils"
     BUILD_VARIANT_FLAGS=()
-    APP_OPTIMIZATION_FLAGS=(-O)
+    APP_OPTIMIZATION_FLAGS=(-Osize)
+    APP_LINKER_FLAGS=(-Xlinker -dead_strip -Xlinker -dead_strip_dylibs)
     BUILD_CONFIGURATION="release"
 fi
 FAN_HELPER_ID="$APP_BUNDLE_ID.fan-control"
@@ -321,9 +323,9 @@ fi
 # Standalone automated tests: pure contracts plus isolated disk, subprocess,
 # keyboard-data and media fixtures. No application windows or device capture.
 mkdir -p build/objects/recorder-gif-codec
-xcrun clang -O3 -std=c99 -target "$TARGET" -isysroot "$SDK" \
+xcrun clang -O3 -std=c99 -fvisibility=hidden -target "$TARGET" -isysroot "$SDK" \
     -c Sources/RecorderGIFCodec/RecorderGIFCodec.c -o "$GIF_CODEC_OBJECTS[1]"
-xcrun clang -O3 -std=c99 -target "$TARGET" -isysroot "$SDK" \
+xcrun clang -O3 -std=c99 -fvisibility=hidden -target "$TARGET" -isysroot "$SDK" \
     -c Sources/RecorderGIFCodec/vendor/cgif/cgif_raw.c -o "$GIF_CODEC_OBJECTS[2]"
 
 if (( TEST )); then
@@ -797,6 +799,13 @@ if (( ! DEV )); then
 fi
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
+APP_FLAGS_STAMP="$APP_OBJECT_DIR/.flags"
+APP_FLAGS_KEY="${APP_OPTIMIZATION_FLAGS[*]}|${BUILD_VARIANT_FLAGS[*]}|$TARGET|$SDK"
+if [[ ! -f "$APP_FLAGS_STAMP" || "$(cat "$APP_FLAGS_STAMP" 2>/dev/null || true)" != "$APP_FLAGS_KEY" ]]; then
+    rm -rf "$APP_OBJECT_DIR"
+    mkdir -p "$APP_OBJECT_DIR"
+    print -r -- "$APP_FLAGS_KEY" > "$APP_FLAGS_STAMP"
+fi
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
 write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOURCES[@]}"
 # Without -j the driver compiles one file at a time, and without batch mode
@@ -807,23 +816,32 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysc
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
     "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" \
-    "${BUILD_VARIANT_FLAGS[@]}" \
+    "${BUILD_VARIANT_FLAGS[@]}" "${APP_LINKER_FLAGS[@]}" \
     "${APP_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o "build/$EXECUTABLE"
+if (( ! DEV )); then
+    strip -u -r "build/$EXECUTABLE"
+fi
 xcrun dyld_info -imports "build/$EXECUTABLE" | awk -f Tests/AudioTapImports.awk
 
 echo "▸ Compiling Finder New File extension…"
-swiftc -O -parse-as-library -application-extension -emit-executable \
+swiftc -Osize -whole-module-optimization -parse-as-library -application-extension -emit-executable \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+    -Xlinker -dead_strip -Xlinker -dead_strip_dylibs \
     Sources/FinderNewFileExtension/FinderNewFileExtension.swift \
     Sources/Tina/Core/FinderNewFileSupport.swift \
     Sources/Tina/Core/FinderNewFileStrings.swift \
     -framework AppKit -framework FinderSync -Xlinker -e -Xlinker _NSExtensionMain \
     -o build/TinaFinderNewFile
+if (( ! DEV )); then
+    strip -u -r build/TinaFinderNewFile
+fi
 
 echo "▸ Compiling protected helper…"
 # One privileged daemon serves both Fan Control and the charge limit; each
 # capability owns its own controller, marker and teardown inside it.
-swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+swiftc -Osize -whole-module-optimization -target "$TARGET" -sdk "$SDK" \
+    "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+    -Xlinker -dead_strip -Xlinker -dead_strip_dylibs \
     Sources/Tina/Services/FanControl/FanControlSupport.swift \
     Sources/Tina/Services/FanControl/FanControlXPC.swift \
     Sources/Tina/Core/CodeSigningIdentity.swift \
@@ -835,17 +853,24 @@ swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIAN
     Sources/Tina/Services/ChargeLimit/ChargeLimitHardware.swift \
     Sources/FanControlHelper/main.swift \
     -o "build/$FAN_HELPER_ID"
+if (( ! DEV )); then
+    strip -u -r "build/$FAN_HELPER_ID"
+fi
 "build/$FAN_HELPER_ID" --selftest
 
 echo "▸ Compiling Now Playing adapter…"
-swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" -emit-library \
+swiftc -Osize -whole-module-optimization -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" -emit-library \
     -module-name TinaNowPlaying \
+    -Xlinker -dead_strip -Xlinker -dead_strip_dylibs \
     Sources/NowPlayingAdapter/NowPlayingAdapter.swift \
     Sources/NowPlayingAdapter/NowPlayingQueue.swift \
     Sources/NowPlayingAdapter/NowPlayingSelection.swift \
     Sources/Tina/Services/Notch/NotchPlaybackSource.swift \
     Sources/Tina/Services/Notch/NotchPlaybackCommand.swift \
     -o "build/$NOW_PLAYING_ADAPTER"
+if (( ! DEV )); then
+    strip -x "build/$NOW_PLAYING_ADAPTER"
+fi
 
 echo "▸ Generating app icon…"
 # The supplied 1024 PNG is authoritative; MakeIcon writes AppIcon.icns and the

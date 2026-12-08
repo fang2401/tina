@@ -134,7 +134,10 @@ MOUNT=""
 echo "▸ Compressing…"
 mkdir -p dist
 rm -f "$OUT"
-hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$OUT" -quiet
+# ULMO (LZMA) is native on macOS 10.15+; Tina requires macOS 14.0+ and gets
+# substantially smaller disk images than UDZO (zlib) without losing mount or
+# codesign compatibility.
+hdiutil convert "$RW" -format ULMO -o "$OUT" -quiet
 
 echo "▸ Signing…"
 # The built-in updater accepts only a disk image signed by the certificate
