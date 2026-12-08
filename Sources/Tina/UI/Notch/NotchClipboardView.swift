@@ -827,7 +827,7 @@ struct NotchClipboardHeaderActions: View {
             service.clipboardPinnedOnly.toggle()
         }
         NotchIconButton(symbol: "trash", title: text.clearRecent, action: Self.confirmClearRecent)
-            .disabled(history.recentEntries.isEmpty)
+            .disabled(history.clearableRecentEntries.isEmpty)
         NotchIconButton(symbol: "arrow.up.forward.app", title: text.title) {
             service.perform { history.showHistoryWindow(preferNotch: false) }
         }

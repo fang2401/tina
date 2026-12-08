@@ -2,6 +2,13 @@
 // Copyright (C) 2026 Vorssaint
 
 import SwiftUI
+import UniformTypeIdentifiers
+
+private struct CollectionEditorTarget: Identifiable {
+    let id = UUID()
+    let collection: ClipboardCollection?
+    let attachEntry: ClipboardHistoryEntry?
+}
 
 struct ClipboardQuickPanelView: View {
     @ObservedObject private var l10n = L10n.shared
@@ -16,17 +23,29 @@ struct ClipboardQuickPanelView: View {
     /// The shelf's search starts as a magnifier. Typing opens it too: the
     /// field keeps the keyboard while it is folded away.
     @State private var searchExpanded = false
+    @State private var collectionEditor: CollectionEditorTarget?
+    @State private var deletingCollection: ClipboardCollection?
 
     private var text: ClipboardFeatureStrings {
         FeatureStrings.clipboard(l10n.language)
+    }
+
+    private var collectionStrings: ClipboardCollectionsStrings {
+        FeatureStrings.clipboardCollections(l10n.language)
     }
 
     private var filtered: [ClipboardHistoryEntry] {
         history.filteredQuickEntries
     }
 
+    private var activeCollection: ClipboardCollection? {
+        guard let id = history.activeQuickCollectionID else { return nil }
+        return history.collections.first { $0.id == id }
+    }
+
     private var canReorderEntries: Bool {
         history.quickQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && history.activeQuickCollectionID == nil
     }
 
     private var searchTokens: [String] {
@@ -40,7 +59,15 @@ struct ClipboardQuickPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            if layout == .list { Divider() }
+            if layout == .list {
+                if !history.collections.isEmpty {
+                    Divider()
+                    collectionTabsStrip(compact: true)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                }
+                Divider()
+            }
             HStack(spacing: 0) {
                 content
                 if history.quickPreviewPresented, layout == .list {
@@ -77,9 +104,39 @@ struct ClipboardQuickPanelView: View {
         .onChange(of: history.quickQuery) { _, _ in
             previewSelection.select(history.selectedQuickEntryID)
         }
+        .onChange(of: history.activeQuickCollectionID) { _, _ in
+            previewSelection.select(history.selectedQuickEntryID)
+            if collectionEditor == nil {
+                DispatchQueue.main.async { searchFocused = true }
+            }
+        }
         .onChange(of: history.quickWindowPresentationID) { _, _ in
             previewSelection.select(history.selectedQuickEntryID)
             searchExpanded = false
+            collectionEditor = nil
+        }
+        .onChange(of: collectionEditor?.id) { _, editorID in
+            if editorID == nil {
+                DispatchQueue.main.async { searchFocused = true }
+            }
+        }
+        .confirmationDialog(
+            deletingCollection.map { String(format: collectionStrings.deleteConfirmFormat, $0.name) } ?? "",
+            isPresented: Binding(get: { deletingCollection != nil },
+                                 set: { if !$0 { deletingCollection = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(collectionStrings.deleteCollection, role: .destructive) {
+                if let target = deletingCollection {
+                    history.deleteCollection(target.id)
+                }
+                deletingCollection = nil
+            }
+            Button(text.cancel, role: .cancel) {
+                deletingCollection = nil
+            }
+        } message: {
+            Text(collectionStrings.deleteConfirmMessage)
         }
     }
 
@@ -103,48 +160,182 @@ struct ClipboardQuickPanelView: View {
 
     @ViewBuilder
     private var toolbar: some View {
-        if layout == .cards { shelfToolbar } else { listToolbar }
-    }
-
-    /// The shelf keeps one slim row above the cards: the search in the
-    /// middle, the window's own controls behind a menu on the right.
-    private var shelfToolbar: some View {
-        // The search sits in the exact middle whatever the menu at the right
-        // measures.
-        ZStack {
-            HStack(spacing: 4) {
-                shelfSearch
-            }
-            .fixedSize()
-            HStack {
-                Spacer(minLength: 0)
-                shelfMenu
+        Group {
+            if layout == .cards { shelfToolbar } else { listToolbar }
+        }
+        .popover(item: $collectionEditor, arrowEdge: .top) { target in
+            ClipboardCollectionEditorView(existing: target.collection) { name, color, icon in
+                if let existing = target.collection {
+                    history.updateCollection(existing.id, name: name, color: color, icon: icon)
+                } else if let created = history.createCollection(name: name, color: color, icon: icon) {
+                    if let attach = target.attachEntry {
+                        if !history.addEntry(attach, to: created.id) { NSSound.beep() }
+                    } else {
+                        history.selectQuickCollection(created.id)
+                    }
+                }
+                collectionEditor = nil
+            } onCancel: {
+                collectionEditor = nil
             }
         }
+    }
+
+    /// PastePal-inspired bottom bar header: scrollable colored-icon collection
+    /// tabs on the left, compact search/pin/layout/menu/settings actions on the
+    /// right.
+    private var shelfToolbar: some View {
+        HStack(spacing: 8) {
+            collectionTabsStrip(compact: false)
+            Spacer(minLength: 8)
+            HStack(spacing: 4) {
+                shelfSearch
+                shelfIconButton(
+                    symbol: history.quickWindowPinned ? "pin.fill" : "pin",
+                    active: history.quickWindowPinned,
+                    help: history.quickWindowPinned ? collectionStrings.unpinWindow : collectionStrings.pinWindow
+                ) {
+                    history.toggleQuickWindowPinned()
+                }
+                shelfIconButton(
+                    symbol: "list.bullet",
+                    active: false,
+                    help: collectionStrings.switchToList
+                ) {
+                    history.setQuickLayout(.list)
+                }
+                shelfMenu
+                shelfIconButton(
+                    symbol: "gearshape",
+                    active: false,
+                    help: l10n.s.menuSettings
+                ) {
+                    history.openClipboardSettings()
+                }
+            }
+            .fixedSize()
+        }
         .controlSize(.small)
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
         .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
     }
 
-    /// The window's own controls wait behind one menu at the right.
+    private func shelfIconButton(symbol: String, active: Bool, help: String,
+                                 action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(active ? Color.accentColor : Color.secondary)
+                .frame(width: 26, height: 26)
+                .background(
+                    Circle().fill(active ? Color.accentColor.opacity(0.14) : Color.clear)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private func collectionTabsStrip(compact: Bool) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: compact ? 5 : 6) {
+                allHistoryTab(compact: compact)
+                ForEach(history.collections) { collection in
+                    CollectionTabPill(
+                        collection: collection,
+                        isSelected: history.activeQuickCollectionID == collection.id,
+                        compact: compact,
+                        strings: collectionStrings,
+                        canMoveLeft: history.canMoveCollection(collection.id, by: -1),
+                        canMoveRight: history.canMoveCollection(collection.id, by: 1),
+                        onSelect: { history.selectQuickCollection(collection.id) },
+                        onEdit: { collectionEditor = CollectionEditorTarget(collection: collection, attachEntry: nil) },
+                        onMoveLeft: { history.moveCollection(collection.id, by: -1) },
+                        onMoveRight: { history.moveCollection(collection.id, by: 1) },
+                        onDelete: { deletingCollection = collection },
+                        onDropEntry: {
+                            guard let draggedID = history.quickDraggingEntryID,
+                                  let entry = history.entries.first(where: { $0.id == draggedID })
+                            else { return false }
+                            let added = history.addEntry(entry, to: collection.id)
+                            if !added { NSSound.beep() }
+                            return added
+                        }
+                    )
+                }
+                Button {
+                    collectionEditor = CollectionEditorTarget(collection: nil, attachEntry: nil)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: compact ? 10.5 : 11.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: compact ? 22 : 26, height: compact ? 22 : 26)
+                        .background(Circle().fill(Color.primary.opacity(0.06)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(collectionStrings.newCollection)
+                .accessibilityLabel(collectionStrings.newCollection)
+            }
+            .padding(.vertical, 1)
+        }
+    }
+
+    private func allHistoryTab(compact: Bool) -> some View {
+        let isSelected = history.activeQuickCollectionID == nil
+        return Button {
+            history.selectQuickCollection(nil)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: compact ? 11.5 : 13, weight: .semibold))
+                if compact {
+                    Text(collectionStrings.allHistory)
+                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                }
+            }
+            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+            .padding(.horizontal, compact ? 8 : 8)
+            .frame(height: compact ? 24 : 28)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.05))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(isSelected ? Color.accentColor.opacity(0.32) : Color.clear, lineWidth: 1)
+            )
+            .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(collectionStrings.allHistory)
+        .accessibilityLabel(collectionStrings.allHistory)
+    }
+
+    /// Secondary controls behind the toolbar overflow menu.
     private var shelfMenu: some View {
         Menu {
+            Button(collectionStrings.newCollection) {
+                collectionEditor = CollectionEditorTarget(collection: nil, attachEntry: nil)
+            }
             Toggle(text.previewLabel, isOn: Binding(get: { history.quickPreviewPresented },
                                                     set: { history.setQuickPreviewPresented($0) }))
             Divider()
             Button(text.clearRecent, role: .destructive) {
                 clearingIDs = history.recentEntriesSnapshot
             }
-            .disabled(history.recentEntries.isEmpty)
+            .disabled(history.clearableRecentEntries.isEmpty)
             Divider()
             Button(l10n.s.menuSettings) { history.openClipboardSettings() }
             Button(l10n.s.menuClose) { history.hideHistoryWindow() }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 13, weight: .semibold))
-                .frame(width: 28, height: 26)
-                .contentShape(Rectangle())
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -203,6 +394,28 @@ struct ClipboardQuickPanelView: View {
             TextField(text.search, text: $history.quickQuery)
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
+            Button {
+                collectionEditor = CollectionEditorTarget(collection: nil, attachEntry: nil)
+            } label: {
+                Image(systemName: "folder.badge.plus")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(collectionStrings.newCollection)
+            .accessibilityLabel(collectionStrings.newCollection)
+            Button {
+                history.setQuickLayout(.cards)
+            } label: {
+                Image(systemName: "dock.rectangle")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(collectionStrings.switchToCards)
+            .accessibilityLabel(collectionStrings.switchToCards)
             previewButton
             closeButton
         }
@@ -242,7 +455,13 @@ struct ClipboardQuickPanelView: View {
     @ViewBuilder
     private var content: some View {
         if filtered.isEmpty {
-            emptyState(history.entries.isEmpty ? text.empty : text.noResults)
+            if let activeCollection, history.quickQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                emptyState(collectionStrings.emptyCollection,
+                           symbol: activeCollection.icon,
+                           tint: activeCollection.color.color)
+            } else {
+                emptyState(history.entries.isEmpty ? text.empty : text.noResults)
+            }
         } else {
             ScrollViewReader { proxy in
                 // A plain stack for an ordinary history: with every entry
@@ -307,6 +526,9 @@ struct ClipboardQuickPanelView: View {
                 .onChange(of: history.quickWindowPresentationID) { _, _ in
                     proxy.scrollTo(Self.topAnchorID, anchor: layout == .list ? .top : .leading)
                 }
+                .onChange(of: history.activeQuickCollectionID) { _, _ in
+                    proxy.scrollTo(Self.topAnchorID, anchor: layout == .list ? .top : .leading)
+                }
             }
         }
     }
@@ -334,12 +556,13 @@ struct ClipboardQuickPanelView: View {
     }
 
     /// Pinned entries first, then a rule, then the recent ones; the list
-    /// heads each group with its name. A search lists its matches by
-    /// relevance with no rule.
+    /// heads each group with its name. A search or collection view lists its
+    /// matching entries cleanly without a divider.
     @ViewBuilder
     private var sections: some View {
         let context = renderContext
-        if history.quickQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if history.quickQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           history.activeQuickCollectionID == nil {
             let pinned = history.pinnedEntries
             let recent = history.recentEntries
             if layout == .list {
@@ -423,6 +646,8 @@ struct ClipboardQuickPanelView: View {
         QuickEntryView(layout: layout,
                        showSourceAppIcons: showSourceAppIcons,
                        entry: entry,
+                       entryCollections: history.collections(for: entry),
+                       allCollections: history.collections,
                        tokens: context.tokens,
                        shortcutIndex: context.shortcutIndexes[entry.id],
                        isSelected: context.selectedID == entry.id,
@@ -432,16 +657,20 @@ struct ClipboardQuickPanelView: View {
                        previewIsEditing: previewIsEditing,
                        presentationID: history.quickWindowPresentationID,
                        language: l10n.language,
-                       previewSelection: previewSelection)
+                       previewSelection: previewSelection,
+                       onCreateCollectionForEntry: { target in
+                           collectionEditor = CollectionEditorTarget(collection: nil, attachEntry: target)
+                       })
             .equatable()
             .id(entry.id)
     }
 
-    private func emptyState(_ message: String) -> some View {
+    private func emptyState(_ message: String, symbol: String = "doc.on.clipboard",
+                            tint: Color? = nil) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: "doc.on.clipboard")
+            Image(systemName: symbol)
                 .font(.system(size: 27, weight: .light))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(tint.map { AnyShapeStyle($0.opacity(0.75)) } ?? AnyShapeStyle(.tertiary))
             Text(message)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
@@ -474,7 +703,7 @@ struct ClipboardQuickPanelView: View {
                 } label: {
                     Label(text.clearRecent, systemImage: "trash")
                 }
-                .disabled(history.recentEntries.isEmpty)
+                .disabled(history.clearableRecentEntries.isEmpty)
                 .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
             }
             Spacer()
@@ -533,11 +762,13 @@ private struct QuickPreviewPane: View {
 /// SwiftUI skip entries unaffected by selection or history changes.
 private struct QuickEntryView: View, Equatable {
     static let cardSize = CGSize(width: 236, height: 236)
-    private static let cardCornerRadius: CGFloat = 13
-    private static let cardHeaderHeight: CGFloat = 48
+    private static let cardCornerRadius: CGFloat = 12
+    private static let cardHeaderHeight: CGFloat = 34
     let layout: ClipboardHistoryLayout
     let showSourceAppIcons: Bool
     let entry: ClipboardHistoryEntry
+    let entryCollections: [ClipboardCollection]
+    let allCollections: [ClipboardCollection]
     let tokens: [String]
     let shortcutIndex: Int?
     let isSelected: Bool
@@ -549,6 +780,7 @@ private struct QuickEntryView: View, Equatable {
     let presentationID: UUID
     let language: AppLanguage
     let previewSelection: QuickPreviewSelection
+    let onCreateCollectionForEntry: (ClipboardHistoryEntry) -> Void
     @State private var isHovered = false
     @State private var previewIsEditingHere = false
     /// The pane follows a row only once the pointer has rested on it: while
@@ -561,15 +793,18 @@ private struct QuickEntryView: View, Equatable {
     private var history: ClipboardHistoryService { .shared }
     private var l10n: L10n { .shared }
     private var text: ClipboardFeatureStrings { FeatureStrings.clipboard(language) }
+    private var collectionStrings: ClipboardCollectionsStrings { FeatureStrings.clipboardCollections(language) }
 
     private var isRow: Bool { layout == .list }
 
-    // Preview selection is a channel to the sidebar, not part of this row's
-    // appearance, so it stays out of the comparison.
+    // Preview selection and callback are channels, not part of this row's
+    // appearance, so they stay out of the comparison.
     static func == (lhs: QuickEntryView, rhs: QuickEntryView) -> Bool {
         lhs.layout == rhs.layout
             && lhs.showSourceAppIcons == rhs.showSourceAppIcons
             && lhs.entry == rhs.entry
+            && lhs.entryCollections == rhs.entryCollections
+            && lhs.allCollections == rhs.allCollections
             && lhs.tokens == rhs.tokens
             && lhs.shortcutIndex == rhs.shortcutIndex
             && lhs.isSelected == rhs.isSelected
@@ -646,7 +881,13 @@ private struct QuickEntryView: View, Equatable {
             .contentShape(Rectangle())
             // The row's tap gesture already handles this click.
             .clipboardHistoryDragSource(entry, activate: {},
-                                        draggingChanged: history.setQuickDragging)
+                                        draggingChanged: { active in
+                                            history.setQuickDragging(active)
+                                            history.quickDraggingEntryID = active ? entry.id : nil
+                                        })
+            if !entryCollections.isEmpty, !isHovered {
+                collectionDots
+            }
             entryTrailing(entry, isHovered: isHovered)
         }
         .padding(.horizontal, 8)
@@ -679,26 +920,38 @@ private struct QuickEntryView: View, Equatable {
                 .clipped()
                 .contentShape(Rectangle())
                 .clipboardHistoryDragSource(entry, activate: {},
-                                            draggingChanged: history.setQuickDragging)
+                                            draggingChanged: { active in
+                                                history.setQuickDragging(active)
+                                                history.quickDraggingEntryID = active ? entry.id : nil
+                                            })
             cardFooter
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
         .background(Color(nsColor: .textBackgroundColor))
         .overlay {
             if marked {
-                Color.accentColor.opacity(isBatchSelected ? 0.10 : 0.06).allowsHitTesting(false)
+                Color.accentColor.opacity(isBatchSelected ? 0.08 : 0.03).allowsHitTesting(false)
             }
         }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-        .shadow(color: .black.opacity(isHovered ? 0.22 : 0.12), radius: isHovered ? 8 : 4,
+        .overlay(shape.strokeBorder(marked ? Color.accentColor : Color.primary.opacity(0.09),
+                                    lineWidth: marked ? 2.5 : 0.75))
+        .shadow(color: .black.opacity(isHovered ? 0.18 : 0.09), radius: isHovered ? 7 : 3,
                 y: isHovered ? 3 : 1.5)
-        .overlay {
-            if marked {
-                RoundedRectangle(cornerRadius: Self.cardCornerRadius + 4, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 3)
-                    .padding(-5)
-                    .allowsHitTesting(false)
+    }
+
+    private var collectionDots: some View {
+        HStack(spacing: 3) {
+            ForEach(entryCollections.prefix(3)) { collection in
+                Image(systemName: collection.icon)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(collection.color.color)
+                    .help(collection.name)
+            }
+            if entryCollections.count > 3 {
+                Text("+\(entryCollections.count - 3)")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -715,49 +968,76 @@ private struct QuickEntryView: View, Equatable {
         .help(isBatchSelected ? text.unselectMultiple : text.selectMultiple)
     }
 
+    /// PastePal-inspired clean card top strip: crisp source app icon on the
+    /// left, collection indicators or hover actions on the right.
     private var cardHeader: some View {
-        HStack(alignment: .center, spacing: 7) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(alignment: .center, spacing: 6) {
+            cardHeaderIcon
+            if let app = sourceApp, !showsFileIcon {
+                Text(app.name)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else {
                 Text(cardKindTitle)
-                    .font(.system(size: 13.5, weight: .bold))
-                Text(Self.relativeTime(of: entry.copiedAt, language: language))
-                    .font(.system(size: 10.5, weight: .medium))
-                    .opacity(0.85)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .lineLimit(1)
             Spacer(minLength: 4)
             if isHovered {
                 cardHoverActions
-                    .padding(.trailing, 5)
             } else {
-                cardHeaderIcon
+                HStack(spacing: 4) {
+                    if !entryCollections.isEmpty {
+                        collectionDots
+                    }
+                    if entry.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
             }
         }
-        .foregroundStyle(.white)
-        .padding(.leading, 11)
-        .padding(.trailing, 2)
+        .padding(.horizontal, 10)
         .frame(height: Self.cardHeaderHeight)
-        .background(headerColor)
+        .background(Color.primary.opacity(0.025))
     }
 
-    /// The source app's icon in the corner, or a file's own icon, or the
-    /// kind's symbol when the app is unknown.
+    /// Small crisp source app icon, file icon, or content kind symbol.
     @ViewBuilder
     private var cardHeaderIcon: some View {
         if showsFileIcon, let icon = fileIcon(for: entry) {
-            Image(nsImage: icon).resizable().frame(width: 44, height: 44)
+            Image(nsImage: icon).resizable().frame(width: 20, height: 20)
         } else if let app = sourceApp {
-            Image(nsImage: app.icon).resizable().frame(width: 44, height: 44)
-                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            Image(nsImage: app.icon).resizable().frame(width: 20, height: 20)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
         } else {
             Image(systemName: entry.linkURL != nil ? "link" : kindSymbol(entry.kind))
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: 44, height: 44)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(headerColor)
+                .frame(width: 20, height: 20)
+                .background(headerColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
     }
 
     private var cardHoverActions: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
+            Menu {
+                collectionSubmenuItems(for: entry)
+            } label: {
+                Image(systemName: entryCollections.isEmpty ? "folder.badge.plus" : "folder.fill")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(entryCollections.first?.color.color ?? Color.secondary)
+                    .frame(width: 22, height: 22)
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(collectionStrings.addToCollection)
+
             if entry.kind == .image, AppFeature.screenshot.isAvailable {
                 headerAction("pencil", help: text.edit) { history.editImage(entry) }
             }
@@ -766,9 +1046,10 @@ private struct QuickEntryView: View, Equatable {
                 entryActions(entry)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 11, weight: .bold))
-                    .frame(width: 24, height: 24)
-                    .background(Color.white.opacity(0.24), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -780,9 +1061,10 @@ private struct QuickEntryView: View, Equatable {
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .bold))
-                .frame(width: 24, height: 24)
-                .background(Color.white.opacity(0.24), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 22)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -894,41 +1176,36 @@ private struct QuickEntryView: View, Equatable {
         entry.kind == .files && fileIcon(for: entry) != nil
     }
 
-    /// What the content measures, centered between the pin and the paste
-    /// shortcut.
+    /// PastePal-inspired card footer: metadata or ⌘1–⌘9 shortcut badge on the
+    /// left, relative timestamp on the right.
     private var cardFooter: some View {
-        ZStack {
-            Text(cardDetail)
-                .multilineTextAlignment(.center)
-                .lineLimit(entry.kind == .files ? 2 : 1)
-                .truncationMode(entry.kind == .files ? .head : .middle)
-                .padding(.horizontal, 34)
-            HStack(spacing: 6) {
-                if entry.isPinned {
-                    Image(systemName: "pin.fill")
-                        .foregroundStyle(Color.accentColor)
-                }
-                Spacer(minLength: 4)
-                if let shortcutIndex {
-                    Text("⌘\(shortcutIndex + 1)")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule(style: .continuous).fill(Color.accentColor))
-                        .transition(.scale.combined(with: .opacity))
-                }
+        HStack(spacing: 6) {
+            if let shortcutIndex {
+                Text("⌘\(shortcutIndex + 1)")
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule(style: .continuous).fill(Color.accentColor))
+                    .transition(.scale.combined(with: .opacity))
+            } else {
+                Text(cardDetail)
+                    .lineLimit(1)
+                    .truncationMode(entry.kind == .files ? .head : .middle)
             }
-            .animation(.easeOut(duration: 0.12), value: shortcutIndex)
+            Spacer(minLength: 4)
+            Text(Self.relativeTime(of: entry.copiedAt, language: language))
+                .lineLimit(1)
         }
-        .font(.system(size: 10.5))
+        .animation(.easeOut(duration: 0.12), value: shortcutIndex)
+        .font(.system(size: 10))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 10)
         .frame(height: cardFooterHeight)
+        .background(Color.primary.opacity(0.025))
     }
 
-    /// Two lines for a file's folder, one for anything else.
-    private var cardFooterHeight: CGFloat { entry.kind == .files ? 34 : 26 }
+    private var cardFooterHeight: CGFloat { 26 }
 
     private var bodyHeight: CGFloat { Self.cardSize.height - Self.cardHeaderHeight - cardFooterHeight }
 
@@ -1122,6 +1399,9 @@ private struct QuickEntryView: View, Equatable {
             history.addToPasteStack(entry)
         }
         Divider()
+        Menu(collectionStrings.addToCollection) {
+            collectionSubmenuItems(for: entry)
+        }
         Button(entry.isPinned ? text.unpin : text.pin) {
             history.togglePin(entry)
         }
@@ -1137,6 +1417,32 @@ private struct QuickEntryView: View, Equatable {
         Divider()
         Button(text.delete, role: .destructive) {
             history.remove(entry)
+        }
+    }
+
+    @ViewBuilder
+    private func collectionSubmenuItems(for entry: ClipboardHistoryEntry) -> some View {
+        ForEach(allCollections) { collection in
+            let included = entry.belongs(to: collection.id)
+            Button {
+                if !history.toggleCollection(collection.id, for: entry) {
+                    NSSound.beep()
+                }
+            } label: {
+                Label {
+                    Text(collection.name)
+                } icon: {
+                    Image(systemName: included ? "checkmark" : collection.icon)
+                }
+            }
+        }
+        if !allCollections.isEmpty {
+            Divider()
+        }
+        Button {
+            onCreateCollectionForEntry(entry)
+        } label: {
+            Label(collectionStrings.newCollection, systemImage: "plus")
         }
     }
 
@@ -1522,5 +1828,81 @@ enum ClipboardCardAppearance {
         }
         guard drawn, let color = ClipboardCardTint.headerColor(rgba: pixels) else { return nil }
         return Color(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: 1)
+    }
+}
+
+/// One collection tab in the bottom shelf or list filter bar: colored SF Symbol
+/// icon + title, drag-and-drop target for collecting cards, and context menu
+/// for editing, reordering, or deleting.
+private struct CollectionTabPill: View {
+    let collection: ClipboardCollection
+    let isSelected: Bool
+    let compact: Bool
+    let strings: ClipboardCollectionsStrings
+    let canMoveLeft: Bool
+    let canMoveRight: Bool
+    let onSelect: () -> Void
+    let onEdit: () -> Void
+    let onMoveLeft: () -> Void
+    let onMoveRight: () -> Void
+    let onDelete: () -> Void
+    let onDropEntry: () -> Bool
+
+    @State private var isHovered = false
+    @State private var isDropTargeted = false
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 5) {
+                Image(systemName: collection.icon)
+                    .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                    .foregroundStyle(collection.color.color)
+                Text(collection.name)
+                    .font(.system(size: compact ? 11.5 : 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, compact ? 8 : 10)
+            .frame(height: compact ? 24 : 28)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(tabBackground)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(tabBorder, lineWidth: isDropTargeted ? 1.5 : 1)
+            )
+            .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .onDrop(of: [.item], isTargeted: $isDropTargeted) { _ in
+            onDropEntry()
+        }
+        .contextMenu {
+            Button(strings.editCollection, action: onEdit)
+            Divider()
+            Button(strings.moveLeft, action: onMoveLeft)
+                .disabled(!canMoveLeft)
+            Button(strings.moveRight, action: onMoveRight)
+                .disabled(!canMoveRight)
+            Divider()
+            Button(strings.deleteCollection, role: .destructive, action: onDelete)
+        }
+    }
+
+    private var tabBackground: Color {
+        if isDropTargeted { return collection.color.color.opacity(0.24) }
+        if isSelected { return collection.color.color.opacity(0.15) }
+        if isHovered { return Color.primary.opacity(0.07) }
+        return Color.clear
+    }
+
+    private var tabBorder: Color {
+        if isDropTargeted { return collection.color.color }
+        if isSelected { return collection.color.color.opacity(0.35) }
+        return .clear
     }
 }

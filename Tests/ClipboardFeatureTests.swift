@@ -74,6 +74,7 @@ enum ClipboardFeatureTests {
         final class Panel {
             var isVisible = false
             var isKeyWindow = false
+            func resignKey() { isKeyWindow = false }
         }
         var NSApp: QuickPasteHost { self }
         var keyWindow: Panel?
@@ -100,6 +101,8 @@ enum ClipboardFeatureTests {
         var shelfIsSlidingOut = false
         var shelfDepartureWork: [() -> Void] = []
         var quickWindowPresentationID = UUID()
+        var quickLayout = ClipboardHistoryLayout.cards
+        var quickWindowPinned = false
         var quickSelectionID: UUID?
         var quickSelectionIsVisible = false
         var pasteTargetApp: App?
@@ -2302,6 +2305,9 @@ enum ClipboardPreviewContract {
         func trimToLimit() {}
         func save() {}
         var quickQuery = ""
+        var activeQuickCollectionID: UUID?
+        var collections: [ClipboardCollection] = []
+        func saveCollections() {}
         var quickSelectionID: UUID?
         var quickSelectionIsVisible = false
         var quickBatchEntryIDs: Set<UUID> = []
@@ -2921,5 +2927,167 @@ enum ClipboardPreviewContract {
         deepService.setEntries([shortNote, documentEntry])
         suite.expect(deepService.filteredEntries(matching: "nginx").map(\.id) == [shortNote.id, documentEntry.id],
                      "an indexed match keeps its place above the deferred one")
+
+        // MARK: Collections model, icons, retention protection, navigation & service CRUD
+
+        suite.expect(ClipboardCollectionColor.allCases.count == 12,
+                     "collections offer twelve curated colors")
+        let fallbackColor = try? JSONDecoder().decode(ClipboardCollectionColor.self,
+                                                      from: Data("\"future-neon\"".utf8))
+        suite.expect(fallbackColor == .blue,
+                     "unknown future collection color decodes safely to blue")
+        suite.expect(ClipboardCollectionIcon.allSymbols.allSatisfy {
+            NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil
+        }, "every curated collection icon is a valid system SF Symbol")
+        suite.expect(ClipboardCollectionIcon.sanitized("  ") == ClipboardCollectionIcon.defaultSymbol
+                     && ClipboardCollectionIcon.sanitized("terminal.fill") == "terminal.fill",
+                     "icon sanitization falls back on blank input and keeps valid symbols")
+
+        suite.expect(ClipboardCollectionsEditing.normalizedName("  \n  ") == nil
+                     && ClipboardCollectionsEditing.normalizedName("  Docker\nCommands  ") == "Docker Commands"
+                     && (ClipboardCollectionsEditing.normalizedName(String(repeating: "a", count: 80))?.count
+                         == ClipboardCollectionsEditing.maxNameCharacters),
+                     "collection names collapse lines, trim whitespace and cap length")
+
+        let legacyJSON = #"[{"id":"00000000-0000-0000-0000-000000000777","text":"legacy entry","copiedAt":1000}]"#
+        let decodedLegacy = try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: Data(legacyJSON.utf8))
+        suite.expect(decodedLegacy?.count == 1 && decodedLegacy?.first?.collectionIDs.isEmpty == true,
+                     "legacy history JSON without collectionIDs decodes with an empty collection list")
+
+        let collectionService = Service()
+        let c1 = collectionService.createCollection(name: "  Server  ", color: .green, icon: "terminal.fill")
+        let c2 = collectionService.createCollection(name: "Snippets", color: .orange, icon: "bookmark.fill")
+        suite.expect(c1 != nil && c2 != nil && collectionService.collections.count == 2
+                     && c1?.name == "Server" && c1?.color == .green && c1?.icon == "terminal.fill",
+                     "creating collections stores normalized name, color and icon")
+        suite.expect(collectionService.createCollection(name: "   ") == nil,
+                     "blank collection name is rejected")
+
+        if let c1, let c2 {
+            suite.expect(collectionService.updateCollection(c1.id, name: "SSH", color: .indigo, icon: "key.fill")
+                         && collectionService.collections.first?.name == "SSH"
+                         && collectionService.collections.first?.color == .indigo
+                         && collectionService.collections.first?.icon == "key.fill",
+                         "updating a collection modifies name, color and icon in place")
+            suite.expect(collectionService.canMoveCollection(c1.id, by: 1)
+                         && !collectionService.canMoveCollection(c1.id, by: -1),
+                         "move bounds reflect collection tab order")
+            collectionService.moveCollection(c1.id, by: 1)
+            suite.expect(collectionService.collections.map(\.id) == [c2.id, c1.id],
+                         "moving a collection reorders the tab strip")
+            collectionService.moveCollection(c1.id, by: -1)
+            suite.expect(collectionService.collections.map(\.id) == [c1.id, c2.id],
+                         "moving back restores original order")
+
+            suite.expect(ClipboardCollectionNavigation.step(keyCode: UInt16(kVK_ANSI_RightBracket),
+                                                            modifiers: [.command], key: "]") == 1
+                         && ClipboardCollectionNavigation.step(keyCode: UInt16(kVK_ANSI_LeftBracket),
+                                                               modifiers: [.command], key: "[") == -1
+                         && ClipboardCollectionNavigation.step(keyCode: UInt16(kVK_Tab),
+                                                               modifiers: [.control], key: "\t") == 1
+                         && ClipboardCollectionNavigation.step(keyCode: UInt16(kVK_Tab),
+                                                               modifiers: [.control, .shift], key: "\t") == -1
+                         && ClipboardCollectionNavigation.step(keyCode: UInt16(kVK_ANSI_LeftBracket),
+                                                               modifiers: [], key: "[") == nil,
+                         "collection tab shortcuts recognize ⌘[/⌘] and ⌃Tab/⌃⇧Tab without stealing plain typing")
+
+            suite.expect(collectionService.activeQuickCollectionID == nil,
+                         "quick collection starts on All history")
+            collectionService.stepQuickCollection(direction: 1)
+            suite.expect(collectionService.activeQuickCollectionID == c1.id,
+                         "stepping forward enters first collection")
+            collectionService.stepQuickCollection(direction: 1)
+            suite.expect(collectionService.activeQuickCollectionID == c2.id,
+                         "stepping forward enters second collection")
+            collectionService.stepQuickCollection(direction: 1)
+            suite.expect(collectionService.activeQuickCollectionID == nil,
+                         "stepping past the last collection wraps back to All")
+            collectionService.stepQuickCollection(direction: -1)
+            suite.expect(collectionService.activeQuickCollectionID == c2.id,
+                         "stepping backward from All wraps to the last collection")
+            collectionService.selectQuickCollection(nil)
+
+            let oldDate = Date(timeIntervalSinceNow: -40 * 86_400)
+            let sshEntry = ClipboardHistoryEntry(text: "ssh root@prod", copiedAt: oldDate)
+            let recentOne = ClipboardHistoryEntry(text: "transient one")
+            let recentTwo = ClipboardHistoryEntry(text: "transient two")
+            collectionService.setEntries([recentOne, recentTwo, sshEntry])
+            suite.expect(collectionService.addEntry(sshEntry, to: c1.id)
+                         && collectionService.addEntry(sshEntry, to: c1.id)
+                         && collectionService.addEntry(sshEntry, to: c2.id),
+                         "entries can join multiple collections idempotently")
+            suite.expect(collectionService.entryCount(in: c1.id) == 1
+                         && collectionService.entryCount(in: c2.id) == 1
+                         && collectionService.collections(for: collectionService.entries.last!).map(\.id) == [c1.id, c2.id],
+                         "collection membership counts and ordering match tab order")
+
+            let retained = ClipboardHistoryEditing.retainedEntries(
+                collectionService.entries,
+                recentLimit: 1,
+                retentionDays: 7,
+                now: Date()
+            )
+            suite.expect(retained.map(\.id) == [recentOne.id, sshEntry.id],
+                         "collected entries survive both recent-limit and retention-day trimming without consuming recent slots")
+
+            let clearSnapshot = collectionService.recentEntriesSnapshot
+            suite.expect(clearSnapshot.count == 2 && clearSnapshot[sshEntry.id] == nil,
+                         "clear-recent snapshot excludes entries filed in collections")
+            collectionService.clearRecent(clearSnapshot)
+            suite.expect(collectionService.entries.map(\.id) == [sshEntry.id],
+                         "clearing recent history preserves collected entries")
+
+            // Re-copying a collected text entry preserves its collection memberships.
+            collectionService.promote("ssh root@prod", source: "com.apple.Terminal", keepsSource: false)
+            suite.expect(collectionService.entries.first?.collectionIDs == [c1.id, c2.id],
+                         "re-copying an entry preserves its collection memberships")
+
+            // Filtering combines active collection with search query.
+            collectionService.setEntries([
+                ClipboardHistoryEntry(text: "ssh alpha", collectionIDs: [c1.id]),
+                ClipboardHistoryEntry(text: "ssh beta", collectionIDs: [c2.id]),
+                ClipboardHistoryEntry(text: "docker alpha", collectionIDs: [c1.id]),
+            ])
+            collectionService.selectQuickCollection(c1.id)
+            collectionService.quickQuery = "ssh"
+            suite.expect(collectionService.filteredQuickEntries.map(\.text) == ["ssh alpha"],
+                         "quick search filters within the active collection")
+            collectionService.quickQuery = ""
+
+            // Deleting the active collection strips membership, keeps entries, and resets filter to All.
+            collectionService.deleteCollection(c1.id)
+            suite.expect(collectionService.activeQuickCollectionID == nil
+                         && collectionService.collections.map(\.id) == [c2.id]
+                         && collectionService.entries.count == 3
+                         && collectionService.entries.allSatisfy { !$0.belongs(to: c1.id) }
+                         && collectionService.entries[1].belongs(to: c2.id),
+                         "deleting a collection preserves entries, strips only that collection ID and resets active filter")
+
+            // Round-trip encoding preserves collectionIDs and omits empty ones.
+            if let encoded = ClipboardHistoryEditing.encodedHistory(collectionService.entries),
+               let roundTripped = try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: encoded.data) {
+                suite.expect(roundTripped.count == 3 && roundTripped[1].collectionIDs == [c2.id]
+                             && roundTripped[0].collectionIDs.isEmpty,
+                             "encoded clipboard history round-trips collectionIDs cleanly")
+            } else {
+                suite.expect(false, "encoded clipboard history should serialize and deserialize cleanly")
+            }
+        }
+
+        // Pinned bottom bar keeps window open when pasting into previous app.
+        let pinnedPasteHost = ClipboardFeatureTests.QuickPasteHost()
+        let writerApp = ClipboardFeatureTests.QuickPasteHost.App(isTerminated: false)
+        pinnedPasteHost.quickLayout = .cards
+        pinnedPasteHost.quickWindowPinned = true
+        pinnedPasteHost.panel?.isVisible = true
+        pinnedPasteHost.panel?.isKeyWindow = true
+        pinnedPasteHost.pasteTargetApp = writerApp
+        pinnedPasteHost.frontmost = writerApp
+        pinnedPasteHost.copyQuickEntries([ClipboardHistoryEntry(text: "stay open")])
+        suite.expect(!pinnedPasteHost.shelfIsSlidingOut
+                     && pinnedPasteHost.panel?.isKeyWindow == false
+                     && pinnedPasteHost.events.contains("paste")
+                     && pinnedPasteHost.pasteTargetApp === writerApp,
+                     "pinned bottom bar stays visible while resigning key and pasting into the previous app")
     }
 }
