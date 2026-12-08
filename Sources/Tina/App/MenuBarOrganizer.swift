@@ -16,7 +16,9 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     @Published private(set) var isEnabled = false
     @Published private(set) var savedLayout = MenuBarOrganizerSavedLayout()
     @Published private(set) var liveItemIDs: Set<String> = []
-    @Published private(set) var itemPreviews: [String: NSImage] = [:]
+    @Published private(set) var itemPreviews: [String: MenuBarOrganizerItemPreview] = [:]
+    @Published private(set) var layoutBackdrop: MenuBarOrganizerBackdrop?
+    @Published private(set) var layoutGlyphLuminance: Double?
     @Published private(set) var isApplyingLayout = false
     @Published private(set) var isRefreshingLayout = false
     @Published private(set) var layoutNotice: MenuBarOrganizerLayoutNotice?
@@ -494,6 +496,8 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                 mergedPreviews[id] = image
             }
             self.itemPreviews = mergedPreviews
+            if let backdrop = capture.backdrop { self.layoutBackdrop = backdrop }
+            if let glyphLuminance = capture.glyphLuminance { self.layoutGlyphLuminance = glyphLuminance }
             self.populateOfflinePreviews(for: reconciled)
             if self.savedLayout != reconciled {
                 self.savedLayout = reconciled
@@ -523,9 +527,17 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                 mergedPreviews[id] = image
             }
             self.itemPreviews = mergedPreviews
+            if let backdrop = capture.backdrop { self.layoutBackdrop = backdrop }
+            if let glyphLuminance = capture.glyphLuminance { self.layoutGlyphLuminance = glyphLuminance }
             self.populateOfflinePreviews(for: merged)
             self.persistLayout(merged)
         }
+    }
+
+    func commitLayout(_ updated: MenuBarOrganizerSavedLayout) {
+        guard updated != savedLayout else { return }
+        persistLayout(updated)
+        applySavedLayout(collapseIfHidden: false)
     }
 
     func moveLayoutItem(_ itemID: String, to section: MenuBarOrganizerSection, before targetID: String? = nil) {
@@ -663,7 +675,11 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         var changed = false
         for item in layout.visible + layout.hidden + layout.alwaysHidden where updated[item.id] == nil {
             if let icon = MenuBarOrganizerLayoutApplier.appIcon(bundleID: item.identity.bundleID, pid: nil) {
-                updated[item.id] = icon
+                updated[item.id] = MenuBarOrganizerItemPreview(
+                    image: icon,
+                    isMenuBarCapture: false,
+                    naturalSize: CGSize(width: 22, height: 22)
+                )
                 changed = true
             }
         }
@@ -686,6 +702,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         let bar = CGRect(x: display.minX, y: display.minY + screen.frame.maxY - anchor.maxY,
                          width: display.width, height: anchor.height)
         return MenuBarOrganizerLayoutApplier.Anchors(
+            displayID: displayID,
             control: CGWindowID(controlWindow.windowNumber),
             hiddenDivider: CGWindowID(hiddenID),
             alwaysHiddenDivider: CGWindowID(alwaysID),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import CoreGraphics
 
 enum MenuBarOrganizerTests {
@@ -44,6 +45,7 @@ enum MenuBarOrganizerTests {
         floatingPlacement(suite)
         controlIcons(suite)
         persistentLayout(suite)
+        layoutBackdropAndPreviews(suite)
     }
 
     private static func persistentLayout(_ suite: TestSuite) {
@@ -138,6 +140,128 @@ enum MenuBarOrganizerTests {
 
         layout = layout.removing(itemID: offline.id)
         suite.expect(layout.alwaysHidden.isEmpty, "removing an offline item drops it from the saved layout")
+
+        // Live drag reordering within a section and across sections.
+        let dragStart = SavedLayout(visible: [snip, clash, rect], hidden: [offline], alwaysHidden: [])
+        let dragRight = dragStart.reorderingForDrag(itemID: snip.id, to: .visible, overTargetID: rect.id)
+        suite.expect(dragRight.visible == [clash, rect, snip],
+                     "dragging an item right within a section places it after the hovered target")
+        let dragLeft = dragRight.reorderingForDrag(itemID: snip.id, to: .visible, overTargetID: clash.id)
+        suite.expect(dragLeft.visible == [snip, clash, rect],
+                     "dragging an item left within a section places it before the hovered target")
+        let dragCross = dragStart.reorderingForDrag(itemID: clash.id, to: .hidden, overTargetID: offline.id)
+        suite.expect(dragCross.visible == [snip, rect] && dragCross.hidden == [clash, offline],
+                     "dragging an item across sections over a target inserts it before that target")
+        let dragToEmpty = dragStart.reorderingForDrag(itemID: rect.id, to: .alwaysHidden, overTargetID: nil)
+        suite.expect(dragToEmpty.visible == [snip, clash] && dragToEmpty.alwaysHidden == [rect],
+                     "dragging an item into an empty section appends it to that section")
+        let dragSameSectionStrip = dragStart.reorderingForDrag(itemID: snip.id, to: .visible, overTargetID: nil)
+        suite.expect(dragSameSectionStrip == dragStart,
+                     "hovering the strip background of the item's current section does not jump its order")
+
+        // Rebuilding layout from AppKit container ID arrays preserves metadata and deduplicates.
+        let rebuilt = dragStart.rebuilding(
+            visibleIDs: [rect.id, snip.id, rect.id],
+            hiddenIDs: [clash.id],
+            alwaysHiddenIDs: [offline.id]
+        )
+        suite.expect(rebuilt.visible == [rect, snip]
+                         && rebuilt.hidden == [clash]
+                         && rebuilt.alwaysHidden == [offline],
+                     "rebuilding from AppKit container IDs preserves saved items and removes duplicate IDs")
+        let rebuiltMissing = dragStart.rebuilding(
+            visibleIDs: [snip.id],
+            hiddenIDs: [],
+            alwaysHiddenIDs: []
+        )
+        suite.expect(rebuiltMissing.totalItemCount == dragStart.totalItemCount,
+                     "rebuilding defensively preserves any saved item not reported by a container")
+    }
+
+    private static func layoutBackdropAndPreviews(_ suite: TestSuite) {
+        func makeSolidImage(width: Int, height: Int, r: UInt8, g: UInt8, b: UInt8, a: UInt8) -> CGImage {
+            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let pr = UInt8((Int(r) * Int(a)) / 255)
+            let pg = UInt8((Int(g) * Int(a)) / 255)
+            let pb = UInt8((Int(b) * Int(a)) / 255)
+            for idx in stride(from: 0, to: bytes.count, by: 4) {
+                bytes[idx] = pr
+                bytes[idx + 1] = pg
+                bytes[idx + 2] = pb
+                bytes[idx + 3] = a
+            }
+            let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            let ctx = bytes.withUnsafeMutableBytes { ptr in
+                CGContext(data: ptr.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                          bytesPerRow: width * 4, space: colorSpace, bitmapInfo: bitmapInfo)!
+            }
+            return ctx.makeImage()!
+        }
+
+        let oliveImage = makeSolidImage(width: 32, height: 8, r: 120, g: 138, b: 100, a: 255)
+        let olive = MenuBarOrganizerBackdrop.averageColor(from: oliveImage, source: .menuBarWindow)
+        suite.expect(olive != nil && abs((olive?.red ?? 0) - 120.0 / 255.0) < 0.03
+                         && abs((olive?.green ?? 0) - 138.0 / 255.0) < 0.03
+                         && abs((olive?.blue ?? 0) - 100.0 / 255.0) < 0.03
+                         && olive?.isDark == true
+                         && olive?.source == .menuBarWindow
+                         && olive?.materialOverlayOpacity == 0.20,
+                     "menu bar backdrop sampling recovers the olive-green menu bar average color and source material opacity")
+
+        let wallpaperBackdrop = MenuBarOrganizerBackdrop.averageColor(from: oliveImage, source: .desktopWallpaper)
+        suite.expect(wallpaperBackdrop?.materialOverlayOpacity == 0.50,
+                     "desktop wallpaper fallback backdrop uses Ice's 0.50 soft-light material opacity")
+
+        let transparentImage = makeSolidImage(width: 24, height: 24, r: 255, g: 255, b: 255, a: 0)
+        let whiteGlyph = makeSolidImage(width: 24, height: 24, r: 255, g: 255, b: 255, a: 255)
+        let blackGlyph = makeSolidImage(width: 24, height: 24, r: 10, g: 10, b: 10, a: 255)
+        suite.expect(!MenuBarOrganizerBackdrop.hasVisiblePixels(transparentImage)
+                         && MenuBarOrganizerBackdrop.hasVisiblePixels(whiteGlyph),
+                     "empty transparent status item captures are rejected while visible glyphs pass")
+
+        let whiteLum = MenuBarOrganizerBackdrop.averageGlyphLuminance(of: [whiteGlyph]) ?? 0
+        let blackLum = MenuBarOrganizerBackdrop.averageGlyphLuminance(of: [blackGlyph]) ?? 1
+        suite.expect(whiteLum > 0.95 && blackLum < 0.1,
+                     "glyph luminance distinguishes white and dark menu bar icons")
+
+        let brightCaptured = MenuBarOrganizerBackdrop(red: 0.95, green: 0.95, blue: 0.95)
+        let darkCaptured = MenuBarOrganizerBackdrop(red: 0.08, green: 0.08, blue: 0.10)
+        suite.expect(MenuBarOrganizerBackdrop.resolved(captured: olive, glyphLuminance: whiteLum, systemIsDark: false) == olive,
+                     "captured menu bar color with healthy contrast is preserved directly")
+        suite.expect(MenuBarOrganizerBackdrop.resolved(captured: brightCaptured, glyphLuminance: whiteLum, systemIsDark: false) == .fallbackDark,
+                     "white icons guard against an overly bright captured backdrop by falling back to dark")
+        suite.expect(MenuBarOrganizerBackdrop.resolved(captured: darkCaptured, glyphLuminance: blackLum, systemIsDark: true) == .fallbackLight,
+                     "dark icons guard against an overly dark captured backdrop by falling back to light")
+        suite.expect(MenuBarOrganizerBackdrop.resolved(captured: nil, glyphLuminance: whiteLum, systemIsDark: false) == .fallbackDark
+                         && MenuBarOrganizerBackdrop.resolved(captured: nil, glyphLuminance: blackLum, systemIsDark: true) == .fallbackLight,
+                     "missing backdrop capture chooses contrast from the captured glyph luminance")
+
+        // Preview display sizing keeps wide menu bar items proportional and fallback app icons compact square.
+        let widePreview = MenuBarOrganizerItemPreview(
+            image: NSImage(cgImage: whiteGlyph, size: NSSize(width: 82, height: 24)),
+            isMenuBarCapture: true,
+            naturalSize: CGSize(width: 82, height: 24)
+        )
+        suite.expect(widePreview.displaySize(maxHeight: 34, maxWidth: 180) == CGSize(width: 82, height: 24),
+                     "wide captured menu bar widgets keep their 1:1 native aspect ratio")
+
+        let notchedPreview = MenuBarOrganizerItemPreview(
+            image: NSImage(cgImage: whiteGlyph, size: NSSize(width: 40, height: 37)),
+            isMenuBarCapture: true,
+            naturalSize: CGSize(width: 40, height: 37)
+        )
+        let notchedSize = notchedPreview.displaySize(maxHeight: 40, maxWidth: 180)
+        suite.expect(notchedSize == CGSize(width: 40, height: 37),
+                     "notched display menu bar items render at native 1:1 size inside the 48pt strip")
+
+        let fallbackIcon = MenuBarOrganizerItemPreview(
+            image: NSImage(cgImage: whiteGlyph, size: NSSize(width: 512, height: 512)),
+            isMenuBarCapture: false,
+            naturalSize: CGSize(width: 22, height: 22)
+        )
+        suite.expect(fallbackIcon.displaySize() == CGSize(width: 22, height: 22),
+                     "fallback app icons render at a compact 22x22 size")
     }
 
     private static func controlIcons(_ suite: TestSuite) {
