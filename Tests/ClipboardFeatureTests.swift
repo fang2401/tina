@@ -63,6 +63,7 @@ enum ClipboardFeatureTests {
             func activate(options: [Int]) {
                 host?.events.append("activate")
                 host?.frontmost = self
+                host?.panel?.isKeyWindow = false
             }
         }
         typealias NSRunningApplication = App
@@ -2306,6 +2307,7 @@ enum ClipboardPreviewContract {
         func save() {}
         var quickQuery = ""
         var activeQuickCollectionID: UUID?
+        var activeQuickTypeFilter: ClipboardEntryTypeFilter = .all
         var collections: [ClipboardCollection] = []
         func saveCollections() {}
         var quickSelectionID: UUID?
@@ -3074,7 +3076,27 @@ enum ClipboardPreviewContract {
             }
         }
 
-        // Pinned bottom bar keeps window open when pasting into previous app.
+        // Content-type filtering (text, link, image, files, color) combined with collections.
+        let plainEntry = ClipboardHistoryEntry(text: "hello world")
+        let linkEntry = ClipboardHistoryEntry(text: "https://pasteapp.io")
+        let colorEntry = ClipboardHistoryEntry(text: "#2A7FFF")
+        let imageEntry = ClipboardHistoryEntry(text: "", kind: .image, imageFile: "a.png", imageHash: "h1", imageWidth: 100, imageHeight: 80)
+        let fileEntry = ClipboardHistoryEntry(text: "", kind: .files, filePaths: ["/tmp/demo.txt"])
+        suite.expect(ClipboardEntryTypeFilter.text.matches(plainEntry)
+                     && !ClipboardEntryTypeFilter.text.matches(linkEntry)
+                     && !ClipboardEntryTypeFilter.text.matches(colorEntry)
+                     && ClipboardEntryTypeFilter.link.matches(linkEntry)
+                     && ClipboardEntryTypeFilter.color.matches(colorEntry)
+                     && ClipboardEntryTypeFilter.image.matches(imageEntry)
+                     && ClipboardEntryTypeFilter.files.matches(fileEntry),
+                     "content-type filter distinguishes plain text, links, colors, images and files")
+        collectionService.setEntries([plainEntry, linkEntry, colorEntry, imageEntry, fileEntry])
+        collectionService.activeQuickTypeFilter = .link
+        suite.expect(collectionService.filteredQuickEntries.map(\.id) == [linkEntry.id],
+                     "activeQuickTypeFilter narrows filteredQuickEntries cleanly")
+        collectionService.activeQuickTypeFilter = .all
+
+        // Pinned bottom bar keeps window open while app.activate hands key focus back to paste.
         let pinnedPasteHost = ClipboardFeatureTests.QuickPasteHost()
         let writerApp = ClipboardFeatureTests.QuickPasteHost.App(isTerminated: false)
         pinnedPasteHost.quickLayout = .cards
@@ -3086,8 +3108,9 @@ enum ClipboardPreviewContract {
         pinnedPasteHost.copyQuickEntries([ClipboardHistoryEntry(text: "stay open")])
         suite.expect(!pinnedPasteHost.shelfIsSlidingOut
                      && pinnedPasteHost.panel?.isKeyWindow == false
+                     && pinnedPasteHost.events.contains("activate")
                      && pinnedPasteHost.events.contains("paste")
                      && pinnedPasteHost.pasteTargetApp === writerApp,
-                     "pinned bottom bar stays visible while resigning key and pasting into the previous app")
+                     "pinned bottom bar stays visible while target app activation resigns key and receives paste")
     }
 }

@@ -46,6 +46,7 @@ struct ClipboardQuickPanelView: View {
     private var canReorderEntries: Bool {
         history.quickQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && history.activeQuickCollectionID == nil
+            && history.activeQuickTypeFilter == .all
     }
 
     private var searchTokens: [String] {
@@ -109,6 +110,9 @@ struct ClipboardQuickPanelView: View {
             if collectionEditor == nil {
                 DispatchQueue.main.async { searchFocused = true }
             }
+        }
+        .onChange(of: history.activeQuickTypeFilter) { _, _ in
+            previewSelection.select(history.selectedQuickEntryID)
         }
         .onChange(of: history.quickWindowPresentationID) { _, _ in
             previewSelection.select(history.selectedQuickEntryID)
@@ -190,6 +194,7 @@ struct ClipboardQuickPanelView: View {
             Spacer(minLength: 8)
             HStack(spacing: 4) {
                 shelfSearch
+                typeFilterMenu(compact: false)
                 shelfIconButton(
                     symbol: history.quickWindowPinned ? "pin.fill" : "pin",
                     active: history.quickWindowPinned,
@@ -251,7 +256,10 @@ struct ClipboardQuickPanelView: View {
                         strings: collectionStrings,
                         canMoveLeft: history.canMoveCollection(collection.id, by: -1),
                         canMoveRight: history.canMoveCollection(collection.id, by: 1),
-                        onSelect: { history.selectQuickCollection(collection.id) },
+                        onSelect: {
+                            let next = history.activeQuickCollectionID == collection.id ? nil : collection.id
+                            history.selectQuickCollection(next)
+                        },
                         onEdit: { collectionEditor = CollectionEditorTarget(collection: collection, attachEntry: nil) },
                         onMoveLeft: { history.moveCollection(collection.id, by: -1) },
                         onMoveRight: { history.moveCollection(collection.id, by: 1) },
@@ -389,11 +397,41 @@ struct ClipboardQuickPanelView: View {
         .animation(.easeOut(duration: 0.15), value: searchIsOpen)
     }
 
+    private func typeFilterMenu(compact: Bool) -> some View {
+        let active = history.activeQuickTypeFilter != .all
+        return Menu {
+            ForEach(ClipboardEntryTypeFilter.allCases, id: \.self) { filter in
+                Button {
+                    history.activeQuickTypeFilter = filter
+                } label: {
+                    Label(
+                        filter.title(clipboard: text, collections: collectionStrings),
+                        systemImage: history.activeQuickTypeFilter == filter ? "checkmark" : filter.symbolName
+                    )
+                }
+            }
+        } label: {
+            Image(systemName: active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .font(.system(size: compact ? 12 : 12.5, weight: .semibold))
+                .foregroundStyle(active ? Color.accentColor : Color.secondary)
+                .frame(width: compact ? 24 : 26, height: compact ? 24 : 26)
+                .background(
+                    Circle().fill(active ? Color.accentColor.opacity(0.14) : Color.clear)
+                )
+                .contentShape(Circle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(history.activeQuickTypeFilter.title(clipboard: text, collections: collectionStrings))
+    }
+
     private var listToolbar: some View {
         HStack(spacing: 8) {
             TextField(text.search, text: $history.quickQuery)
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
+            typeFilterMenu(compact: true)
             Button {
                 collectionEditor = CollectionEditorTarget(collection: nil, attachEntry: nil)
             } label: {
@@ -562,7 +600,8 @@ struct ClipboardQuickPanelView: View {
     private var sections: some View {
         let context = renderContext
         if history.quickQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           history.activeQuickCollectionID == nil {
+           history.activeQuickCollectionID == nil,
+           history.activeQuickTypeFilter == .all {
             let pinned = history.pinnedEntries
             let recent = history.recentEntries
             if layout == .list {
@@ -599,7 +638,9 @@ struct ClipboardQuickPanelView: View {
         let showsShortcuts = layout == .list || history.quickCommandHeld
         return RenderContext(
             filtered: filtered,
-            selectedID: history.quickSelectionIsVisible ? selected : nil,
+            // Cards always highlight the candidate Return will paste, even while
+            // typing in search, while quickSelectionIsVisible still gates Space Quick Look.
+            selectedID: (layout == .cards || history.quickSelectionIsVisible) ? selected : nil,
             previewID: layout == .cards && history.quickPreviewPresented ? selected : nil,
             shortcutIndexes: showsShortcuts
                 ? Dictionary(uniqueKeysWithValues: filtered.prefix(9).enumerated().map { ($1.id, $0) }) : [:],

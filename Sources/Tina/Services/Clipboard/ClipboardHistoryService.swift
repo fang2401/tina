@@ -85,6 +85,15 @@ final class ClipboardHistoryService: ObservableObject {
             }
         }
     }
+    /// Active content-type filter in the quick window (`.all` shows every type).
+    @Published var activeQuickTypeFilter: ClipboardEntryTypeFilter = .all {
+        didSet {
+            if activeQuickTypeFilter != oldValue {
+                shortcutCycle.cancel()
+                resetQuickSelection()
+            }
+        }
+    }
     /// When true, the quick window stays on screen across pastes and clicks outside.
     @Published var quickWindowPinned = false
     /// Entry currently being dragged inside the quick window so collection tabs
@@ -623,9 +632,14 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     var filteredQuickEntries: [ClipboardHistoryEntry] {
-        let matches = filteredEntries(matching: quickQuery)
-        guard let activeQuickCollectionID else { return matches }
-        return matches.filter { $0.belongs(to: activeQuickCollectionID) }
+        var matches = filteredEntries(matching: quickQuery)
+        if let activeQuickCollectionID {
+            matches = matches.filter { $0.belongs(to: activeQuickCollectionID) }
+        }
+        if activeQuickTypeFilter != .all {
+            matches = matches.filter { activeQuickTypeFilter.matches($0) }
+        }
+        return matches
     }
 
     var selectedQuickEntryID: UUID? {
@@ -859,8 +873,6 @@ final class ClipboardHistoryService: ObservableObject {
         if !stayOpen {
             hideHistoryWindow()
             pasteTargetApp = nil
-        } else {
-            panel?.resignKey()
         }
         copyRecordingChangeCount(selectedEntries) { [weak self] changeCount in
             guard let changeCount else {
@@ -1704,6 +1716,7 @@ final class ClipboardHistoryService: ObservableObject {
         refreshQuickLayout()
         quickQuery = ""
         activeQuickCollectionID = nil
+        activeQuickTypeFilter = .all
         quickWindowPinned = false
         clearQuickBatchSelection()
         resetQuickSelection()
@@ -1865,7 +1878,7 @@ final class ClipboardHistoryService: ObservableObject {
     /// window or a switch to another app keeps the entry on the clipboard
     /// and sends nothing, so the keystroke never lands somewhere else.
     private func pasteStillLands(in app: NSRunningApplication, presentation: UUID) -> Bool {
-        let panelBlocks = !quickWindowPinned && panel?.isVisible == true
+        let panelBlocks = quickWindowPinned ? (panel?.isKeyWindow == true) : (panel?.isVisible == true)
         guard quickWindowPresentationID == presentation, !panelBlocks, !anotherWindowHasKeys, !app.isTerminated
         else { return false }
         return NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier

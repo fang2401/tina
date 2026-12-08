@@ -180,6 +180,48 @@ enum ClipboardCollectionsEditing {
     }
 }
 
+enum ClipboardEntryTypeFilter: String, CaseIterable, Equatable, Hashable {
+    case all
+    case text
+    case link
+    case image
+    case files
+    case color
+
+    func matches(_ entry: ClipboardHistoryEntry) -> Bool {
+        switch self {
+        case .all: return true
+        case .text: return entry.kind == .text && entry.linkURL == nil && entry.color == nil
+        case .link: return entry.linkURL != nil
+        case .image: return entry.kind == .image
+        case .files: return entry.kind == .files
+        case .color: return entry.color != nil
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .all: return "line.3.horizontal.decrease.circle"
+        case .text: return "doc.text"
+        case .link: return "link"
+        case .image: return "photo"
+        case .files: return "folder"
+        case .color: return "paintpalette"
+        }
+    }
+
+    func title(clipboard: ClipboardFeatureStrings, collections: ClipboardCollectionsStrings) -> String {
+        switch self {
+        case .all: return collections.allHistory
+        case .text: return clipboard.cardKindText
+        case .link: return clipboard.cardKindLink
+        case .image: return clipboard.imageEntryLabel
+        case .files: return clipboard.cardKindFile
+        case .color: return clipboard.cardKindColor
+        }
+    }
+}
+
 enum ClipboardCollectionNavigation {
     /// Returns -1 for previous collection (`⌘[` or `⌃⇧Tab`), +1 for next
     /// collection (`⌘]` or `⌃Tab`), or nil for any other key press.
