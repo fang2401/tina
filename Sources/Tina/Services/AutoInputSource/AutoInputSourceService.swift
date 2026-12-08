@@ -23,9 +23,10 @@ struct AutoInputSourceOption: Identifiable, Equatable {
 final class AutoInputSourceService: ObservableObject {
     static let shared = AutoInputSourceService()
 
-    /// True while activation is actually being watched, which is the feature
-    /// installed, its toggle on, and the observer installed.
+    /// True while automatic switching is active.
     @Published private(set) var isRunning = false
+    /// True while the switch indicator HUD is active.
+    @Published private(set) var isIndicatorRunning = false
     @Published private(set) var configuration: AutoInputSourceConfiguration = .empty
     @Published private(set) var currentSource: InputSourceSelection.Reading?
     @Published private(set) var sources: [AutoInputSourceOption] = []
@@ -44,6 +45,8 @@ final class AutoInputSourceService: ObservableObject {
     private var seenActive: Set<String> = []
     private var lastSources: [String: String] = [:]
     private var storedConfiguration: String?
+    private var lastReportedSourceID: String?
+    private var indicatorRequestToken = 0
 
     init(defaults: UserDefaults = .standard,
          workspace: NSWorkspace = .shared,
@@ -61,16 +64,29 @@ final class AutoInputSourceService: ObservableObject {
         // must not present an empty list.
         reloadConfiguration()
         reloadLastSources()
-        let enabled = AppFeature.autoInputSource.isAvailable
+        let available = AppFeature.autoInputSource.isAvailable
+        let switchingEnabled = available
             && defaults.bool(forKey: DefaultsKey.autoInputSourceEnabled)
-        if enabled {
+        let indicatorEnabled = available
+            && defaults.bool(forKey: DefaultsKey.autoInputSourceIndicatorEnabled)
+
+        if switchingEnabled || indicatorEnabled {
             startObserving()
             refresh()
-            isRunning = true
+            if lastReportedSourceID == nil {
+                lastReportedSourceID = currentSource?.id
+            }
+            isRunning = switchingEnabled
+            isIndicatorRunning = indicatorEnabled
         } else {
             stopObserving()
             isRunning = false
+            isIndicatorRunning = false
             refresh()
+        }
+        if !indicatorEnabled {
+            indicatorRequestToken += 1
+            AutoInputSourceIndicatorHUD.dismissImmediately()
         }
     }
 
@@ -151,6 +167,7 @@ final class AutoInputSourceService: ObservableObject {
             self.defaultsObserver = nil
         }
         seenActive.removeAll()
+        lastReportedSourceID = nil
     }
 
     // MARK: - Activation
@@ -160,36 +177,120 @@ final class AutoInputSourceService: ObservableObject {
         let isFirst = !seenActive.contains(bundleID)
         seenActive.insert(bundleID)
 
-        currentSource = InputSourceSelection.currentReading()
-        guard isRunning, bundleID != ownBundleID else { return }
-        // Secure input means a password field owns the keyboard; switching
-        // under it would be both surprising and useless.
-        guard !IsSecureEventInputEnabled() else { return }
+        let previousReported = lastReportedSourceID
+        let initialReading = InputSourceSelection.currentReading()
+        currentSource = initialReading
 
-        let decision = AutoInputSourceSupport.decision(
-            bundleID: bundleID,
-            firstActivation: isFirst,
-            configuration: configuration,
-            lastSources: lastSources,
-            enabledSourceIDs: Set(sources.map(\.id)),
-            currentSourceID: InputSourceSelection.currentSourceID())
-        guard let sourceID = decision.sourceID else { return }
-        select(sourceID: sourceID)
+        guard bundleID != ownBundleID else { return }
+
+        var switchedByRule = false
+        if isRunning && !IsSecureEventInputEnabled() {
+            let decision = AutoInputSourceSupport.decision(
+                bundleID: bundleID,
+                firstActivation: isFirst,
+                configuration: configuration,
+                lastSources: lastSources,
+                enabledSourceIDs: Set(sources.map(\.id)),
+                currentSourceID: initialReading?.id)
+            if let sourceID = decision.sourceID {
+                switchedByRule = select(sourceID: sourceID)
+            }
+        }
+
+        let finalReading = currentSource ?? InputSourceSelection.currentReading()
+        let changed = switchedByRule || (finalReading?.id != nil && finalReading?.id != previousReported)
+        if let id = finalReading?.id {
+            lastReportedSourceID = id
+        }
+
+        if isIndicatorRunning, let reading = finalReading {
+            presentIndicatorIfNeeded(reading: reading,
+                                     trigger: .appActivated(sourceChanged: changed),
+                                     processID: app?.processIdentifier ?? 0)
+        }
     }
 
     /// Records what the frontmost app is typing with. The system posts this
     /// notification for manual switches and for Tina's own, so "remember
     /// last source" needs no separate bookkeeping.
     private func sourceDidChange() {
-        currentSource = InputSourceSelection.currentReading()
-        guard isRunning,
-              let bundleID = workspace.frontmostApplication?.bundleIdentifier,
-              !bundleID.isEmpty, bundleID != ownBundleID,
-              let sourceID = currentSource?.id,
-              lastSources[bundleID] != sourceID
-        else { return }
-        lastSources[bundleID] = sourceID
-        persistLastSources()
+        let reading = InputSourceSelection.currentReading()
+        currentSource = reading
+        let previousReported = lastReportedSourceID
+        let changed = reading?.id != nil && reading?.id != previousReported
+        if let id = reading?.id {
+            lastReportedSourceID = id
+        }
+
+        if isRunning,
+           let bundleID = workspace.frontmostApplication?.bundleIdentifier,
+           !bundleID.isEmpty, bundleID != ownBundleID,
+           let sourceID = reading?.id,
+           lastSources[bundleID] != sourceID {
+            lastSources[bundleID] = sourceID
+            persistLastSources()
+        }
+
+        if isIndicatorRunning, changed, let reading {
+            let pid = workspace.frontmostApplication?.processIdentifier ?? 0
+            presentIndicatorIfNeeded(reading: reading,
+                                     trigger: .sourceChanged,
+                                     processID: pid)
+        }
+    }
+
+    /// Shows a live preview of the indicator using the current input source
+    /// when adjusting indicator preferences in Settings.
+    func previewIndicator() {
+        guard AppFeature.autoInputSource.isAvailable else { return }
+        let settings = AutoInputSourceIndicatorSettings.load(from: defaults)
+        guard settings.enabled, let reading = InputSourceSelection.currentReading() else { return }
+        var previewSettings = settings
+        previewSettings.caretOnly = false
+        previewSettings.preferCaret = false
+        AutoInputSourceIndicatorHUD.show(
+            reading: reading,
+            iconURL: InputSourceSelection.currentIconURL(),
+            settings: previewSettings,
+            caretRect: nil
+        )
+    }
+
+    private func presentIndicatorIfNeeded(reading: InputSourceSelection.Reading,
+                                          trigger: AutoInputSourceIndicatorTrigger,
+                                          processID: pid_t) {
+        let settings = AutoInputSourceIndicatorSettings.load(from: defaults)
+        guard settings.enabled else { return }
+        if !AutoInputSourceSupport.shouldShowIndicator(
+            settings: settings, trigger: trigger, hasCaret: true) {
+            return
+        }
+
+        let iconURL = InputSourceSelection.currentIconURL()
+        let wantsCaret = (settings.preferCaret || settings.caretOnly) && !IsSecureEventInputEnabled()
+        indicatorRequestToken += 1
+        let token = indicatorRequestToken
+
+        if wantsCaret, processID > 0 {
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+            AutoInputSourceCaretLocator.locate(processID: processID,
+                                               primaryScreenHeight: primaryHeight) { [weak self] caretRect in
+                guard let self, self.indicatorRequestToken == token, self.isIndicatorRunning else { return }
+                guard AutoInputSourceSupport.shouldShowIndicator(
+                    settings: settings, trigger: trigger, hasCaret: caretRect != nil) else { return }
+                AutoInputSourceIndicatorHUD.show(reading: reading,
+                                                 iconURL: iconURL,
+                                                 settings: settings,
+                                                 caretRect: caretRect)
+            }
+        } else {
+            guard AutoInputSourceSupport.shouldShowIndicator(
+                settings: settings, trigger: trigger, hasCaret: false) else { return }
+            AutoInputSourceIndicatorHUD.show(reading: reading,
+                                             iconURL: iconURL,
+                                             settings: settings,
+                                             caretRect: nil)
+        }
     }
 
     @discardableResult

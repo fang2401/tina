@@ -5,14 +5,29 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The automatic input source page. The global default answers for apps with
-/// no rule, each rule answers for one app at the two moments that matter, and
-/// an exclusion list wins over both. The rules file is the same JSON the
-/// feature stores, so a dotfile can carry it.
+/// Compact automatic input source page: main switch, collapsible switch
+/// indicator HUD settings, global defaults, per-app rules, exclusions, and
+/// rules import/export.
 struct AutoInputSourceSettings: View {
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var service = AutoInputSourceService.shared
+
     @AppStorage(DefaultsKey.autoInputSourceEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorEnabled) private var indicatorEnabled = false
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorOnlyOnChange) private var indicatorOnlyOnChange = true
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorPreferCaret) private var indicatorPreferCaret = true
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorCaretOnly) private var indicatorCaretOnly = false
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorDuration) private var indicatorDuration =
+        AutoInputSourceIndicatorDuration.one.rawValue
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorCaretPlacement) private var indicatorCaretPlacement =
+        AutoInputSourceCaretPlacement.above.rawValue
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorWindowPosition) private var indicatorWindowPosition =
+        AutoInputSourceWindowPosition.screen.rawValue
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorStyle) private var indicatorStyle =
+        AutoInputSourceIndicatorStyle.iconAndText.rawValue
+    @AppStorage(DefaultsKey.autoInputSourceIndicatorSize) private var indicatorSize =
+        AutoInputSourceIndicatorSize.normal.rawValue
 
     @State private var showingRulePicker = false
     @State private var showingExclusionPicker = false
@@ -26,20 +41,11 @@ struct AutoInputSourceSettings: View {
         Form {
             Section {
                 Toggle(strings.enabledLabel, isOn: $enabled)
-                Text(strings.enabledCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Label(enabled && service.isRunning ? strings.statusRunning : strings.statusStopped,
-                      systemImage: enabled && service.isRunning ? "checkmark.circle.fill" : "pause.circle")
-                    .font(.caption)
-                    .foregroundStyle(enabled && service.isRunning ? Color.green : Color.secondary)
             }
 
+            indicatorSection
+
             Section(strings.globalTitle) {
-                Text(strings.globalCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 behaviorRow(strings.firstActivationLabel,
                             behavior: service.configuration.global.firstActivation,
                             allowFollowGlobal: false) { behavior in
@@ -52,38 +58,32 @@ struct AutoInputSourceSettings: View {
                 }
             }
 
-            Section(strings.rulesTitle) {
-                Text(strings.rulesCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Section {
                 if service.configuration.rules.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(strings.noRules).font(.callout).foregroundStyle(.secondary)
-                        Text(strings.noRulesHint).font(.caption).foregroundStyle(.tertiary)
-                    }
+                    Text(strings.noRules)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 } else {
                     ForEach(service.configuration.rules) { rule in
                         ruleRow(rule)
                     }
                 }
-                Button {
+            } header: {
+                sectionHeader(strings.rulesTitle, buttonTitle: strings.addApp) {
                     showingRulePicker = true
-                } label: {
-                    Label(strings.addApp, systemImage: "plus")
                 }
             }
 
-            Section(strings.neverSwitchTitle) {
-                Text(strings.neverSwitchCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Section {
                 if service.configuration.excludedBundleIDs.isEmpty {
-                    Text(strings.noExclusions).font(.callout).foregroundStyle(.secondary)
+                    Text(strings.noExclusions)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 } else {
                     ForEach(service.configuration.excludedBundleIDs, id: \.self) { bundleID in
-                        HStack(spacing: 9) {
+                        HStack(spacing: 8) {
                             Image(nsImage: InstalledApps.icon(for: bundleID))
-                                .resizable().frame(width: 20, height: 20)
+                                .resizable().frame(width: 18, height: 18)
                             Text(InstalledApps.name(for: bundleID)).lineLimit(1)
                             Spacer()
                             Button {
@@ -97,21 +97,19 @@ struct AutoInputSourceSettings: View {
                         }
                     }
                 }
-                Button {
+            } header: {
+                sectionHeader(strings.neverSwitchTitle, buttonTitle: strings.addApp) {
                     showingExclusionPicker = true
-                } label: {
-                    Label(strings.addExclusion, systemImage: "plus")
                 }
             }
 
-            Section(strings.fileTitle) {
-                Text(strings.fileCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    Button(strings.exportJSON, action: exportRules)
-                    Button(strings.importJSON, action: chooseRulesToImport)
+            Section {
+                LabeledContent(strings.fileTitle) {
+                    HStack(spacing: 8) {
+                        Button(strings.exportJSON, action: exportRules)
+                        Button(strings.importJSON, action: chooseRulesToImport)
+                    }
+                    .controlSize(.small)
                 }
                 if let fileMessage {
                     Text(fileMessage)
@@ -120,17 +118,18 @@ struct AutoInputSourceSettings: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            Section {
-                Text(strings.secureInputNote)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
         .formStyle(.grouped)
         .onAppear { service.reload() }
         .onChange(of: enabled) { _, _ in service.syncWithPreferences() }
+        .onChange(of: indicatorEnabled) { _, on in
+            service.syncWithPreferences()
+            if on { service.previewIndicator() }
+        }
+        .onChange(of: indicatorDuration) { _, _ in service.previewIndicator() }
+        .onChange(of: indicatorWindowPosition) { _, _ in service.previewIndicator() }
+        .onChange(of: indicatorStyle) { _, _ in service.previewIndicator() }
+        .onChange(of: indicatorSize) { _, _ in service.previewIndicator() }
         .sheet(isPresented: $showingRulePicker) {
             AppPickerView(canBrowseApplications: true) {
                 showingRulePicker = false
@@ -183,20 +182,99 @@ struct AutoInputSourceSettings: View {
         }
     }
 
+    // MARK: - Indicator Section
+
+    private var indicatorSection: some View {
+        Section(strings.indicatorTitle) {
+            Toggle(strings.indicatorEnabled, isOn: $indicatorEnabled)
+
+            if indicatorEnabled {
+                Toggle(strings.indicatorOnlyOnChange, isOn: $indicatorOnlyOnChange)
+                Toggle(strings.indicatorPreferCaret, isOn: $indicatorPreferCaret)
+                Toggle(strings.indicatorCaretOnly, isOn: $indicatorCaretOnly)
+
+                if (indicatorPreferCaret || indicatorCaretOnly) && !permissions.accessibility {
+                    HStack(spacing: 8) {
+                        Image(systemName: "hand.raised")
+                            .foregroundStyle(.orange)
+                        Text(strings.indicatorAccessibilityNeeded)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Button(l10n.s.uninstallerFDAGrant) {
+                            permissions.requestAccessibility()
+                            permissions.openAccessibilitySettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+                Picker(strings.indicatorDuration, selection: $indicatorDuration) {
+                    ForEach(AutoInputSourceIndicatorDuration.allCases) { option in
+                        Text(String(format: strings.indicatorDurationFormat, option.rawValue))
+                            .tag(option.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Picker(strings.indicatorCaretPlacement, selection: $indicatorCaretPlacement) {
+                    Text(strings.indicatorCaretAbove).tag(AutoInputSourceCaretPlacement.above.rawValue)
+                    Text(strings.indicatorCaretBelow).tag(AutoInputSourceCaretPlacement.below.rawValue)
+                    Text(strings.indicatorCaretRight).tag(AutoInputSourceCaretPlacement.right.rawValue)
+                }
+                .pickerStyle(.segmented)
+                .disabled(!indicatorPreferCaret && !indicatorCaretOnly)
+
+                Picker(strings.indicatorWindowPosition, selection: $indicatorWindowPosition) {
+                    Text(strings.indicatorPositionScreen).tag(AutoInputSourceWindowPosition.screen.rawValue)
+                    Text(strings.indicatorPositionMouse).tag(AutoInputSourceWindowPosition.mouse.rawValue)
+                }
+                .pickerStyle(.segmented)
+                .disabled(indicatorCaretOnly)
+
+                Picker(strings.indicatorStyle, selection: $indicatorStyle) {
+                    Text(strings.indicatorStyleIconAndText).tag(AutoInputSourceIndicatorStyle.iconAndText.rawValue)
+                    Text(strings.indicatorStyleIconOnly).tag(AutoInputSourceIndicatorStyle.iconOnly.rawValue)
+                    Text(strings.indicatorStyleTextOnly).tag(AutoInputSourceIndicatorStyle.textOnly.rawValue)
+                }
+                .pickerStyle(.segmented)
+
+                Picker(strings.indicatorSize, selection: $indicatorSize) {
+                    Text(strings.indicatorSizeNormal).tag(AutoInputSourceIndicatorSize.normal.rawValue)
+                    Text(strings.indicatorSizeMedium).tag(AutoInputSourceIndicatorSize.medium.rawValue)
+                    Text(strings.indicatorSizeLarge).tag(AutoInputSourceIndicatorSize.large.rawValue)
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+    }
+
     // MARK: - Rows
 
+    private func sectionHeader(_ title: String, buttonTitle: String,
+                               action: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Button(action: action) {
+                Label(buttonTitle, systemImage: "plus")
+                    .font(.caption)
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+        }
+    }
+
     private func ruleRow(_ rule: AutoInputSourceRule) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 9) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
                 Image(nsImage: InstalledApps.icon(for: rule.bundleID))
-                    .resizable().frame(width: 20, height: 20)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(InstalledApps.name(for: rule.bundleID)).lineLimit(1)
-                    if InstalledApps.url(for: rule.bundleID) == nil {
-                        Text(strings.ruleMissingApp)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
+                    .resizable().frame(width: 18, height: 18)
+                Text(InstalledApps.name(for: rule.bundleID)).lineLimit(1)
+                if InstalledApps.url(for: rule.bundleID) == nil {
+                    Text(strings.ruleMissingApp)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
                 Spacer(minLength: 8)
                 Button {
@@ -221,7 +299,7 @@ struct AutoInputSourceSettings: View {
                                    behavior: behavior)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
     }
 
     private func behaviorRow(_ title: String,

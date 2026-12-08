@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import CoreGraphics
 import Foundation
 
 /// What should happen to the input source when an app comes to the front.
@@ -394,5 +395,187 @@ enum AutoInputSourceSupport {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return (try? encoder.encode(sanitized(configuration))) ?? Data()
+    }
+
+    // MARK: - Indicator decisions and placement
+
+    static func shouldShowIndicator(
+        settings: AutoInputSourceIndicatorSettings,
+        trigger: AutoInputSourceIndicatorTrigger,
+        hasCaret: Bool
+    ) -> Bool {
+        guard settings.enabled else { return false }
+        if settings.caretOnly && !hasCaret { return false }
+        switch trigger {
+        case .sourceChanged:
+            return true
+        case .appActivated(let sourceChanged):
+            return !settings.onlyOnChange || sourceChanged
+        }
+    }
+
+    /// Converts an Accessibility rect (top-left primary-screen origin) into
+    /// AppKit screen coordinates (bottom-left primary-screen origin).
+    static func appKitRect(fromAXRect rect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
+        CGRect(
+            x: rect.origin.x,
+            y: primaryScreenHeight - rect.maxY,
+            width: rect.width,
+            height: rect.height
+        )
+    }
+
+    /// Computes the floating HUD frame in AppKit screen coordinates, or `nil`
+    /// when `caretOnly` is active and no valid text caret rect is available.
+    static func indicatorFrame(
+        panelSize: CGSize,
+        settings: AutoInputSourceIndicatorSettings,
+        caretRect: CGRect?,
+        mouseLocation: CGPoint,
+        visibleFrame: CGRect
+    ) -> CGRect? {
+        let margin: CGFloat = 8
+        let gap: CGFloat = 8
+        let wantsCaret = settings.preferCaret || settings.caretOnly
+        var origin: CGPoint
+
+        if wantsCaret, let caret = caretRect {
+            switch settings.caretPlacement {
+            case .above:
+                let aboveY = caret.maxY + gap
+                let belowY = caret.minY - panelSize.height - gap
+                let y = aboveY + panelSize.height <= visibleFrame.maxY - margin ? aboveY : belowY
+                origin = CGPoint(x: caret.minX, y: y)
+            case .below:
+                let belowY = caret.minY - panelSize.height - gap
+                let aboveY = caret.maxY + gap
+                let y = belowY >= visibleFrame.minY + margin ? belowY : aboveY
+                origin = CGPoint(x: caret.minX, y: y)
+            case .right:
+                let rightX = caret.maxX + gap
+                let leftX = caret.minX - panelSize.width - gap
+                let x = rightX + panelSize.width <= visibleFrame.maxX - margin ? rightX : leftX
+                origin = CGPoint(x: x, y: caret.midY - panelSize.height / 2)
+            }
+        } else if settings.caretOnly {
+            return nil
+        } else {
+            switch settings.windowPosition {
+            case .screen:
+                origin = CGPoint(
+                    x: visibleFrame.midX - panelSize.width / 2,
+                    y: visibleFrame.minY + visibleFrame.height * 0.22 - panelSize.height / 2
+                )
+            case .mouse:
+                origin = CGPoint(
+                    x: mouseLocation.x + 14,
+                    y: mouseLocation.y + 14
+                )
+            }
+        }
+
+        let minX = visibleFrame.minX + margin
+        let maxX = max(minX, visibleFrame.maxX - panelSize.width - margin)
+        let minY = visibleFrame.minY + margin
+        let maxY = max(minY, visibleFrame.maxY - panelSize.height - margin)
+        let clamped = CGPoint(
+            x: min(max(origin.x, minX), maxX).rounded(),
+            y: min(max(origin.y, minY), maxY).rounded()
+        )
+        return CGRect(origin: clamped, size: panelSize)
+    }
+}
+
+// MARK: - Input source switch indicator preferences
+
+enum AutoInputSourceIndicatorDuration: Int, CaseIterable, Identifiable {
+    case one = 1
+    case two = 2
+    case three = 3
+    case five = 5
+
+    var id: Int { rawValue }
+    var seconds: TimeInterval { TimeInterval(rawValue) }
+
+    static func sanitized(_ raw: Int) -> AutoInputSourceIndicatorDuration {
+        AutoInputSourceIndicatorDuration(rawValue: raw) ?? .one
+    }
+}
+
+enum AutoInputSourceCaretPlacement: String, CaseIterable, Identifiable {
+    case above
+    case below
+    case right
+
+    var id: String { rawValue }
+
+    static func sanitized(_ raw: String?) -> AutoInputSourceCaretPlacement {
+        raw.flatMap(Self.init(rawValue:)) ?? .above
+    }
+}
+
+enum AutoInputSourceWindowPosition: String, CaseIterable, Identifiable {
+    case screen
+    case mouse
+
+    var id: String { rawValue }
+
+    static func sanitized(_ raw: String?) -> AutoInputSourceWindowPosition {
+        raw.flatMap(Self.init(rawValue:)) ?? .screen
+    }
+}
+
+enum AutoInputSourceIndicatorStyle: String, CaseIterable, Identifiable {
+    case iconAndText
+    case iconOnly
+    case textOnly
+
+    var id: String { rawValue }
+
+    static func sanitized(_ raw: String?) -> AutoInputSourceIndicatorStyle {
+        raw.flatMap(Self.init(rawValue:)) ?? .iconAndText
+    }
+}
+
+enum AutoInputSourceIndicatorSize: String, CaseIterable, Identifiable {
+    case normal
+    case medium
+    case large
+
+    var id: String { rawValue }
+
+    static func sanitized(_ raw: String?) -> AutoInputSourceIndicatorSize {
+        raw.flatMap(Self.init(rawValue:)) ?? .normal
+    }
+}
+
+enum AutoInputSourceIndicatorTrigger: Equatable {
+    case sourceChanged
+    case appActivated(sourceChanged: Bool)
+}
+
+struct AutoInputSourceIndicatorSettings: Equatable {
+    var enabled: Bool = false
+    var onlyOnChange: Bool = true
+    var preferCaret: Bool = true
+    var caretOnly: Bool = false
+    var duration: AutoInputSourceIndicatorDuration = .one
+    var caretPlacement: AutoInputSourceCaretPlacement = .above
+    var windowPosition: AutoInputSourceWindowPosition = .screen
+    var style: AutoInputSourceIndicatorStyle = .iconAndText
+    var size: AutoInputSourceIndicatorSize = .normal
+
+    static func load(from defaults: UserDefaults = .standard) -> AutoInputSourceIndicatorSettings {
+        AutoInputSourceIndicatorSettings(
+            enabled: defaults.bool(forKey: DefaultsKey.autoInputSourceIndicatorEnabled),
+            onlyOnChange: defaults.object(forKey: DefaultsKey.autoInputSourceIndicatorOnlyOnChange) as? Bool ?? true,
+            preferCaret: defaults.object(forKey: DefaultsKey.autoInputSourceIndicatorPreferCaret) as? Bool ?? true,
+            caretOnly: defaults.bool(forKey: DefaultsKey.autoInputSourceIndicatorCaretOnly),
+            duration: .sanitized(defaults.integer(forKey: DefaultsKey.autoInputSourceIndicatorDuration)),
+            caretPlacement: .sanitized(defaults.string(forKey: DefaultsKey.autoInputSourceIndicatorCaretPlacement)),
+            windowPosition: .sanitized(defaults.string(forKey: DefaultsKey.autoInputSourceIndicatorWindowPosition)),
+            style: .sanitized(defaults.string(forKey: DefaultsKey.autoInputSourceIndicatorStyle)),
+            size: .sanitized(defaults.string(forKey: DefaultsKey.autoInputSourceIndicatorSize))
+        )
     }
 }
