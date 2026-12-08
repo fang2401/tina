@@ -116,6 +116,25 @@ enum TransientPasteTests {
                      "successful paste preserves the original rich-text flavor")
 
         reset()
+        before = 0; posted = 0; failed = 0
+        let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+        var hadConcealedMarkDuringPaste = false
+        suite.expect(host.paste("123456", concealed: true, willPostShortcut: {
+            before += 1
+            hadConcealedMarkDuringPaste = pasteboard.data(forType: concealedType) != nil
+        }, didPostShortcut: { posted += 1 }, didFail: { failed += 1 }),
+                     "a concealed paste is admitted")
+        pump { pasteboard.string(forType: .string) == "123456" }
+        CGEventSource.held = []
+        pump { posted + failed == 1 }
+        suite.expect(hadConcealedMarkDuringPaste && CGEvent.inserted == ["123456"] && before == 1 && posted == 1,
+                     "a concealed paste marks the pasteboard as concealed while delivering the code")
+        pump { pasteboard.string(forType: .string) == "original" }
+        suite.expect(pasteboard.string(forType: .string) == "original"
+                        && pasteboard.data(forType: concealedType) == nil,
+                     "a concealed paste restores the original clipboard without leaving the concealed mark behind")
+
+        reset()
         posted = 0; failed = 0
         suite.expect(host.paste("requested", didPostShortcut: { posted += 1 }, didFail: { failed += 1 }),
                      "another normal paste is admitted")

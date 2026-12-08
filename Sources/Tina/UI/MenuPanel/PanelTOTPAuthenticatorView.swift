@@ -127,11 +127,25 @@ private struct TOTPPanelRow: View {
                     Text(account.displayName)
                         .font(.system(size: 11.5, weight: .medium))
                         .lineLimit(1)
-                    if !account.issuer.isEmpty, account.issuer != account.displayName {
-                        Text(account.issuer)
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    if (!account.issuer.isEmpty && account.issuer != account.displayName)
+                        || account.globalShortcut != nil {
+                        HStack(spacing: 5) {
+                            if !account.issuer.isEmpty, account.issuer != account.displayName {
+                                Text(account.issuer)
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            if let shortcut = account.globalShortcut {
+                                Text(shortcut.displayString)
+                                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(Color.primary.opacity(0.06),
+                                                in: RoundedRectangle(cornerRadius: 3))
+                            }
+                        }
                     }
                 }
                 Spacer(minLength: 6)

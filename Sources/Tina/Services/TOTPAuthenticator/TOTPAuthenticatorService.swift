@@ -45,15 +45,24 @@ final class TOTPAuthenticatorService: ObservableObject {
     }
 
     /// Decodes the saved metadata, dropping anything that could not be edited
-    /// back into a valid account. The secret is not read here: a locked
-    /// keychain must not make a launch look like data loss.
+    /// back into a valid account. Invalid or duplicated shortcut strings are
+    /// cleared rather than discarding the account. The secret is not read here:
+    /// a locked keychain must not make a launch look like data loss.
     static func decodeAccounts(_ raw: String?) -> [TOTPAccount] {
         guard let raw, let data = raw.data(using: .utf8),
               let decoded = try? JSONDecoder().decode([TOTPAccount].self, from: data)
         else { return [] }
-        var seen = Set<UUID>()
-        return decoded.filter { account in
-            account.isWellFormed && seen.insert(account.id).inserted
+        var seenIDs = Set<UUID>()
+        var seenShortcuts = Set<GlobalShortcut>()
+        return decoded.compactMap { account in
+            guard account.isWellFormed, seenIDs.insert(account.id).inserted else { return nil }
+            var sanitized = account
+            if let parsed = account.globalShortcut, seenShortcuts.insert(parsed).inserted {
+                sanitized.shortcut = parsed.storageValue
+            } else {
+                sanitized.shortcut = nil
+            }
+            return sanitized
         }
     }
 
@@ -68,9 +77,11 @@ final class TOTPAuthenticatorService: ObservableObject {
 
     /// Adds the account described by a parsed setup link.
     @discardableResult
-    func add(_ imported: TOTPImportedAccount) -> Result<TOTPAccount, TOTPError> {
+    func add(_ imported: TOTPImportedAccount,
+             shortcut: GlobalShortcut? = nil) -> Result<TOTPAccount, TOTPError> {
         add(name: imported.name, issuer: imported.issuer, secret: imported.secret,
-            algorithm: imported.algorithm, digits: imported.digits, period: imported.period)
+            algorithm: imported.algorithm, digits: imported.digits, period: imported.period,
+            shortcut: shortcut)
     }
 
     /// Adds an account from the manual form. The secret is validated with the
@@ -78,7 +89,8 @@ final class TOTPAuthenticatorService: ObservableObject {
     /// exactly the same keys.
     @discardableResult
     func add(name: String, issuer: String, secretText: String,
-             algorithm: TOTPAlgorithm, digits: Int, period: Int) -> Result<TOTPAccount, TOTPError> {
+             algorithm: TOTPAlgorithm, digits: Int, period: Int,
+             shortcut: GlobalShortcut? = nil) -> Result<TOTPAccount, TOTPError> {
         let trimmed = secretText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failure(.missingSecret) }
         guard let secret = TOTPSupport.base32Decode(trimmed),
@@ -86,11 +98,13 @@ final class TOTPAuthenticatorService: ObservableObject {
               secret.count <= TOTPSupport.maximumSecretBytes
         else { return .failure(.invalidSecret) }
         return add(name: name, issuer: issuer, secret: secret,
-                   algorithm: algorithm, digits: digits, period: period)
+                   algorithm: algorithm, digits: digits, period: period,
+                   shortcut: shortcut)
     }
 
     private func add(name: String, issuer: String, secret: Data,
-                     algorithm: TOTPAlgorithm, digits: Int, period: Int) -> Result<TOTPAccount, TOTPError> {
+                     algorithm: TOTPAlgorithm, digits: Int, period: Int,
+                     shortcut: GlobalShortcut? = nil) -> Result<TOTPAccount, TOTPError> {
         guard TOTPSupport.validatedName(name, issuer: issuer) != nil else {
             return .failure(.invalidName)
         }
@@ -101,11 +115,18 @@ final class TOTPAuthenticatorService: ObservableObject {
         guard TOTPAccount.allowedPeriodRange.contains(period) else {
             return .failure(.invalidPeriod)
         }
+        let validatedShortcut: String?
+        if let shortcut, shortcut.isValid, conflictingAccount(for: shortcut, excluding: nil) == nil {
+            validatedShortcut = shortcut.storageValue
+        } else {
+            validatedShortcut = nil
+        }
         let account = TOTPAccount(name: TOTPSupport.sanitizeLabel(name),
                                   issuer: TOTPSupport.sanitizeLabel(issuer),
                                   algorithm: algorithm,
                                   digits: digits,
-                                  period: period)
+                                  period: period,
+                                  shortcut: validatedShortcut)
         guard store.save(secret, for: account.id) else {
             return .failure(.storageFailed)
         }
@@ -145,6 +166,45 @@ final class TOTPAuthenticatorService: ObservableObject {
         guard accounts.indices.contains(target) else { return }
         accounts.swapAt(index, target)
         persist()
+    }
+
+    // MARK: - Shortcuts
+
+    static func shortcutStorageKey(_ id: UUID) -> String {
+        "totpAccountShortcut.\(id.uuidString)"
+    }
+
+    /// Assigns or clears (with nil) an account's global paste shortcut.
+    /// Refuses invalid combinations or combinations already owned by another account.
+    @discardableResult
+    func setShortcut(_ shortcut: GlobalShortcut?, for id: UUID) -> Bool {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return false }
+        if let shortcut {
+            guard shortcut.isValid, conflictingAccount(for: shortcut, excluding: id) == nil else {
+                return false
+            }
+            accounts[index].shortcut = shortcut.storageValue
+        } else {
+            accounts[index].shortcut = nil
+        }
+        persist()
+        return true
+    }
+
+    func account(withShortcut shortcut: GlobalShortcut) -> TOTPAccount? {
+        accounts.first { $0.globalShortcut == shortcut }
+    }
+
+    func conflictingAccount(for shortcut: GlobalShortcut, excluding id: UUID?) -> TOTPAccount? {
+        accounts.first { account in
+            if let id, account.id == id { return false }
+            return account.globalShortcut == shortcut
+        }
+    }
+
+    func recommendedShortcut(excluding id: UUID? = nil,
+                             isAvailable: (GlobalShortcut) -> Bool = { _ in true }) -> GlobalShortcut? {
+        TOTPSupport.recommendedShortcut(for: id, in: accounts, isAvailable: isAvailable)
     }
 
     // MARK: - Codes

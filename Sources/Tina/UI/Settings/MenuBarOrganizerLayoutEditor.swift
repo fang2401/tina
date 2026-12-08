@@ -4,19 +4,33 @@
 import AppKit
 import SwiftUI
 
-/// Ice-style visual menu bar layout editor: drag icons between Visible,
-/// Hidden, and Always Hidden sections or reorder them left-to-right. Changes
-/// persist across restarts and toggle off/on cycles.
+/// Ice-style visual menu bar layout editor: each section renders as a simulated
+/// menu bar strip tinted to match the user's real menu bar (with soft-light bar
+/// material), backed by AppKit LayoutBar scroll/container/item views for
+/// jitter-free live drag reordering across Visible, Hidden, and Always Hidden
+/// sections and instant hover tooltips.
 struct MenuBarOrganizerLayoutEditor: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var organizer = MenuBarOrganizer.shared
     @ObservedObject private var permissions = Permissions.shared
-    @State private var targetedSection: MenuBarOrganizerSection?
-    @State private var targetedItemID: String?
+    @StateObject private var coordinator = MenuBarLayoutBarCoordinator()
+
+    private static let stripHeight: CGFloat = 48
+    private static let pinnedTinaID = "__tina_pinned_item__"
 
     private var text: MenuBarOrganizerStrings { MenuBarOrganizerStrings(l10n.language) }
 
+    private var resolvedBackdrop: MenuBarOrganizerBackdrop {
+        MenuBarOrganizerBackdrop.resolved(
+            captured: organizer.layoutBackdrop,
+            glyphLuminance: organizer.layoutGlyphLuminance,
+            systemIsDark: colorScheme == .dark
+        )
+    }
+
     var body: some View {
+        let backdrop = resolvedBackdrop
         VStack(alignment: .leading, spacing: 10) {
             SettingsRow(symbol: "rectangle.split.3x1", title: text.layoutTitle,
                         caption: text.layoutCaption) {
@@ -56,13 +70,16 @@ struct MenuBarOrganizerLayoutEditor: View {
                     .padding(.leading, settingsRowTextInset)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                sectionTray(.visible, symbol: "eye", tint: .accentColor,
-                            title: text.layoutVisibleSection, emptyText: text.layoutEmptyVisible)
-                sectionTray(.hidden, symbol: "eye.slash", tint: .orange,
-                            title: text.layoutHiddenSection, emptyText: text.layoutEmptyHidden)
-                sectionTray(.alwaysHidden, symbol: "lock.fill", tint: .secondary,
-                            title: text.layoutAlwaysHiddenSection, emptyText: text.layoutEmptyAlwaysHidden)
+            VStack(alignment: .leading, spacing: 12) {
+                sectionStrip(.visible, symbol: "eye", tint: .accentColor,
+                             title: text.layoutVisibleSection, emptyText: text.layoutEmptyVisible,
+                             backdrop: backdrop)
+                sectionStrip(.hidden, symbol: "eye.slash", tint: .orange,
+                             title: text.layoutHiddenSection, emptyText: text.layoutEmptyHidden,
+                             backdrop: backdrop)
+                sectionStrip(.alwaysHidden, symbol: "lock.fill", tint: .secondary,
+                             title: text.layoutAlwaysHiddenSection, emptyText: text.layoutEmptyAlwaysHidden,
+                             backdrop: backdrop)
             }
             .padding(.leading, settingsRowTextInset)
 
@@ -91,19 +108,49 @@ struct MenuBarOrganizerLayoutEditor: View {
             .padding(.leading, settingsRowTextInset)
         }
         .onAppear {
+            wireCoordinator()
             organizer.refreshLayoutEditor()
+        }
+        .onDisappear {
+            coordinator.hideTooltip()
         }
     }
 
-    private func sectionTray(_ section: MenuBarOrganizerSection,
-                             symbol: String,
-                             tint: Color,
-                             title: String,
-                             emptyText: String) -> some View {
-        let items = organizer.savedLayout.items(in: section)
-        let isTargeted = targetedSection == section
+    private func wireCoordinator() {
+        coordinator.onCommitOrder = { visibleIDs, hiddenIDs, alwaysHiddenIDs in
+            let rebuilt = organizer.savedLayout.rebuilding(
+                visibleIDs: visibleIDs,
+                hiddenIDs: hiddenIDs,
+                alwaysHiddenIDs: alwaysHiddenIDs
+            )
+            organizer.commitLayout(rebuilt)
+        }
+        coordinator.onMoveToSection = { itemID, destination in
+            organizer.moveLayoutItem(itemID, to: destination, before: nil)
+        }
+        coordinator.onShiftItem = { itemID, delta in
+            organizer.shiftLayoutItem(itemID, by: delta)
+        }
+        coordinator.onRemoveOffline = { itemID in
+            organizer.removeOfflineLayoutItem(itemID)
+        }
+    }
 
-        return VStack(alignment: .leading, spacing: 8) {
+    private func sectionStrip(_ section: MenuBarOrganizerSection,
+                              symbol: String,
+                              tint: Color,
+                              title: String,
+                              emptyText: String,
+                              backdrop: MenuBarOrganizerBackdrop) -> some View {
+        let items = organizer.savedLayout.items(in: section)
+        let tiles = buildTiles(for: section, items: items)
+        let isTargeted = coordinator.targetedSection == section
+        let showEmptyLabel = items.isEmpty && section != .visible && !isTargeted
+        let barColor = Color(red: backdrop.red, green: backdrop.green, blue: backdrop.blue)
+        let foreground: Color = backdrop.isDark ? .white : .black
+        let stripShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .font(.system(size: 11, weight: .semibold))
@@ -119,176 +166,72 @@ struct MenuBarOrganizerLayoutEditor: View {
                 Spacer()
             }
 
-            if items.isEmpty && section != .visible {
-                Text(emptyText)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 6)
-            } else {
-                FlowLayoutLite(spacing: 6) {
-                    if items.isEmpty && section == .visible {
-                        Text(emptyText)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .padding(.vertical, 4)
-                    }
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        itemChip(item, section: section, index: index, count: items.count)
-                    }
-                    if section == .visible {
-                        pinnedTinaChip
+            MenuBarLayoutBarRepresentable(
+                section: section,
+                tiles: tiles,
+                backdrop: backdrop,
+                strings: text,
+                coordinator: coordinator
+            )
+            .frame(height: Self.stripHeight)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                if showEmptyLabel {
+                    Text(emptyText)
+                        .font(.caption)
+                        .foregroundStyle(foreground.opacity(0.58))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .allowsHitTesting(false)
+                }
+            }
+            .background {
+                ZStack {
+                    stripShape.fill(barColor)
+                    stripShape
+                        .fill(Material.bar)
+                        .opacity(backdrop.materialOverlayOpacity)
+                        .blendMode(.softLight)
+                    if isTargeted {
+                        stripShape.fill(Color.accentColor.opacity(0.16))
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isTargeted ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.06))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isTargeted ? Color.accentColor.opacity(0.75) : Color.secondary.opacity(0.14),
-                              lineWidth: isTargeted ? 1.5 : 1)
-        )
-        .dropDestination(for: String.self) { droppedIDs, _ in
-            guard let itemID = droppedIDs.first else { return false }
-            targetedSection = nil
-            targetedItemID = nil
-            organizer.moveLayoutItem(itemID, to: section, before: nil)
-            return true
-        } isTargeted: { inside in
-            targetedSection = inside ? section : (targetedSection == section ? nil : targetedSection)
-        }
-    }
-
-    private func itemChip(_ item: MenuBarOrganizerSavedItem,
-                          section: MenuBarOrganizerSection,
-                          index: Int,
-                          count: Int) -> some View {
-        let isLive = organizer.liveItemIDs.isEmpty || organizer.liveItemIDs.contains(item.id)
-        let isDropTarget = targetedItemID == item.id
-
-        return HStack(spacing: 5) {
-            if let preview = organizer.itemPreviews[item.id] {
-                Image(nsImage: preview)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 16, height: 16)
-            } else {
-                Image(systemName: "app.dashed")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16, height: 16)
-            }
-            Text(item.displayName)
-                .font(.caption)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: 110, alignment: .leading)
-            if !isLive {
-                Text(text.layoutOfflineTag)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(isLive ? 0.92 : 0.55))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(
-                    isDropTarget ? Color.accentColor : Color.secondary.opacity(isLive ? 0.22 : 0.16),
-                    style: isLive ? StrokeStyle(lineWidth: isDropTarget ? 1.5 : 1)
-                                  : StrokeStyle(lineWidth: 1, dash: [3, 2])
+            .clipShape(stripShape)
+            .overlay {
+                stripShape.strokeBorder(
+                    isTargeted ? Color.accentColor : Color.primary.opacity(backdrop.isDark ? 0.16 : 0.14),
+                    lineWidth: isTargeted ? 2 : 1
                 )
-        )
-        .overlay(alignment: .leading) {
-            if isDropTarget {
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(Color.accentColor)
-                    .frame(width: 3)
-                    .padding(.vertical, 2)
-            }
-        }
-        .opacity(isLive ? 1 : 0.7)
-        .help(item.displayName)
-        .draggable(item.id)
-        .dropDestination(for: String.self) { droppedIDs, _ in
-            guard let draggedID = droppedIDs.first, draggedID != item.id else { return false }
-            targetedItemID = nil
-            targetedSection = nil
-            organizer.moveLayoutItem(draggedID, to: section, before: item.id)
-            return true
-        } isTargeted: { inside in
-            targetedItemID = inside ? item.id : (targetedItemID == item.id ? nil : targetedItemID)
-        }
-        .contextMenu {
-            ForEach(MenuBarOrganizerSection.allCases) { destination in
-                if destination != section {
-                    Button("\(text.layoutMoveToPrefix) \(sectionName(destination))") {
-                        organizer.moveLayoutItem(item.id, to: destination, before: nil)
-                    }
-                }
-            }
-            Divider()
-            Button(text.layoutMoveLeft) {
-                organizer.shiftLayoutItem(item.id, by: -1)
-            }
-            .disabled(index == 0)
-            Button(text.layoutMoveRight) {
-                organizer.shiftLayoutItem(item.id, by: 1)
-            }
-            .disabled(index >= count - 1)
-            if !isLive {
-                Divider()
-                Button(text.layoutRemoveOffline, role: .destructive) {
-                    organizer.removeOfflineLayoutItem(item.id)
-                }
+                .allowsHitTesting(false)
             }
         }
     }
 
-    private var pinnedTinaChip: some View {
-        HStack(spacing: 5) {
-            if let mark = BlackHoleGlyph.mark(symbolName: "") {
-                Image(nsImage: mark)
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 14, height: 14)
-            } else {
-                Image(systemName: "circle.fill")
-                    .font(.system(size: 10))
-            }
-            Text(text.layoutPinnedTina)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    private func buildTiles(for section: MenuBarOrganizerSection,
+                            items: [MenuBarOrganizerSavedItem]) -> [MenuBarLayoutTileDescriptor] {
+        var result = items.map { item in
+            let isLive = organizer.liveItemIDs.isEmpty || organizer.liveItemIDs.contains(item.id)
+            return MenuBarLayoutTileDescriptor(
+                id: item.id,
+                displayName: item.displayName,
+                statusText: isLive ? nil : text.layoutOfflineTag,
+                isLive: isLive,
+                isPinned: false,
+                preview: organizer.itemPreviews[item.id]
+            )
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.accentColor.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.28), lineWidth: 1)
-        )
-    }
-
-    private func sectionName(_ section: MenuBarOrganizerSection) -> String {
-        switch section {
-        case .visible: return text.layoutVisibleSection
-        case .hidden: return text.layoutHiddenSection
-        case .alwaysHidden: return text.layoutAlwaysHiddenSection
+        if section == .visible {
+            result.append(MenuBarLayoutTileDescriptor(
+                id: Self.pinnedTinaID,
+                displayName: text.layoutPinnedTina,
+                statusText: nil,
+                isLive: true,
+                isPinned: true,
+                preview: nil
+            ))
         }
+        return result
     }
 
     private func noticeMessage(for notice: MenuBarOrganizerLayoutNotice) -> String {

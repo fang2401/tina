@@ -1,24 +1,36 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The verification-code page: one row per account, a live code and countdown,
-/// and the add, rename and delete flows. The secret is never shown again after
-/// it is saved; editing an account changes its label only.
+/// per-account paste shortcuts, and the add, rename and delete flows. The secret
+/// is never shown again after it is saved; editing an account changes its label
+/// or shortcut only.
 struct TOTPAuthenticatorSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = TOTPAuthenticatorService.shared
+    @ObservedObject private var hotkeyService = TOTPAuthenticatorHotkeyService.shared
+    @ObservedObject private var permissions = Permissions.shared
     @State private var showsAddSheet = false
     @State private var pendingRename: TOTPAccount?
     @State private var pendingDelete: TOTPAccount?
 
     private var strings: TOTPAuthenticatorStrings { FeatureStrings.totpAuthenticator(l10n.language) }
+    private var hasConfiguredShortcuts: Bool {
+        service.accounts.contains { $0.globalShortcut != nil }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Divider()
+            if hasConfiguredShortcuts && !permissions.accessibility {
+                accessibilityBanner
+                Divider()
+            }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Divider()
@@ -26,9 +38,12 @@ struct TOTPAuthenticatorSettings: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(TOTPCaptureShield())
-        .onAppear { service.load() }
+        .onAppear {
+            service.load()
+            hotkeyService.syncWithPreferences()
+        }
         .sheet(isPresented: $showsAddSheet) {
-            TOTPAddAccountSheet(service: service)
+            TOTPAddAccountSheet(service: service, hotkeyService: hotkeyService)
         }
         .sheet(item: $pendingRename) { account in
             TOTPRenameSheet(account: account, service: service)
@@ -70,6 +85,26 @@ struct TOTPAuthenticatorSettings: View {
         .padding(.vertical, 11)
     }
 
+    private var accessibilityBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "hand.raised.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(.orange)
+            Text(strings.accessibilityPasteNote)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button(l10n.s.permissionRequest) {
+                permissions.requestAccessibility()
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.08))
+    }
+
     @ViewBuilder
     private var content: some View {
         if service.accounts.isEmpty {
@@ -97,6 +132,7 @@ struct TOTPAuthenticatorSettings: View {
                                            date: context.date,
                                            strings: strings,
                                            service: service,
+                                           hotkeyService: hotkeyService,
                                            rename: { pendingRename = account },
                                            delete: { pendingDelete = account })
                         }
@@ -132,67 +168,179 @@ private struct TOTPAccountRow: View {
     let date: Date
     let strings: TOTPAuthenticatorStrings
     @ObservedObject var service: TOTPAuthenticatorService
+    @ObservedObject var hotkeyService: TOTPAuthenticatorHotkeyService
+    @ObservedObject private var l10n = L10n.shared
     let rename: () -> Void
     let delete: () -> Void
 
     @State private var revealsCode = false
+    @State private var isRecordingShortcut = false
+    @State private var shortcutError: String?
+    @State private var pendingTakeOver: GlobalShortcut?
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(account.displayName)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .lineLimit(1)
-                if !account.issuer.isEmpty, account.issuer != account.displayName {
-                    Text(account.issuer)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(account.displayName)
+                        .font(.system(size: 12.5, weight: .medium))
                         .lineLimit(1)
+                    if !account.issuer.isEmpty, account.issuer != account.displayName {
+                        Text(account.issuer)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
+                .frame(width: 180, alignment: .leading)
+
+                Spacer(minLength: 0)
+
+                codeButton
+
+                countdown
+
+                Button {
+                    copy()
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .help(strings.copyHint)
+                .accessibilityLabel(strings.copy)
+
+                Menu {
+                    Button(strings.rename, action: rename)
+                    Button(strings.moveUp) { service.move(account.id, by: -1) }
+                        .disabled(!canMove(by: -1))
+                    Button(strings.moveDown) { service.move(account.id, by: 1) }
+                        .disabled(!canMove(by: 1))
+                    Divider()
+                    Button(strings.delete, role: .destructive, action: delete)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .menuIndicator(.hidden)
+                .frame(width: 22)
+                .help(strings.rename)
             }
-            .frame(width: 180, alignment: .leading)
 
-            Spacer(minLength: 0)
-
-            codeButton
-
-            countdown
-
-            Button {
-                copy()
-            } label: {
-                Image(systemName: "doc.on.doc")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .help(strings.copyHint)
-            .accessibilityLabel(strings.copy)
-
-            Menu {
-                Button(strings.rename, action: rename)
-                Button(strings.moveUp) { service.move(account.id, by: -1) }
-                    .disabled(!canMove(by: -1))
-                Button(strings.moveDown) { service.move(account.id, by: 1) }
-                    .disabled(!canMove(by: 1))
-                Divider()
-                Button(strings.delete, role: .destructive, action: delete)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .menuIndicator(.hidden)
-            .frame(width: 22)
-            .help(strings.rename)
+            shortcutBar
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+        .onChange(of: l10n.language) { _, _ in shortcutError = nil }
+    }
+
+    private var shortcutBar: some View {
+        let assigned = account.globalShortcut
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Label(strings.pasteShortcutLabel, systemImage: "keyboard")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                if assigned == nil, pendingTakeOver == nil,
+                   let suggested = hotkeyService.suggestedShortcut {
+                    Button(String(format: strings.shortcutRecommendedFormat, suggested.displayString)) {
+                        applyShortcut(suggested)
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.bordered)
+                }
+                ShortcutRecorderButton(
+                    shortcut: pendingTakeOver ?? assigned,
+                    isEnabled: true,
+                    waitingTitle: l10n.s.shortcutPressKeys,
+                    emptyTitle: assigned == nil && pendingTakeOver == nil ? l10n.s.shortcutNone : nil,
+                    clearAction: clearShortcut,
+                    notCapturedAction: { shortcutError = l10n.s.shortcutNotCaptured },
+                    recordingChanged: { recording in
+                        isRecordingShortcut = recording
+                        if recording {
+                            shortcutError = nil
+                            pendingTakeOver = nil
+                        }
+                    },
+                    invalidAction: { shortcutError = l10n.s.shortcutInvalid },
+                    captureAction: applyShortcut
+                )
+                .frame(width: 108)
+                .accessibilityLabel("\(account.displayName): \(strings.pasteShortcutLabel)")
+
+                Button(action: clearShortcut) {
+                    Image(systemName: "xmark.circle.fill")
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(assigned == nil && pendingTakeOver == nil)
+                .help(l10n.s.shortcutClear)
+                .accessibilityLabel(l10n.s.shortcutClear)
+            }
+
+            if hotkeyService.refusedAccountIDs.contains(account.id) {
+                Text(l10n.s.shortcutUnavailable)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            if let shortcutError {
+                Text(shortcutError)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else if isRecordingShortcut {
+                Text("\(ShortcutRecordingCaption.text(l10n.s, canClear: true)) \(strings.shortcutRecommendHint)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let pendingTakeOver {
+                SystemShortcutTakeOverOffer(
+                    shortcut: pendingTakeOver,
+                    onAccept: {
+                        let chosen = pendingTakeOver
+                        self.pendingTakeOver = nil
+                        shortcutError = hotkeyService.setShortcut(chosen, for: account.id, takeOverSystem: true)
+                    },
+                    onDismiss: {
+                        self.pendingTakeOver = nil
+                        shortcutError = String(format: l10n.s.shortcutConflictFormat, "macOS")
+                    })
+            }
+        }
+    }
+
+    private func applyShortcut(_ shortcut: GlobalShortcut) {
+        pendingTakeOver = nil
+        if let conflict = hotkeyService.conflictMessage(for: shortcut, excluding: account.id) {
+            shortcutError = conflict
+            return
+        }
+        switch hotkeyService.takeOverDecision(for: shortcut,
+                                              accountID: account.id,
+                                              currentShortcut: account.globalShortcut) {
+        case .offer:
+            pendingTakeOver = shortcut
+            shortcutError = nil
+            return
+        case .save:
+            shortcutError = hotkeyService.setShortcut(shortcut, for: account.id)
+        }
+    }
+
+    private func clearShortcut() {
+        pendingTakeOver = nil
+        shortcutError = nil
+        hotkeyService.clearShortcut(for: account.id)
     }
 
     private var codeButton: some View {
@@ -256,6 +404,7 @@ private struct TOTPAccountRow: View {
 /// written to the Keychain.
 struct TOTPAddAccountSheet: View {
     @ObservedObject var service: TOTPAuthenticatorService
+    @ObservedObject var hotkeyService: TOTPAuthenticatorHotkeyService
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.dismiss) private var dismiss
 
@@ -266,6 +415,13 @@ struct TOTPAddAccountSheet: View {
     @State private var algorithm: TOTPAlgorithm = .sha1
     @State private var digits = TOTPSupport.defaultDigits
     @State private var period = TOTPSupport.defaultPeriod
+    @State private var shortcut: GlobalShortcut?
+    @State private var tookOverSystemShortcut = false
+    @State private var pendingTakeOver: GlobalShortcut?
+    @State private var isRecordingShortcut = false
+    @State private var shortcutError: String?
+    @State private var isReadingImage = false
+    @State private var imageReadGeneration = 0
     @State private var showsAdvanced = false
     @State private var error: TOTPError?
     @State private var notice: String?
@@ -327,10 +483,15 @@ struct TOTPAddAccountSheet: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
         }
-        .frame(width: 480)
-        .frame(minHeight: 460)
+        .frame(width: 500)
+        .frame(minHeight: 500)
         .background(TOTPCaptureShield())
-        .onDisappear { ScreenTextService.shared.cancelQRPayload() }
+        .onAppear { hotkeyService.refreshSuggestedShortcut() }
+        .onDisappear {
+            imageReadGeneration += 1
+            ScreenTextService.shared.cancelQRPayload()
+        }
+        .onChange(of: l10n.language) { _, _ in shortcutError = nil }
     }
 
     private var linkSection: some View {
@@ -355,16 +516,23 @@ struct TOTPAddAccountSheet: View {
                     Label(strings.scanQR, systemImage: "qrcode.viewfinder")
                 }
                 .disabled(!AppFeature.screenOCR.isAvailable)
-                if !AppFeature.screenOCR.isAvailable {
-                    Text(strings.scanUnavailable)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    scanQRFromImage()
+                } label: {
+                    Label(strings.scanImage, systemImage: "photo")
                 }
+                .disabled(isReadingImage)
+            }
+            if !AppFeature.screenOCR.isAvailable {
+                Text(strings.scanUnavailable)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(strings.scanHint)
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -389,6 +557,76 @@ struct TOTPAddAccountSheet: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11.5, design: .monospaced))
                 }
+                GridRow {
+                    label(strings.pasteShortcutLabel)
+                    HStack(spacing: 8) {
+                        ShortcutRecorderButton(
+                            shortcut: pendingTakeOver ?? shortcut,
+                            isEnabled: true,
+                            waitingTitle: l10n.s.shortcutPressKeys,
+                            emptyTitle: shortcut == nil && pendingTakeOver == nil ? l10n.s.shortcutNone : nil,
+                            clearAction: clearDraftShortcut,
+                            notCapturedAction: { shortcutError = l10n.s.shortcutNotCaptured },
+                            recordingChanged: { recording in
+                                isRecordingShortcut = recording
+                                if recording {
+                                    shortcutError = nil
+                                    pendingTakeOver = nil
+                                }
+                            },
+                            invalidAction: { shortcutError = l10n.s.shortcutInvalid },
+                            captureAction: applyDraftShortcut
+                        )
+                        .frame(width: 108)
+                        Button(action: clearDraftShortcut) {
+                            Image(systemName: "xmark.circle.fill")
+                                .symbolRenderingMode(.hierarchical)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(shortcut == nil && pendingTakeOver == nil)
+                        .help(l10n.s.shortcutClear)
+                        .accessibilityLabel(l10n.s.shortcutClear)
+                        if shortcut == nil, pendingTakeOver == nil,
+                           let suggested = hotkeyService.suggestedShortcut {
+                            Button(String(format: strings.shortcutRecommendedFormat, suggested.displayString)) {
+                                applyDraftShortcut(suggested)
+                            }
+                            .controlSize(.small)
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
+            if let shortcutError {
+                Text(shortcutError)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if isRecordingShortcut {
+                Text("\(ShortcutRecordingCaption.text(l10n.s, canClear: true)) \(strings.shortcutRecommendHint)")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(strings.shortcutRecommendHint)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let pendingTakeOver {
+                SystemShortcutTakeOverOffer(
+                    shortcut: pendingTakeOver,
+                    onAccept: {
+                        shortcut = pendingTakeOver
+                        tookOverSystemShortcut = true
+                        self.pendingTakeOver = nil
+                        shortcutError = nil
+                    },
+                    onDismiss: {
+                        self.pendingTakeOver = nil
+                        shortcutError = String(format: l10n.s.shortcutConflictFormat, "macOS")
+                    })
             }
             Text(strings.secretHelp)
                 .font(.system(size: 10.5))
@@ -487,22 +725,84 @@ struct TOTPAddAccountSheet: View {
         }
         notice = strings.scanHint
         ScreenTextService.shared.captureQRPayload { payload in
-            // A selection can contain more than one code; take the first
-            // setup link that parses, and say so when none does.
-            for candidate in payload.split(separator: "\n") {
-                if case .success(let imported) = TOTPSupport.parse(String(candidate)) {
+            switch TOTPSupport.importFromQRPayloads([payload]) {
+            case .success(let imported):
+                fill(from: imported)
+            case .failure(let failure):
+                error = failure
+                notice = nil
+            case nil:
+                notice = strings.scanNoCode
+            }
+        }
+    }
+
+    private func scanQRFromImage() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        imageReadGeneration += 1
+        let generation = imageReadGeneration
+        isReadingImage = true
+        error = nil
+        notice = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = TOTPQRImageReader.read(url: url)
+            DispatchQueue.main.async {
+                guard imageReadGeneration == generation else { return }
+                isReadingImage = false
+                switch result {
+                case .account(let imported):
                     fill(from: imported)
-                    return
+                case .parseError(let failure):
+                    error = failure
+                    notice = nil
+                case .noCodeFound:
+                    error = nil
+                    notice = strings.scanImageNoCode
+                case .unreadableImage:
+                    error = nil
+                    notice = strings.scanImageUnreadable
                 }
             }
-            notice = strings.scanNoCode
         }
+    }
+
+    private func applyDraftShortcut(_ candidate: GlobalShortcut) {
+        pendingTakeOver = nil
+        if let conflict = hotkeyService.conflictMessage(for: candidate, excluding: nil) {
+            shortcutError = conflict
+            return
+        }
+        switch hotkeyService.takeOverDecision(for: candidate, accountID: nil, currentShortcut: shortcut) {
+        case .offer:
+            pendingTakeOver = candidate
+            shortcutError = nil
+        case .save:
+            shortcut = candidate
+            tookOverSystemShortcut = false
+            shortcutError = nil
+        }
+    }
+
+    private func clearDraftShortcut() {
+        shortcut = nil
+        tookOverSystemShortcut = false
+        pendingTakeOver = nil
+        shortcutError = nil
     }
 
     private func save() {
         switch service.add(name: name, issuer: issuer, secretText: secretText,
-                           algorithm: algorithm, digits: digits, period: period) {
-        case .success:
+                           algorithm: algorithm, digits: digits, period: period,
+                           shortcut: shortcut) {
+        case .success(let added):
+            hotkeyService.applySystemTakeOverIfNeeded(shortcut, for: added.id,
+                                                      takeOver: tookOverSystemShortcut)
             dismiss()
         case .failure(let failure):
             error = failure

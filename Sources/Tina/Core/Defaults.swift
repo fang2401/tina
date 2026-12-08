@@ -959,6 +959,15 @@ enum DefaultsKey {
     static let autoInputSourceEnabled = "autoInputSourceEnabled"
     static let autoInputSourceData = "autoInputSourceData"
     static let autoInputSourceLastSources = "autoInputSourceLastSources"
+    static let autoInputSourceIndicatorEnabled = "autoInputSourceIndicatorEnabled"
+    static let autoInputSourceIndicatorOnlyOnChange = "autoInputSourceIndicatorOnlyOnChange"
+    static let autoInputSourceIndicatorPreferCaret = "autoInputSourceIndicatorPreferCaret"
+    static let autoInputSourceIndicatorCaretOnly = "autoInputSourceIndicatorCaretOnly"
+    static let autoInputSourceIndicatorDuration = "autoInputSourceIndicatorDuration"
+    static let autoInputSourceIndicatorCaretPlacement = "autoInputSourceIndicatorCaretPlacement"
+    static let autoInputSourceIndicatorWindowPosition = "autoInputSourceIndicatorWindowPosition"
+    static let autoInputSourceIndicatorStyle = "autoInputSourceIndicatorStyle"
+    static let autoInputSourceIndicatorSize = "autoInputSourceIndicatorSize"
 
     // Verification codes: account labels, issuer and TOTP parameters. The
     // secrets themselves are Keychain items, and this metadata is deliberately
@@ -2264,6 +2273,15 @@ enum Defaults {
         DefaultsKey.autoInputSourceEnabled: false,
         DefaultsKey.autoInputSourceData: "",
         DefaultsKey.autoInputSourceLastSources: "",
+        DefaultsKey.autoInputSourceIndicatorEnabled: false,
+        DefaultsKey.autoInputSourceIndicatorOnlyOnChange: true,
+        DefaultsKey.autoInputSourceIndicatorPreferCaret: true,
+        DefaultsKey.autoInputSourceIndicatorCaretOnly: false,
+        DefaultsKey.autoInputSourceIndicatorDuration: AutoInputSourceIndicatorDuration.one.rawValue,
+        DefaultsKey.autoInputSourceIndicatorCaretPlacement: AutoInputSourceCaretPlacement.above.rawValue,
+        DefaultsKey.autoInputSourceIndicatorWindowPosition: AutoInputSourceWindowPosition.screen.rawValue,
+        DefaultsKey.autoInputSourceIndicatorStyle: AutoInputSourceIndicatorStyle.iconAndText.rawValue,
+        DefaultsKey.autoInputSourceIndicatorSize: AutoInputSourceIndicatorSize.normal.rawValue,
         DefaultsKey.panelUtilityTOTP: true,
         DefaultsKey.screenshotShowCaptureMenuOnShortcut: true,
         DefaultsKey.recorderShowCaptureMenuOnShortcut: true,

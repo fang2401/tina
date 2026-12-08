@@ -51,6 +51,29 @@ struct AutoInputSourceStrings {
     let statusRunning: String
     let statusStopped: String
     let secureInputNote: String
+    let indicatorTitle: String
+    let indicatorEnabled: String
+    let indicatorOnlyOnChange: String
+    let indicatorPreferCaret: String
+    let indicatorCaretOnly: String
+    let indicatorDuration: String
+    let indicatorDurationFormat: String
+    let indicatorCaretPlacement: String
+    let indicatorCaretAbove: String
+    let indicatorCaretBelow: String
+    let indicatorCaretRight: String
+    let indicatorWindowPosition: String
+    let indicatorPositionScreen: String
+    let indicatorPositionMouse: String
+    let indicatorStyle: String
+    let indicatorStyleIconAndText: String
+    let indicatorStyleIconOnly: String
+    let indicatorStyleTextOnly: String
+    let indicatorSize: String
+    let indicatorSizeNormal: String
+    let indicatorSizeMedium: String
+    let indicatorSizeLarge: String
+    let indicatorAccessibilityNeeded: String
 
 
     static let enUS = AutoInputSourceStrings(
@@ -98,7 +121,30 @@ struct AutoInputSourceStrings {
         exportFailed: "The file could not be written.",
         statusRunning: "Automatic switching is on",
         statusStopped: "Automatic switching is off",
-        secureInputNote: "Nothing switches while a password field holds secure input."
+        secureInputNote: "Nothing switches while a password field holds secure input.",
+        indicatorTitle: "Input source indicator",
+        indicatorEnabled: "Show input source indicator",
+        indicatorOnlyOnChange: "Only show when input source changes",
+        indicatorPreferCaret: "Prefer text cursor position",
+        indicatorCaretOnly: "Only show at text cursor position",
+        indicatorDuration: "Display duration",
+        indicatorDurationFormat: "%ds",
+        indicatorCaretPlacement: "Cursor placement",
+        indicatorCaretAbove: "Above",
+        indicatorCaretBelow: "Below",
+        indicatorCaretRight: "Right",
+        indicatorWindowPosition: "Window position",
+        indicatorPositionScreen: "Screen",
+        indicatorPositionMouse: "Mouse cursor",
+        indicatorStyle: "Indicator style",
+        indicatorStyleIconAndText: "Icon & text",
+        indicatorStyleIconOnly: "Icon only",
+        indicatorStyleTextOnly: "Text only",
+        indicatorSize: "Indicator size",
+        indicatorSizeNormal: "Normal",
+        indicatorSizeMedium: "Medium",
+        indicatorSizeLarge: "Large",
+        indicatorAccessibilityNeeded: "Requires Accessibility permission for cursor position"
     )
 
     static let ptBR = AutoInputSourceStrings(
@@ -146,7 +192,30 @@ struct AutoInputSourceStrings {
         exportFailed: "Não foi possível gravar o arquivo.",
         statusRunning: "A troca automática está ativada",
         statusStopped: "A troca automática está desativada",
-        secureInputNote: "Nada troca enquanto um campo de senha mantém a entrada segura."
+        secureInputNote: "Nada troca enquanto um campo de senha mantém a entrada segura.",
+        indicatorTitle: "Indicador de fonte de entrada",
+        indicatorEnabled: "Mostrar indicador de fonte de entrada",
+        indicatorOnlyOnChange: "Mostrar apenas quando a fonte mudar",
+        indicatorPreferCaret: "Preferir a posição do cursor de texto",
+        indicatorCaretOnly: "Mostrar apenas na posição do cursor de texto",
+        indicatorDuration: "Duração da exibição",
+        indicatorDurationFormat: "%ds",
+        indicatorCaretPlacement: "Posição junto ao cursor",
+        indicatorCaretAbove: "Acima",
+        indicatorCaretBelow: "Abaixo",
+        indicatorCaretRight: "Direita",
+        indicatorWindowPosition: "Posição da janela",
+        indicatorPositionScreen: "Tela",
+        indicatorPositionMouse: "Cursor do mouse",
+        indicatorStyle: "Estilo do indicador",
+        indicatorStyleIconAndText: "Ícone e texto",
+        indicatorStyleIconOnly: "Apenas ícone",
+        indicatorStyleTextOnly: "Apenas texto",
+        indicatorSize: "Tamanho do indicador",
+        indicatorSizeNormal: "Normal",
+        indicatorSizeMedium: "Médio",
+        indicatorSizeLarge: "Grande",
+        indicatorAccessibilityNeeded: "Requer permissão de Acessibilidade para a posição do cursor"
     )
 
     static let tr = AutoInputSourceStrings(
@@ -194,7 +263,30 @@ struct AutoInputSourceStrings {
         exportFailed: "Dosya yazılamadı.",
         statusRunning: "Otomatik değiştirme açık",
         statusStopped: "Otomatik değiştirme kapalı",
-        secureInputNote: "Bir parola alanı güvenli girişi tutarken hiçbir şey değişmez."
+        secureInputNote: "Bir parola alanı güvenli girişi tutarken hiçbir şey değişmez.",
+        indicatorTitle: "Giriş kaynağı göstergesi",
+        indicatorEnabled: "Giriş kaynağı göstergesini göster",
+        indicatorOnlyOnChange: "Yalnızca giriş kaynağı değiştiğinde göster",
+        indicatorPreferCaret: "Metin imleci konumunu tercih et",
+        indicatorCaretOnly: "Yalnızca metin imleci konumunda göster",
+        indicatorDuration: "Gösterim süresi",
+        indicatorDurationFormat: "%d sn",
+        indicatorCaretPlacement: "İmleç konumu",
+        indicatorCaretAbove: "Üstte",
+        indicatorCaretBelow: "Altta",
+        indicatorCaretRight: "Sağda",
+        indicatorWindowPosition: "Pencere konumu",
+        indicatorPositionScreen: "Ekran",
+        indicatorPositionMouse: "Fare konumu",
+        indicatorStyle: "Gösterge stili",
+        indicatorStyleIconAndText: "Simge ve metin",
+        indicatorStyleIconOnly: "Yalnızca simge",
+        indicatorStyleTextOnly: "Yalnızca metin",
+        indicatorSize: "Gösterge boyutu",
+        indicatorSizeNormal: "Normal",
+        indicatorSizeMedium: "Orta",
+        indicatorSizeLarge: "Büyük",
+        indicatorAccessibilityNeeded: "İmleç konumu için Erişilebilirlik izni gerekir"
     )
 
     static let ru = AutoInputSourceStrings(
@@ -242,7 +334,30 @@ struct AutoInputSourceStrings {
         exportFailed: "Не удалось записать файл.",
         statusRunning: "Автопереключение включено",
         statusStopped: "Автопереключение выключено",
-        secureInputNote: "Переключение не выполняется, пока поле пароля удерживает защищённый ввод."
+        secureInputNote: "Переключение не выполняется, пока поле пароля удерживает защищённый ввод.",
+        indicatorTitle: "Индикатор источника ввода",
+        indicatorEnabled: "Показывать индикатор переключения",
+        indicatorOnlyOnChange: "Показывать только при смене источника",
+        indicatorPreferCaret: "Предпочитать позицию текстового курсора",
+        indicatorCaretOnly: "Показывать только у текстового курсора",
+        indicatorDuration: "Время показа",
+        indicatorDurationFormat: "%d с",
+        indicatorCaretPlacement: "Положение у курсора",
+        indicatorCaretAbove: "Сверху",
+        indicatorCaretBelow: "Снизу",
+        indicatorCaretRight: "Справа",
+        indicatorWindowPosition: "Положение окна",
+        indicatorPositionScreen: "По экрану",
+        indicatorPositionMouse: "У указателя мыши",
+        indicatorStyle: "Стиль индикатора",
+        indicatorStyleIconAndText: "Значок и текст",
+        indicatorStyleIconOnly: "Только значок",
+        indicatorStyleTextOnly: "Только текст",
+        indicatorSize: "Размер индикатора",
+        indicatorSizeNormal: "Обычный",
+        indicatorSizeMedium: "Средний",
+        indicatorSizeLarge: "Крупный",
+        indicatorAccessibilityNeeded: "Для позиции курсора нужен доступ Универсального доступа"
     )
 
     static let es = AutoInputSourceStrings(
@@ -290,7 +405,30 @@ struct AutoInputSourceStrings {
         exportFailed: "No se pudo escribir el archivo.",
         statusRunning: "El cambio automático está activado",
         statusStopped: "El cambio automático está desactivado",
-        secureInputNote: "Nada cambia mientras un campo de contraseña mantiene la entrada segura."
+        secureInputNote: "Nada cambia mientras un campo de contraseña mantiene la entrada segura.",
+        indicatorTitle: "Indicador de fuente de entrada",
+        indicatorEnabled: "Mostrar indicador de cambio",
+        indicatorOnlyOnChange: "Mostrar solo cuando cambie la fuente",
+        indicatorPreferCaret: "Preferir la posición del cursor de texto",
+        indicatorCaretOnly: "Mostrar solo en el cursor de texto",
+        indicatorDuration: "Tiempo visible",
+        indicatorDurationFormat: "%d s",
+        indicatorCaretPlacement: "Posición junto al cursor",
+        indicatorCaretAbove: "Arriba",
+        indicatorCaretBelow: "Abajo",
+        indicatorCaretRight: "Derecha",
+        indicatorWindowPosition: "Posición de la ventana",
+        indicatorPositionScreen: "Pantalla",
+        indicatorPositionMouse: "Cursor del ratón",
+        indicatorStyle: "Estilo del indicador",
+        indicatorStyleIconAndText: "Icono y texto",
+        indicatorStyleIconOnly: "Solo icono",
+        indicatorStyleTextOnly: "Solo texto",
+        indicatorSize: "Tamaño del indicador",
+        indicatorSizeNormal: "Normal",
+        indicatorSizeMedium: "Mediano",
+        indicatorSizeLarge: "Grande",
+        indicatorAccessibilityNeeded: "Requiere permiso de Accesibilidad para el cursor de texto"
     )
 
     static let sk = AutoInputSourceStrings(
@@ -338,7 +476,30 @@ struct AutoInputSourceStrings {
         exportFailed: "Súbor sa nepodarilo zapísať.",
         statusRunning: "Automatické prepínanie je zapnuté",
         statusStopped: "Automatické prepínanie je vypnuté",
-        secureInputNote: "Kým pole hesla drží zabezpečený vstup, nič sa neprepína."
+        secureInputNote: "Kým pole hesla drží zabezpečený vstup, nič sa neprepína.",
+        indicatorTitle: "Indikátor zdroja vstupu",
+        indicatorEnabled: "Zobraziť indikátor prepnutia",
+        indicatorOnlyOnChange: "Zobraziť iba pri zmene zdroja",
+        indicatorPreferCaret: "Uprednostniť pozíciu textového kurzora",
+        indicatorCaretOnly: "Zobraziť iba pri textovom kurzore",
+        indicatorDuration: "Čas zobrazenia",
+        indicatorDurationFormat: "%d s",
+        indicatorCaretPlacement: "Poloha pri kurzore",
+        indicatorCaretAbove: "Nad",
+        indicatorCaretBelow: "Pod",
+        indicatorCaretRight: "Vpravo",
+        indicatorWindowPosition: "Poloha okna",
+        indicatorPositionScreen: "Podľa obrazovky",
+        indicatorPositionMouse: "Pri kurzore myši",
+        indicatorStyle: "Štýl indikátora",
+        indicatorStyleIconAndText: "Ikona a text",
+        indicatorStyleIconOnly: "Iba ikona",
+        indicatorStyleTextOnly: "Iba text",
+        indicatorSize: "Veľkosť indikátora",
+        indicatorSizeNormal: "Normálna",
+        indicatorSizeMedium: "Stredná",
+        indicatorSizeLarge: "Veľká",
+        indicatorAccessibilityNeeded: "Poloha pri kurzore vyžaduje povolenie Prístupnosť"
     )
 
     static let de = AutoInputSourceStrings(
@@ -386,7 +547,30 @@ struct AutoInputSourceStrings {
         exportFailed: "Die Datei konnte nicht geschrieben werden.",
         statusRunning: "Automatisches Umschalten ist an",
         statusStopped: "Automatisches Umschalten ist aus",
-        secureInputNote: "Bei sicherer Eingabe in einem Passwortfeld wird nicht umgeschaltet."
+        secureInputNote: "Bei sicherer Eingabe in einem Passwortfeld wird nicht umgeschaltet.",
+        indicatorTitle: "Eingabequellen-Hinweis",
+        indicatorEnabled: "Hinweis beim Wechsel anzeigen",
+        indicatorOnlyOnChange: "Nur bei Wechsel der Eingabequelle anzeigen",
+        indicatorPreferCaret: "Textcursor-Position bevorzugen",
+        indicatorCaretOnly: "Nur an der Textcursor-Position anzeigen",
+        indicatorDuration: "Anzeigedauer",
+        indicatorDurationFormat: "%d s",
+        indicatorCaretPlacement: "Cursor-Positionierung",
+        indicatorCaretAbove: "Oben",
+        indicatorCaretBelow: "Unten",
+        indicatorCaretRight: "Rechts",
+        indicatorWindowPosition: "Fensterposition",
+        indicatorPositionScreen: "Bildschirm",
+        indicatorPositionMouse: "Mausposition",
+        indicatorStyle: "Hinweis-Stil",
+        indicatorStyleIconAndText: "Symbol & Text",
+        indicatorStyleIconOnly: "Nur Symbol",
+        indicatorStyleTextOnly: "Nur Text",
+        indicatorSize: "Hinweis-Größe",
+        indicatorSizeNormal: "Normal",
+        indicatorSizeMedium: "Mittel",
+        indicatorSizeLarge: "Groß",
+        indicatorAccessibilityNeeded: "Erfordert Bedienungshilfen für die Textcursor-Position"
     )
 
     static let fr = AutoInputSourceStrings(
@@ -434,7 +618,30 @@ struct AutoInputSourceStrings {
         exportFailed: "Le fichier n’a pas pu être écrit.",
         statusRunning: "Le changement automatique est activé",
         statusStopped: "Le changement automatique est désactivé",
-        secureInputNote: "Rien ne change tant qu’un champ de mot de passe garde la saisie sécurisée."
+        secureInputNote: "Rien ne change tant qu’un champ de mot de passe garde la saisie sécurisée.",
+        indicatorTitle: "Indicateur de source de saisie",
+        indicatorEnabled: "Afficher l’indicateur de changement",
+        indicatorOnlyOnChange: "Afficher uniquement lors d’un changement",
+        indicatorPreferCaret: "Privilégier la position du curseur de texte",
+        indicatorCaretOnly: "Afficher uniquement au curseur de texte",
+        indicatorDuration: "Durée d’affichage",
+        indicatorDurationFormat: "%d s",
+        indicatorCaretPlacement: "Position près du curseur",
+        indicatorCaretAbove: "Au-dessus",
+        indicatorCaretBelow: "En dessous",
+        indicatorCaretRight: "À droite",
+        indicatorWindowPosition: "Position de la fenêtre",
+        indicatorPositionScreen: "Écran",
+        indicatorPositionMouse: "Position du pointeur",
+        indicatorStyle: "Style de l’indicateur",
+        indicatorStyleIconAndText: "Icône et texte",
+        indicatorStyleIconOnly: "Icône seule",
+        indicatorStyleTextOnly: "Texte seul",
+        indicatorSize: "Taille de l’indicateur",
+        indicatorSizeNormal: "Normale",
+        indicatorSizeMedium: "Moyenne",
+        indicatorSizeLarge: "Grande",
+        indicatorAccessibilityNeeded: "Nécessite l’autorisation Accessibilité pour la position du curseur"
     )
 
     static let it = AutoInputSourceStrings(
@@ -482,7 +689,30 @@ struct AutoInputSourceStrings {
         exportFailed: "Non è stato possibile scrivere il file.",
         statusRunning: "Il cambio automatico è attivo",
         statusStopped: "Il cambio automatico è disattivato",
-        secureInputNote: "Non cambia nulla mentre un campo password mantiene l’input sicuro."
+        secureInputNote: "Non cambia nulla mentre un campo password mantiene l’input sicuro.",
+        indicatorTitle: "Indicatore sorgente di input",
+        indicatorEnabled: "Mostra indicatore di cambio",
+        indicatorOnlyOnChange: "Mostra solo quando la sorgente cambia",
+        indicatorPreferCaret: "Preferisci la posizione del cursore di testo",
+        indicatorCaretOnly: "Mostra solo al cursore di testo",
+        indicatorDuration: "Durata visualizzazione",
+        indicatorDurationFormat: "%d s",
+        indicatorCaretPlacement: "Posizione rispetto al cursore",
+        indicatorCaretAbove: "Sopra",
+        indicatorCaretBelow: "Sotto",
+        indicatorCaretRight: "A destra",
+        indicatorWindowPosition: "Posizione finestra",
+        indicatorPositionScreen: "Schermo",
+        indicatorPositionMouse: "Posizione del mouse",
+        indicatorStyle: "Stile indicatore",
+        indicatorStyleIconAndText: "Icona e testo",
+        indicatorStyleIconOnly: "Solo icona",
+        indicatorStyleTextOnly: "Solo testo",
+        indicatorSize: "Dimensione indicatore",
+        indicatorSizeNormal: "Normale",
+        indicatorSizeMedium: "Media",
+        indicatorSizeLarge: "Grande",
+        indicatorAccessibilityNeeded: "Richiede il permesso Accessibilità per la posizione del cursore"
     )
 
     static let ja = AutoInputSourceStrings(
@@ -530,7 +760,30 @@ struct AutoInputSourceStrings {
         exportFailed: "ファイルを書き出せませんでした。",
         statusRunning: "自動切り替えはオンです",
         statusStopped: "自動切り替えはオフです",
-        secureInputNote: "パスワード欄がセキュア入力中のときは切り替えません。"
+        secureInputNote: "パスワード欄がセキュア入力中のときは切り替えません。",
+        indicatorTitle: "入力ソース表示",
+        indicatorEnabled: "入力ソース切り替えインジケータ",
+        indicatorOnlyOnChange: "入力ソースが変わったときだけ表示",
+        indicatorPreferCaret: "テキストカーソル位置を優先",
+        indicatorCaretOnly: "テキストカーソル位置のみ表示",
+        indicatorDuration: "表示時間",
+        indicatorDurationFormat: "%d秒",
+        indicatorCaretPlacement: "カーソル表示位置",
+        indicatorCaretAbove: "上",
+        indicatorCaretBelow: "下",
+        indicatorCaretRight: "右",
+        indicatorWindowPosition: "ウィンドウ位置",
+        indicatorPositionScreen: "画面基準",
+        indicatorPositionMouse: "マウス位置",
+        indicatorStyle: "表示スタイル",
+        indicatorStyleIconAndText: "アイコンと文字",
+        indicatorStyleIconOnly: "アイコンのみ",
+        indicatorStyleTextOnly: "文字のみ",
+        indicatorSize: "表示サイズ",
+        indicatorSizeNormal: "標準",
+        indicatorSizeMedium: "中",
+        indicatorSizeLarge: "大",
+        indicatorAccessibilityNeeded: "カーソル位置に表示するにはアクセシビリティ権限が必要です"
     )
 
     static let ko = AutoInputSourceStrings(
@@ -578,7 +831,30 @@ struct AutoInputSourceStrings {
         exportFailed: "파일을 쓸 수 없습니다.",
         statusRunning: "자동 전환이 켜져 있습니다",
         statusStopped: "자동 전환이 꺼져 있습니다",
-        secureInputNote: "암호 입력란이 보안 입력 중일 때는 전환하지 않습니다."
+        secureInputNote: "암호 입력란이 보안 입력 중일 때는 전환하지 않습니다.",
+        indicatorTitle: "입력 소스 표시",
+        indicatorEnabled: "입력 소스 전환 표시",
+        indicatorOnlyOnChange: "입력 소스가 바뀔 때만 표시",
+        indicatorPreferCaret: "텍스트 커서 위치 우선 표시",
+        indicatorCaretOnly: "텍스트 커서 위치에서만 표시",
+        indicatorDuration: "표시 시간",
+        indicatorDurationFormat: "%d초",
+        indicatorCaretPlacement: "커서 표시 위치",
+        indicatorCaretAbove: "위",
+        indicatorCaretBelow: "아래",
+        indicatorCaretRight: "오른쪽",
+        indicatorWindowPosition: "창 위치",
+        indicatorPositionScreen: "화면 기준",
+        indicatorPositionMouse: "마우스 위치",
+        indicatorStyle: "표시 스타일",
+        indicatorStyleIconAndText: "아이콘과 텍스트",
+        indicatorStyleIconOnly: "아이콘만",
+        indicatorStyleTextOnly: "텍스트만",
+        indicatorSize: "표시 크기",
+        indicatorSizeNormal: "보통",
+        indicatorSizeMedium: "중간",
+        indicatorSizeLarge: "크게",
+        indicatorAccessibilityNeeded: "텍스트 커서 위치에는 손쉬운 사용 권한이 필요합니다"
     )
 
     static let uk = AutoInputSourceStrings(
@@ -626,11 +902,34 @@ struct AutoInputSourceStrings {
         exportFailed: "Не вдалося записати файл.",
         statusRunning: "Автоперемикання ввімкнено",
         statusStopped: "Автоперемикання вимкнено",
-        secureInputNote: "Перемикання не виконується, поки поле пароля утримує захищене введення."
+        secureInputNote: "Перемикання не виконується, поки поле пароля утримує захищене введення.",
+        indicatorTitle: "Індикатор джерела введення",
+        indicatorEnabled: "Показувати індикатор перемикання",
+        indicatorOnlyOnChange: "Показувати лише під час зміни джерела",
+        indicatorPreferCaret: "Надавати перевагу позиції текстового курсора",
+        indicatorCaretOnly: "Показувати лише біля текстового курсора",
+        indicatorDuration: "Час показу",
+        indicatorDurationFormat: "%d с",
+        indicatorCaretPlacement: "Положення біля курсора",
+        indicatorCaretAbove: "Зверху",
+        indicatorCaretBelow: "Знизу",
+        indicatorCaretRight: "Праворуч",
+        indicatorWindowPosition: "Положення вікна",
+        indicatorPositionScreen: "На екрані",
+        indicatorPositionMouse: "Біля вказівника миші",
+        indicatorStyle: "Стиль індикатора",
+        indicatorStyleIconAndText: "Значок і текст",
+        indicatorStyleIconOnly: "Лише значок",
+        indicatorStyleTextOnly: "Лише текст",
+        indicatorSize: "Розмір індикатора",
+        indicatorSizeNormal: "Звичайний",
+        indicatorSizeMedium: "Середній",
+        indicatorSizeLarge: "Великий",
+        indicatorAccessibilityNeeded: "Для позиції курсора потрібен дозвіл Спеціальних можливостей"
     )
 
     static let zhHans = AutoInputSourceStrings(
-        title: "按 App 自动切换输入法",
+        title: "自动切换输入法",
         hubDescription: "为每个 App 设置启动后首次激活和再次激活时使用的输入法，支持全局默认和永不切换列表。",
         caption: "按 App 和时机选择输入法。切换发生在 App 激活之后，不会在打字过程中抢占。",
         panelCaption: "当前输入法与手动切换",
@@ -674,11 +973,34 @@ struct AutoInputSourceStrings {
         exportFailed: "无法写入文件。",
         statusRunning: "自动切换已开启",
         statusStopped: "自动切换已关闭",
-        secureInputNote: "密码输入框处于安全输入状态时不会切换。"
+        secureInputNote: "密码输入框处于安全输入状态时不会切换。",
+        indicatorTitle: "输入法提示",
+        indicatorEnabled: "输入法切换提示",
+        indicatorOnlyOnChange: "仅在输入法发生改变时提示",
+        indicatorPreferCaret: "优先在文本光标位置显示",
+        indicatorCaretOnly: "仅在文本光标位置显示",
+        indicatorDuration: "提示窗口显示时间",
+        indicatorDurationFormat: "%d秒",
+        indicatorCaretPlacement: "光标提示位置",
+        indicatorCaretAbove: "上方",
+        indicatorCaretBelow: "下方",
+        indicatorCaretRight: "右侧",
+        indicatorWindowPosition: "提示窗口位置",
+        indicatorPositionScreen: "基于屏幕",
+        indicatorPositionMouse: "鼠标位置",
+        indicatorStyle: "提示窗口样式",
+        indicatorStyleIconAndText: "图标加文字",
+        indicatorStyleIconOnly: "仅图标",
+        indicatorStyleTextOnly: "仅文字",
+        indicatorSize: "提示框尺寸",
+        indicatorSizeNormal: "正常",
+        indicatorSizeMedium: "中等",
+        indicatorSizeLarge: "超大",
+        indicatorAccessibilityNeeded: "文本光标定位需要辅助功能权限"
     )
 
     static let zhTW = AutoInputSourceStrings(
-        title: "依 App 自動切換輸入法",
+        title: "自動切換輸入法",
         hubDescription: "為每個 App 設定啟動後首次啟用和再次啟用時使用的輸入法，支援全域預設和永不切換清單。",
         caption: "依 App 和時機選擇輸入法。切換發生在 App 啟用之後，不會在打字過程中搶占。",
         panelCaption: "目前輸入法與手動切換",
@@ -722,11 +1044,34 @@ struct AutoInputSourceStrings {
         exportFailed: "無法寫入檔案。",
         statusRunning: "自動切換已開啟",
         statusStopped: "自動切換已關閉",
-        secureInputNote: "密碼輸入框處於安全輸入狀態時不會切換。"
+        secureInputNote: "密碼輸入框處於安全輸入狀態時不會切換。",
+        indicatorTitle: "輸入法提示",
+        indicatorEnabled: "輸入法切換提示",
+        indicatorOnlyOnChange: "僅在輸入法變更時提示",
+        indicatorPreferCaret: "優先在文字游標位置顯示",
+        indicatorCaretOnly: "僅在文字游標位置顯示",
+        indicatorDuration: "提示視窗顯示時間",
+        indicatorDurationFormat: "%d秒",
+        indicatorCaretPlacement: "游標提示位置",
+        indicatorCaretAbove: "上方",
+        indicatorCaretBelow: "下方",
+        indicatorCaretRight: "右側",
+        indicatorWindowPosition: "提示視窗位置",
+        indicatorPositionScreen: "依據螢幕",
+        indicatorPositionMouse: "滑鼠位置",
+        indicatorStyle: "提示視窗樣式",
+        indicatorStyleIconAndText: "圖示加文字",
+        indicatorStyleIconOnly: "僅圖示",
+        indicatorStyleTextOnly: "僅文字",
+        indicatorSize: "提示框尺寸",
+        indicatorSizeNormal: "正常",
+        indicatorSizeMedium: "中等",
+        indicatorSizeLarge: "超大",
+        indicatorAccessibilityNeeded: "文字游標定位需要輔助使用權限"
     )
 
     static let zhHK = AutoInputSourceStrings(
-        title: "按 App 自動切換輸入法",
+        title: "自動切換輸入法",
         hubDescription: "為每個 App 設定啟動後首次啟用和再次啟用時使用的輸入法，支援全域預設和永不切換清單。",
         caption: "按 App 和時機選擇輸入法。切換發生在 App 啟用之後，不會在打字過程中搶佔。",
         panelCaption: "目前輸入法與手動切換",
@@ -770,7 +1115,30 @@ struct AutoInputSourceStrings {
         exportFailed: "無法寫入檔案。",
         statusRunning: "自動切換已開啟",
         statusStopped: "自動切換已關閉",
-        secureInputNote: "密碼輸入框處於安全輸入狀態時不會切換。"
+        secureInputNote: "密碼輸入框處於安全輸入狀態時不會切換。",
+        indicatorTitle: "輸入法提示",
+        indicatorEnabled: "輸入法切換提示",
+        indicatorOnlyOnChange: "僅在輸入法改變時提示",
+        indicatorPreferCaret: "優先在文字游標位置顯示",
+        indicatorCaretOnly: "僅在文字游標位置顯示",
+        indicatorDuration: "提示視窗顯示時間",
+        indicatorDurationFormat: "%d秒",
+        indicatorCaretPlacement: "游標提示位置",
+        indicatorCaretAbove: "上方",
+        indicatorCaretBelow: "下方",
+        indicatorCaretRight: "右側",
+        indicatorWindowPosition: "提示視窗位置",
+        indicatorPositionScreen: "基於螢幕",
+        indicatorPositionMouse: "滑鼠位置",
+        indicatorStyle: "提示視窗樣式",
+        indicatorStyleIconAndText: "圖示加文字",
+        indicatorStyleIconOnly: "僅圖示",
+        indicatorStyleTextOnly: "僅文字",
+        indicatorSize: "提示框尺寸",
+        indicatorSizeNormal: "正常",
+        indicatorSizeMedium: "中等",
+        indicatorSizeLarge: "超大",
+        indicatorAccessibilityNeeded: "文字游標定位需要輔助使用權限"
     )
 }
 

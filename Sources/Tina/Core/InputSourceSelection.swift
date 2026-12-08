@@ -103,6 +103,13 @@ enum InputSourceSelection {
                        name: inputSourceString(source, property: kTISPropertyLocalizedName) ?? "")
     }
 
+    static func currentIconURL() -> URL? {
+        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+              let pointer = TISGetInputSourceProperty(source, kTISPropertyIconImageURL)
+        else { return nil }
+        return Unmanaged<CFURL>.fromOpaque(pointer).takeUnretainedValue() as URL
+    }
+
     /// The languages a source types, in the order TIS keeps them.
     static func languages(of source: TISInputSource) -> [String] {
         guard let pointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages),

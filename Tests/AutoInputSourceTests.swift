@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import CoreGraphics
 import Foundation
 
 /// Pins the rules engine, the stored formats and the rules file. Everything
@@ -221,6 +222,119 @@ enum AutoInputSourceTests {
             .isDisjoint(with: [DefaultsKey.autoInputSourceLastSources]),
                      "last-used sources never leave this Mac in a settings backup")
 
+        // MARK: Indicator defaults, backup, gating and placement
+
+        let indicatorBackupKeys: Set<String> = [
+            DefaultsKey.autoInputSourceIndicatorEnabled,
+            DefaultsKey.autoInputSourceIndicatorOnlyOnChange,
+            DefaultsKey.autoInputSourceIndicatorPreferCaret,
+            DefaultsKey.autoInputSourceIndicatorCaretOnly,
+            DefaultsKey.autoInputSourceIndicatorDuration,
+            DefaultsKey.autoInputSourceIndicatorCaretPlacement,
+            DefaultsKey.autoInputSourceIndicatorWindowPosition,
+            DefaultsKey.autoInputSourceIndicatorStyle,
+            DefaultsKey.autoInputSourceIndicatorSize,
+        ]
+        suite.expect(indicatorBackupKeys.isSubset(of: SettingsBackupSupport.exportKeys()),
+                     "all input source indicator preferences travel in settings backups")
+        suite.expect(Defaults.registeredDefaults[DefaultsKey.autoInputSourceIndicatorEnabled] as? Bool == false,
+                     "the switch indicator starts off")
+        suite.expect(Defaults.registeredDefaults[DefaultsKey.autoInputSourceIndicatorDuration] as? Int == 1,
+                     "the switch indicator defaults to 1 second")
+
+        suite.expect(AutoInputSourceIndicatorDuration.sanitized(99) == .one
+                && AutoInputSourceIndicatorDuration.sanitized(5) == .five,
+                     "indicator duration sanitizes unknown values back to 1s")
+        suite.expect(AutoInputSourceCaretPlacement.sanitized("bogus") == .above
+                && AutoInputSourceWindowPosition.sanitized("bogus") == .screen
+                && AutoInputSourceIndicatorStyle.sanitized("bogus") == .iconAndText
+                && AutoInputSourceIndicatorSize.sanitized("bogus") == .normal,
+                     "indicator enum preferences sanitize corrupt values to defaults")
+
+        var ind = AutoInputSourceIndicatorSettings(enabled: false)
+        suite.expect(!AutoInputSourceSupport.shouldShowIndicator(
+            settings: ind, trigger: .sourceChanged, hasCaret: true),
+                     "disabled indicator never shows")
+
+        ind.enabled = true
+        ind.onlyOnChange = true
+        suite.expect(!AutoInputSourceSupport.shouldShowIndicator(
+            settings: ind, trigger: .appActivated(sourceChanged: false), hasCaret: true),
+                     "only-on-change suppresses app activation when the source did not change")
+        suite.expect(AutoInputSourceSupport.shouldShowIndicator(
+            settings: ind, trigger: .appActivated(sourceChanged: true), hasCaret: true),
+                     "only-on-change shows when activation switched the source")
+        suite.expect(AutoInputSourceSupport.shouldShowIndicator(
+            settings: ind, trigger: .sourceChanged, hasCaret: false),
+                     "manual source change shows when caret-only is off")
+
+        ind.onlyOnChange = false
+        suite.expect(AutoInputSourceSupport.shouldShowIndicator(
+            settings: ind, trigger: .appActivated(sourceChanged: false), hasCaret: false),
+                     "turning only-on-change off shows indicator on every app activation")
+
+        ind.caretOnly = true
+        suite.expect(!AutoInputSourceSupport.shouldShowIndicator(
+            settings: ind, trigger: .sourceChanged, hasCaret: false),
+                     "caret-only suppresses indicator when no text caret is present")
+        suite.expect(AutoInputSourceSupport.shouldShowIndicator(
+            settings: ind, trigger: .sourceChanged, hasCaret: true),
+                     "caret-only shows indicator when a text caret is present")
+
+        let axConverted = AutoInputSourceSupport.appKitRect(
+            fromAXRect: CGRect(x: 200, y: 100, width: 2, height: 20),
+            primaryScreenHeight: 900)
+        suite.expect(axConverted == CGRect(x: 200, y: 780, width: 2, height: 20),
+                     "AX top-left coordinates convert cleanly into AppKit bottom-left coordinates")
+
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let panelSize = CGSize(width: 120, height: 32)
+        let caret = CGRect(x: 400, y: 500, width: 2, height: 18)
+
+        var placementSettings = AutoInputSourceIndicatorSettings(
+            enabled: true, preferCaret: true, caretOnly: false, caretPlacement: .above)
+        let above = AutoInputSourceSupport.indicatorFrame(
+            panelSize: panelSize, settings: placementSettings,
+            caretRect: caret, mouseLocation: .zero, visibleFrame: screen)
+        suite.expect(above != nil && above!.minY > caret.maxY,
+                     "above caret placement positions the indicator above the caret")
+
+        placementSettings.caretPlacement = .below
+        let below = AutoInputSourceSupport.indicatorFrame(
+            panelSize: panelSize, settings: placementSettings,
+            caretRect: caret, mouseLocation: .zero, visibleFrame: screen)
+        suite.expect(below != nil && below!.maxY < caret.minY,
+                     "below caret placement positions the indicator below the caret")
+
+        placementSettings.caretPlacement = .right
+        let right = AutoInputSourceSupport.indicatorFrame(
+            panelSize: panelSize, settings: placementSettings,
+            caretRect: caret, mouseLocation: .zero, visibleFrame: screen)
+        suite.expect(right != nil && right!.minX > caret.maxX,
+                     "right caret placement positions the indicator to the right of the caret")
+
+        placementSettings.caretOnly = true
+        suite.expect(AutoInputSourceSupport.indicatorFrame(
+            panelSize: panelSize, settings: placementSettings,
+            caretRect: nil, mouseLocation: CGPoint(x: 300, y: 300), visibleFrame: screen) == nil,
+                     "caret-only returns no frame when caret is unavailable")
+
+        placementSettings.caretOnly = false
+        placementSettings.preferCaret = false
+        placementSettings.windowPosition = .screen
+        let screenFrame = AutoInputSourceSupport.indicatorFrame(
+            panelSize: panelSize, settings: placementSettings,
+            caretRect: caret, mouseLocation: CGPoint(x: 100, y: 100), visibleFrame: screen)
+        suite.expect(screenFrame != nil && abs(screenFrame!.midX - screen.midX) <= 1,
+                     "screen window position centers horizontally on the screen")
+
+        placementSettings.windowPosition = .mouse
+        let mouseFrame = AutoInputSourceSupport.indicatorFrame(
+            panelSize: panelSize, settings: placementSettings,
+            caretRect: caret, mouseLocation: CGPoint(x: 1430, y: 890), visibleFrame: screen)
+        suite.expect(mouseFrame != nil && screen.contains(mouseFrame!),
+                     "mouse window position clamps inside the visible screen frame")
+
         // MARK: Copy
 
         var fields = 0
@@ -232,11 +346,12 @@ enum AutoInputSourceTests {
                          "every automatic input source string is filled in \(language.rawValue)")
             suite.expect(values.allSatisfy { !$0.contains("\u{2014}") },
                          "no em-dash in visible automatic input source copy (\(language.rawValue))")
+            suite.expect(String(format: strings.indicatorDurationFormat, 3).contains("3"),
+                         "indicator duration formats cleanly in \(language.rawValue)")
         }
-        suite.expect(fields >= 40, "the strings set is complete, got \(fields) fields")
-        suite.expect(FeatureStrings.autoInputSource(.zhHans).title
-                != FeatureStrings.autoInputSource(.enUS).title,
-                     "the Chinese title is translated")
+        suite.expect(fields >= 60, "the strings set is complete, got \(fields) fields")
+        suite.expect(FeatureStrings.autoInputSource(.zhHans).title == "自动切换输入法",
+                     "the Simplified Chinese menu title is concise")
         suite.expect(String(format: FeatureStrings.autoInputSource(.enUS).importSuccessFormat, 3)
             .contains("3"),
                      "the import result names the number of rules")

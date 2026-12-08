@@ -18,10 +18,13 @@ final class MenuBarOrganizerLayoutApplier {
     struct LiveCapture {
         let classified: [Planner.ClassifiedItem]
         let snapshot: MenuBarOrganizerSavedLayout
-        let previews: [String: NSImage]
+        let previews: [String: MenuBarOrganizerItemPreview]
+        let backdrop: MenuBarOrganizerBackdrop?
+        let glyphLuminance: Double?
     }
 
     struct Anchors: Equatable, Sendable {
+        let displayID: CGDirectDisplayID
         let control: CGWindowID
         let hiddenDivider: CGWindowID
         let alwaysHiddenDivider: CGWindowID
@@ -82,31 +85,56 @@ final class MenuBarOrganizerLayoutApplier {
             return nil
         }
 
-        var previews: [String: NSImage] = [:]
-        var capturedByWindow: [CGWindowID: NSImage] = [:]
+        var previews: [String: MenuBarOrganizerItemPreview] = [:]
+        var capturedByWindow: [CGWindowID: MenuBarOrganizerItemPreview] = [:]
+        var backdrop: MenuBarOrganizerBackdrop?
+        var glyphLuminance: Double?
         if captureWindowImages, CGPreflightScreenCaptureAccess(), !classified.isEmpty {
             let scale = max(1, anchors.scale)
             let targets = classified.map(\.window)
-            capturedByWindow = await Task.detached(priority: .userInitiated) {
-                await Self.captureWindowPreviews(targets, scale: scale)
+            let displayID = anchors.displayID
+            let barHeight = anchors.menuBar.height
+            let captured = await Task.detached(priority: .userInitiated) {
+                await Self.captureWindowPreviews(targets, displayID: displayID,
+                                                 menuBarHeight: barHeight, scale: scale)
             }.value
+            capturedByWindow = captured.previews
+            backdrop = captured.backdrop
+            glyphLuminance = captured.glyphLuminance
         }
 
         for entry in classified {
             if let shot = capturedByWindow[entry.window.id] {
                 previews[entry.saved.id] = shot
             } else if let fallback = appIcon(bundleID: entry.saved.identity.bundleID, pid: entry.window.pid) {
-                previews[entry.saved.id] = fallback
+                previews[entry.saved.id] = MenuBarOrganizerItemPreview(
+                    image: fallback,
+                    isMenuBarCapture: false,
+                    naturalSize: CGSize(width: 22, height: 22)
+                )
             }
         }
-        return LiveCapture(classified: classified, snapshot: Planner.snapshot(from: classified), previews: previews)
+        return LiveCapture(classified: classified, snapshot: Planner.snapshot(from: classified),
+                           previews: previews, backdrop: backdrop, glyphLuminance: glyphLuminance)
     }
 
-    private static func captureWindowPreviews(_ targets: [Items.Window], scale: CGFloat) async -> [CGWindowID: NSImage] {
+    private struct PreviewCaptureBundle: @unchecked Sendable {
+        let previews: [CGWindowID: MenuBarOrganizerItemPreview]
+        let backdrop: MenuBarOrganizerBackdrop?
+        let glyphLuminance: Double?
+    }
+
+    private static func captureWindowPreviews(_ targets: [Items.Window],
+                                              displayID: CGDirectDisplayID,
+                                              menuBarHeight: CGFloat,
+                                              scale: CGFloat) async -> PreviewCaptureBundle {
         guard let shareable = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
-              !Task.isCancelled else { return [:] }
+              !Task.isCancelled else {
+            return PreviewCaptureBundle(previews: [:], backdrop: nil, glyphLuminance: nil)
+        }
         let byID = Dictionary(shareable.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
-        var images: [CGWindowID: NSImage] = [:]
+        var images: [CGWindowID: MenuBarOrganizerItemPreview] = [:]
+        var capturedCGImages: [CGImage] = []
         for candidate in targets.prefix(48) {
             guard !Task.isCancelled else { break }
             guard let scWindow = byID[candidate.id],
@@ -117,11 +145,114 @@ final class MenuBarOrganizerLayoutApplier {
             config.showsCursor = false
             config.ignoreShadowsSingleWindow = true
             let filter = SCContentFilter(desktopIndependentWindow: scWindow)
-            if let cgImage = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
-                images[candidate.id] = NSImage(cgImage: cgImage, size: candidate.frame.size)
+            if let cgImage = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config),
+               MenuBarOrganizerBackdrop.hasVisiblePixels(cgImage) {
+                capturedCGImages.append(cgImage)
+                let nsImage = NSImage(cgImage: cgImage, size: candidate.frame.size)
+                images[candidate.id] = MenuBarOrganizerItemPreview(
+                    image: nsImage,
+                    isMenuBarCapture: true,
+                    naturalSize: candidate.frame.size
+                )
             }
         }
-        return images
+        let glyphLuminance = MenuBarOrganizerBackdrop.averageGlyphLuminance(of: capturedCGImages)
+        let backdrop = await captureMenuBarBackdrop(shareable: shareable, displayID: displayID,
+                                                    menuBarHeight: menuBarHeight)
+        return PreviewCaptureBundle(previews: images, backdrop: backdrop, glyphLuminance: glyphLuminance)
+    }
+
+    /// Samples the display's real menu bar color following Ice's 3-tier strategy:
+    /// 1. The WindowServer `Menubar` window on the display (right quarter).
+    /// 2. The Dock `Wallpaper` window on the display (top-right strip).
+    /// 3. Display composite fallback excluding status/menu overlays.
+    private static func captureMenuBarBackdrop(shareable: SCShareableContent,
+                                               displayID: CGDirectDisplayID,
+                                               menuBarHeight: CGFloat) async -> MenuBarOrganizerBackdrop? {
+        guard !Task.isCancelled else { return nil }
+        let displayBounds = CGDisplayBounds(displayID)
+        let containment = displayBounds.insetBy(dx: -2, dy: -2)
+        let mainMenuLayer = Int(CGWindowLevelForKey(.mainMenuWindow))
+
+        // Tier 1: WindowServer Menubar window (exact native menu bar surface).
+        if let menuBarWindow = shareable.windows.first(where: { win in
+            win.isOnScreen
+                && win.windowLayer == mainMenuLayer
+                && win.title == "Menubar"
+                && win.frame.width >= 100 && win.frame.height >= 4
+                && containment.contains(win.frame)
+        }) {
+            let w = menuBarWindow.frame.width
+            let h = menuBarWindow.frame.height
+            let rect = CGRect(x: (w * 0.75).rounded(.down), y: 0,
+                              width: max(16, (w * 0.25).rounded(.down)),
+                              height: min(4, h))
+            if let sampled = await sampleWindowStrip(menuBarWindow, localRect: rect, source: .menuBarWindow) {
+                return sampled
+            }
+        }
+
+        // Tier 2: Dock Wallpaper window (top-right strip).
+        if let wallpaperWindow = shareable.windows.first(where: { win in
+            win.owningApplication?.bundleIdentifier == "com.apple.dock"
+                && win.title?.hasPrefix("Wallpaper") == true
+                && win.frame.width >= 100 && win.frame.height >= 4
+                && containment.contains(win.frame)
+        }) {
+            let w = wallpaperWindow.frame.width
+            let h = wallpaperWindow.frame.height
+            let rect = CGRect(x: (w * 0.50).rounded(.down), y: 0,
+                              width: max(16, (w * 0.50).rounded(.down)),
+                              height: min(4, h))
+            if let sampled = await sampleWindowStrip(wallpaperWindow, localRect: rect, source: .desktopWallpaper) {
+                return sampled
+            }
+        }
+
+        // Tier 3: Display composite fallback excluding status/menu windows.
+        guard let display = shareable.displays.first(where: { $0.displayID == displayID }) ?? shareable.displays.first else {
+            return nil
+        }
+        let excluded = shareable.windows.filter { $0.windowLayer >= mainMenuLayer }
+        let displayWidth = CGFloat(display.width)
+        let displayHeight = CGFloat(display.height)
+        guard displayWidth >= 100, displayHeight >= 24 else { return nil }
+        let stripHeight = min(max(20, menuBarHeight), displayHeight)
+        let sampleRect = CGRect(
+            x: (displayWidth * 0.62).rounded(.down),
+            y: 0,
+            width: max(40, (displayWidth * 0.34).rounded(.down)),
+            height: stripHeight
+        )
+        let config = SCStreamConfiguration()
+        config.sourceRect = sampleRect
+        config.width = 32
+        config.height = 4
+        config.showsCursor = false
+        config.colorSpaceName = CGColorSpace.sRGB
+        let filter = SCContentFilter(display: display, excludingWindows: excluded)
+        guard let cgImage = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else {
+            return nil
+        }
+        return MenuBarOrganizerBackdrop.averageColor(from: cgImage, source: .displayComposite)
+    }
+
+    private static func sampleWindowStrip(_ window: SCWindow,
+                                          localRect: CGRect,
+                                          source: MenuBarOrganizerBackdrop.Source) async -> MenuBarOrganizerBackdrop? {
+        guard !Task.isCancelled else { return nil }
+        let config = SCStreamConfiguration()
+        config.sourceRect = localRect
+        config.width = 32
+        config.height = 4
+        config.showsCursor = false
+        config.ignoreShadowsSingleWindow = true
+        config.colorSpaceName = CGColorSpace.sRGB
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        guard let cgImage = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else {
+            return nil
+        }
+        return MenuBarOrganizerBackdrop.averageColor(from: cgImage, source: source)
     }
 
     /// Rearranges live menu bar items to match `desired` across the three

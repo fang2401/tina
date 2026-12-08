@@ -1121,6 +1121,8 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         // Window layout keeps one shortcut per action instead of a role, so it
         // is the one holder of global keys the list above cannot reach.
         if seen.insert(.windowLayout).inserted { features.append(.windowLayout) }
+        // Verification codes keep optional per-account paste shortcuts.
+        if seen.insert(.totpAuthenticator).inserted { features.append(.totpAuthenticator) }
         return features
     }
 

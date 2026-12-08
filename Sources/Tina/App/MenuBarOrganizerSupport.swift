@@ -248,6 +248,64 @@ struct MenuBarOrganizerSavedLayout: Codable, Equatable, Sendable {
         return copy
     }
 
+    /// Live-reordering step used while dragging an item across the Ice-style
+    /// section strips. Moving right within the same section places the dragged
+    /// item after `overTargetID`; moving left or crossing from another section
+    /// places it before `overTargetID`. Dropping onto a section strip itself
+    /// (`overTargetID == nil`) appends when entering from another section.
+    func reorderingForDrag(itemID: String,
+                           to targetSection: MenuBarOrganizerSection,
+                           overTargetID: String? = nil) -> Self {
+        guard item(withID: itemID) != nil,
+              let sourceSection = section(for: itemID) else { return self }
+        if let overTargetID {
+            guard overTargetID != itemID else { return self }
+            var copy = self
+            if sourceSection == targetSection {
+                var list = copy.items(in: targetSection)
+                guard let from = list.firstIndex(where: { $0.id == itemID }),
+                      let to = list.firstIndex(where: { $0.id == overTargetID }) else { return self }
+                let element = list.remove(at: from)
+                list.insert(element, at: to)
+                copy.setItems(list, in: targetSection)
+                return copy
+            }
+            return moving(itemID: itemID, to: targetSection, before: overTargetID)
+        }
+        guard sourceSection != targetSection else { return self }
+        return moving(itemID: itemID, to: targetSection, before: nil)
+    }
+
+    /// Rebuilds the saved layout from explicit per-section item ID sequences
+    /// (such as the arranged item views in the AppKit layout bars after a drag),
+    /// preserving all saved metadata and deduplicating defensively.
+    func rebuilding(visibleIDs: [String], hiddenIDs: [String], alwaysHiddenIDs: [String]) -> Self {
+        let lookup = Dictionary((visible + hidden + alwaysHidden).map { ($0.id, $0) },
+                                uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        func resolve(_ ids: [String]) -> [MenuBarOrganizerSavedItem] {
+            ids.compactMap { id in
+                guard seen.insert(id).inserted else { return nil }
+                return lookup[id]
+            }
+        }
+        var rebuilt = Self(
+            version: version,
+            visible: resolve(visibleIDs),
+            hidden: resolve(hiddenIDs),
+            alwaysHidden: resolve(alwaysHiddenIDs)
+        )
+        // Preserve any item missing from the view arrays (defensive guard).
+        for section in MenuBarOrganizerSection.allCases {
+            var list = rebuilt.items(in: section)
+            for item in items(in: section) where seen.insert(item.id).inserted {
+                list.append(item)
+            }
+            rebuilt.setItems(list, in: section)
+        }
+        return rebuilt
+    }
+
     func shifting(itemID: String, by delta: Int) -> Self {
         guard delta != 0, let currentSection = section(for: itemID) else { return self }
         var copy = self
@@ -548,5 +606,169 @@ enum MenuBarOrganizerLayoutPlanner {
         !frame.isEmpty && frame.minX.isFinite && frame.maxX.isFinite
             && abs(frame.minY - menuBar.minY) <= 2
             && abs(frame.height - menuBar.height) <= 3
+    }
+}
+
+/// Preview image and sizing metadata for an item shown in the visual menu bar
+/// layout editor. Distinguishes real ScreenCaptureKit status-bar captures from
+/// square fallback application icons so wide widgets keep their native aspect.
+struct MenuBarOrganizerItemPreview {
+    let image: NSImage
+    let isMenuBarCapture: Bool
+    let naturalSize: CGSize
+
+    func displaySize(maxHeight: CGFloat = 40, maxWidth: CGFloat = 180) -> CGSize {
+        guard isMenuBarCapture else {
+            return CGSize(width: 22, height: 22)
+        }
+        let rawWidth = naturalSize.width > 0 ? naturalSize.width : image.size.width
+        let rawHeight = naturalSize.height > 0 ? naturalSize.height : image.size.height
+        guard rawWidth > 0, rawHeight > 0 else {
+            return CGSize(width: 24, height: 24)
+        }
+        var scale: CGFloat = rawHeight > maxHeight ? (maxHeight / rawHeight) : 1
+        if rawWidth * scale > maxWidth {
+            scale = maxWidth / rawWidth
+        }
+        let width = max(18, (rawWidth * scale).rounded(.toNearestOrAwayFromZero))
+        let height = max(18, (rawHeight * scale).rounded(.toNearestOrAwayFromZero))
+        return CGSize(width: width, height: height)
+    }
+}
+
+/// Background color sampled from the user's real menu bar strip (with contrast
+/// safeguards against captured icon luminance) so light/white or dark menu bar
+/// icons remain crisp and legible inside the layout editor.
+struct MenuBarOrganizerBackdrop: Equatable, Sendable {
+    enum Source: Equatable, Sendable {
+        case menuBarWindow
+        case desktopWallpaper
+        case displayComposite
+        case fallback
+    }
+
+    let red: Double
+    let green: Double
+    let blue: Double
+    let source: Source
+
+    init(red: Double, green: Double, blue: Double, source: Source = .fallback) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.source = source
+    }
+
+    static let fallbackDark = Self(red: 0.17, green: 0.18, blue: 0.21, source: .fallback)
+    static let fallbackLight = Self(red: 0.89, green: 0.90, blue: 0.92, source: .fallback)
+
+    /// Relative luminance in sRGB [0, 1].
+    var luminance: Double {
+        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+
+    /// Matches Ice's brightness threshold (~0.65) for choosing white vs black
+    /// foreground glyphs on top of the simulated menu bar strip.
+    var isDark: Bool {
+        luminance < 0.65
+    }
+
+    /// Soft-light bar material opacity matching Ice's LayoutBarStyle.
+    var materialOverlayOpacity: Double {
+        switch source {
+        case .menuBarWindow: return 0.20
+        case .desktopWallpaper: return 0.50
+        case .displayComposite: return 0.18
+        case .fallback: return 0.12
+        }
+    }
+
+    static func resolved(captured: Self?, glyphLuminance: Double?, systemIsDark: Bool) -> Self {
+        if let captured {
+            if let glyphLuminance {
+                if glyphLuminance >= 0.65 && captured.luminance > 0.70 {
+                    return fallbackDark
+                }
+                if glyphLuminance <= 0.35 && captured.luminance < 0.30 {
+                    return fallbackLight
+                }
+            }
+            return captured
+        }
+        if let glyphLuminance {
+            return glyphLuminance >= 0.50 ? fallbackDark : fallbackLight
+        }
+        return systemIsDark ? fallbackDark : fallbackLight
+    }
+
+    static func averageColor(from cgImage: CGImage, source: Source = .menuBarWindow) -> Self? {
+        let width = 16
+        let height = 4
+        guard let bytes = rgbaBytes(from: cgImage, width: width, height: height) else { return nil }
+        var sumR = 0.0
+        var sumG = 0.0
+        var sumB = 0.0
+        var totalWeight = 0.0
+        for offset in stride(from: 0, to: bytes.count, by: 4) {
+            let alpha = Double(bytes[offset + 3])
+            guard alpha > 0 else { continue }
+            let weight = alpha / 255.0
+            sumR += min(1, Double(bytes[offset]) / alpha) * weight
+            sumG += min(1, Double(bytes[offset + 1]) / alpha) * weight
+            sumB += min(1, Double(bytes[offset + 2]) / alpha) * weight
+            totalWeight += weight
+        }
+        guard totalWeight > 0 else { return nil }
+        return Self(red: sumR / totalWeight, green: sumG / totalWeight, blue: sumB / totalWeight, source: source)
+    }
+
+    static func hasVisiblePixels(_ cgImage: CGImage) -> Bool {
+        let width = min(max(1, cgImage.width), 64)
+        let height = min(max(1, cgImage.height), 32)
+        guard let bytes = rgbaBytes(from: cgImage, width: width, height: height) else { return false }
+        for offset in stride(from: 3, to: bytes.count, by: 4) where bytes[offset] >= 16 {
+            return true
+        }
+        return false
+    }
+
+    static func averageGlyphLuminance(of cgImages: [CGImage]) -> Double? {
+        var weightedLum = 0.0
+        var totalWeight = 0.0
+        for cgImage in cgImages.prefix(16) {
+            let width = min(max(1, cgImage.width), 48)
+            let height = min(max(1, cgImage.height), 24)
+            guard let bytes = rgbaBytes(from: cgImage, width: width, height: height) else { continue }
+            for offset in stride(from: 0, to: bytes.count, by: 4) {
+                let alpha = bytes[offset + 3]
+                guard alpha >= 40 else { continue }
+                let a = Double(alpha)
+                let r = min(1, Double(bytes[offset]) / a)
+                let g = min(1, Double(bytes[offset + 1]) / a)
+                let b = min(1, Double(bytes[offset + 2]) / a)
+                let weight = a / 255.0
+                weightedLum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * weight
+                totalWeight += weight
+            }
+        }
+        return totalWeight > 0 ? weightedLum / totalWeight : nil
+    }
+
+    private static func rgbaBytes(from cgImage: CGImage, width: Int, height: Int) -> [UInt8]? {
+        guard width > 0, height > 0,
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        let drawn = bytes.withUnsafeMutableBytes { ptr -> Bool in
+            guard let base = ptr.baseAddress,
+                  let ctx = CGContext(data: base, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: colorSpace, bitmapInfo: bitmapInfo) else {
+                return false
+            }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? bytes : nil
     }
 }

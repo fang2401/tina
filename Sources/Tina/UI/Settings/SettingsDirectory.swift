@@ -737,6 +737,8 @@ enum SettingsDirectory {
                                       title: FeatureStrings.autoInputSource(language).title,
                                       icon: AppFeature.autoInputSource.symbolName,
                                       keywords: [FeatureStrings.autoInputSource(language).caption,
+                                                 FeatureStrings.autoInputSource(language).indicatorTitle,
+                                                 FeatureStrings.autoInputSource(language).indicatorEnabled,
                                                  FeatureStrings.autoInputSource(language).globalTitle,
                                                  FeatureStrings.autoInputSource(language).rulesTitle,
                                                  FeatureStrings.autoInputSource(language).neverSwitchTitle,

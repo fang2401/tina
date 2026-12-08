@@ -27,7 +27,7 @@ struct HostsProfilesSettings: View {
     @State private var selection: HostsSidebarSelection = .system
     @State private var drafts: [UUID: HostsProfileDraft] = [:]
     @State private var pendingDelete: HostsProfile?
-    @State private var wrapsLines = false
+    @State private var wrapsLines = true
     @State private var copiedSystemHosts = false
     @State private var recentlySavedProfileID: UUID?
     @State private var editorController = HostsEditorController()
