@@ -119,38 +119,33 @@ private struct TOTPPanelRow: View {
     @ObservedObject var service: TOTPAuthenticatorService
 
     @State private var revealsCode = false
+    @State private var isNameTruncated = false
+    @State private var hoveringName = false
 
     var body: some View {
         Button(action: copy) {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(account.displayName)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .lineLimit(1)
-                    if (!account.issuer.isEmpty && account.issuer != account.displayName)
-                        || account.globalShortcut != nil {
-                        HStack(spacing: 5) {
-                            if !account.issuer.isEmpty, account.issuer != account.displayName {
-                                Text(account.issuer)
-                                    .font(.system(size: 9.5))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            if let shortcut = account.globalShortcut {
-                                Text(shortcut.displayString)
-                                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 4)
-                                    .padding(.vertical, 1)
-                                    .background(Color.primary.opacity(0.06),
-                                                in: RoundedRectangle(cornerRadius: 3))
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    TOTPAccountNameText(text: account.displayName,
+                                        fontSize: 11.5,
+                                        showsHelpWhenTruncated: false,
+                                        onTruncationChanged: { isNameTruncated = $0 })
+                        .onHover { hoveringName = $0 }
+                    if let shortcut = account.globalShortcut {
+                        Text(shortcut.displayString)
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.primary.opacity(0.06),
+                                        in: RoundedRectangle(cornerRadius: 3))
                     }
                 }
-                Spacer(minLength: 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 codeText
+                    .layoutPriority(1)
                 countdown
+                    .layoutPriority(1)
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 7)
@@ -158,7 +153,9 @@ private struct TOTPPanelRow: View {
         }
         .buttonStyle(.plain)
         .onHover { revealsCode = $0 }
-        .help(revealsCode ? strings.copyHint : strings.revealHint)
+        .help(hoveringName && isNameTruncated
+              ? account.displayName
+              : (revealsCode ? strings.copyHint : strings.revealHint))
         .accessibilityLabel(account.displayName)
         .accessibilityValue(revealsCode ? strings.copyHint : strings.revealHint)
         .panelCard()
@@ -195,6 +192,70 @@ private struct TOTPPanelRow: View {
     private func copy() {
         guard service.copy(account, at: date) != nil else { return }
         QuickToolHUD.show(icon: AppFeature.totpAuthenticator.symbolName, message: strings.copied)
+    }
+}
+
+/// Single-line account name that detects tail truncation against its intrinsic
+/// width and reveals the full name via tooltip only when ellipsized.
+struct TOTPAccountNameText: View {
+    let text: String
+    let fontSize: CGFloat
+    var showsHelpWhenTruncated = true
+    var onTruncationChanged: ((Bool) -> Void)?
+
+    @State private var visibleWidth: CGFloat = 0
+    @State private var fullWidth: CGFloat = 0
+
+    private var isTruncated: Bool {
+        visibleWidth > 0 && fullWidth > visibleWidth + 0.5
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: fontSize, weight: .medium))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .background(
+                GeometryReader { visible in
+                    Color.clear
+                        .onAppear { updateVisible(visible.size.width) }
+                        .onChange(of: visible.size.width) { _, width in updateVisible(width) }
+                }
+            )
+            .background(
+                Color.clear
+                    .overlay(alignment: .leading) {
+                        Text(text)
+                            .font(.system(size: fontSize, weight: .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .background(
+                                GeometryReader { full in
+                                    Color.clear
+                                        .onAppear { updateFull(full.size.width) }
+                                        .onChange(of: full.size.width) { _, width in updateFull(width) }
+                                }
+                            )
+                            .hidden()
+                    }
+                    .clipped()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            )
+            .contentShape(Rectangle())
+            .help(showsHelpWhenTruncated && isTruncated ? text : "")
+    }
+
+    private func updateVisible(_ width: CGFloat) {
+        guard abs(visibleWidth - width) > 0.25 else { return }
+        visibleWidth = width
+        onTruncationChanged?(isTruncated)
+    }
+
+    private func updateFull(_ width: CGFloat) {
+        guard abs(fullWidth - width) > 0.25 else { return }
+        fullWidth = width
+        onTruncationChanged?(isTruncated)
     }
 }
 

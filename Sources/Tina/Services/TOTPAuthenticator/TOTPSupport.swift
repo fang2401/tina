@@ -63,7 +63,7 @@ struct TOTPAccount: Identifiable, Codable, Equatable {
         shortcut.flatMap(GlobalShortcut.init(storageValue:))
     }
 
-    /// What the row shows when there is no issuer to sit underneath it.
+    /// Primary label shown for the row, falling back to `issuer` when `name` is empty.
     var displayName: String {
         name.isEmpty ? issuer : name
     }
@@ -340,7 +340,7 @@ enum TOTPSupport {
         issuerFromLabel = sanitizeLabel(issuerFromLabel)
         let issuerFromQuery = sanitizeLabel(parameters["issuer"] ?? "")
         let issuer = issuerFromQuery.isEmpty ? issuerFromLabel : issuerFromQuery
-        let name = account.isEmpty ? issuer : account
+        let name = defaultImportedName(account: account, issuer: issuer)
         guard !name.isEmpty else { return .failure(.invalidLabel) }
 
         let algorithm: TOTPAlgorithm
@@ -386,6 +386,29 @@ enum TOTPSupport {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count > TOTPAccount.maximumNameLength else { return text }
         return String(text.prefix(TOTPAccount.maximumNameLength))
+    }
+
+    /// Builds the default display name for an imported setup link using
+    /// `"{issuer} - {emailPrefix}"` when an issuer is present, extracting the
+    /// local part before `@` for email account labels.
+    static func defaultImportedName(account: String, issuer: String) -> String {
+        let cleanAccount = sanitizeLabel(account)
+        let cleanIssuer = sanitizeLabel(issuer)
+        guard !cleanIssuer.isEmpty else { return cleanAccount }
+        let accountPart = emailPrefix(from: cleanAccount)
+        if accountPart.isEmpty
+            || accountPart.caseInsensitiveCompare(cleanIssuer) == .orderedSame {
+            return cleanIssuer
+        }
+        return sanitizeLabel("\(cleanIssuer) - \(accountPart)")
+    }
+
+    /// Returns the prefix before the first `@` when non-empty, otherwise
+    /// returns `account` unchanged (e.g. a leading-`@` handle).
+    static func emailPrefix(from account: String) -> String {
+        guard let atIndex = account.firstIndex(of: "@") else { return account }
+        let prefix = account[..<atIndex].trimmingCharacters(in: .whitespacesAndNewlines)
+        return prefix.isEmpty ? account : prefix
     }
 
     /// Whether a manually typed name is usable. The secret is validated by the
