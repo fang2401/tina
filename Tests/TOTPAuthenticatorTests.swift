@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
+import Carbon.HIToolbox
+import CoreImage
 import Foundation
+import ImageIO
 
 /// The verification-code feature holds two credentials-adjacent contracts:
 /// the RFC 6238 calculation and the Keychain boundary. Both are exercised
@@ -40,6 +44,8 @@ enum TOTPAuthenticatorTests {
         timing(suite)
         parsing(suite)
         service(suite)
+        shortcuts(suite)
+        imageQR(suite)
         display(suite)
     }
 
@@ -379,6 +385,225 @@ enum TOTPAuthenticatorTests {
             .flatMap { String(data: $0, encoding: .utf8) }
         suite.expect(TOTPAuthenticatorService.decodeAccounts(invalidEncoded).isEmpty,
                      "a malformed account is dropped on load")
+    }
+
+    // MARK: - Shortcuts
+
+    private static func shortcuts(_ suite: TestSuite) {
+        suite.expect(TOTPSupport.recommendedShortcuts.count == 10,
+                     "recommended shortcuts cover all ten digits 0-9")
+        suite.expect(TOTPSupport.recommendedShortcuts.allSatisfy {
+            $0.modifiers == [.shift, .command] && $0.isValid
+        }, "every recommended shortcut uses Command + Shift")
+        let expectedDigits = [
+            kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
+            kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9, kVK_ANSI_0,
+        ].map(Int64.init)
+        suite.expect(TOTPSupport.recommendedShortcuts.map(\.keyCode) == expectedDigits,
+                     "recommended shortcuts cover 1..9 and 0 on Command + Shift")
+
+        let domain = "com.tina.tests.totp.shortcuts.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: domain) else {
+            suite.expect(false, "the isolated shortcut-preferences domain could not be opened")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: domain) }
+
+        let store = MemoryStore()
+        let service = TOTPAuthenticatorService(defaults: defaults, store: store)
+        service.load()
+
+        let secretText = TOTPSupport.base32Encode(bytes("12345678901234567890"))
+        guard case .success(let first) = service.add(name: "GitHub", issuer: "GitHub",
+                                                     secretText: secretText,
+                                                     algorithm: .sha1, digits: 6, period: 30),
+              case .success(let second) = service.add(name: "AWS", issuer: "Amazon",
+                                                      secretText: secretText,
+                                                      algorithm: .sha1, digits: 6, period: 30)
+        else {
+            suite.expect(false, "two accounts can be created for shortcut tests")
+            return
+        }
+        suite.expect(first.shortcut == nil && first.globalShortcut == nil,
+                     "accounts have no shortcut by default")
+
+        let cmdShift1 = GlobalShortcut(keyCode: Int64(kVK_ANSI_1), modifiers: [.shift, .command])
+        let cmdShift2 = GlobalShortcut(keyCode: Int64(kVK_ANSI_2), modifiers: [.shift, .command])
+        let cmdShift3 = GlobalShortcut(keyCode: Int64(kVK_ANSI_3), modifiers: [.shift, .command])
+        suite.expect(service.recommendedShortcut() == cmdShift1,
+                     "first recommended shortcut is Command + Shift + 1")
+
+        suite.expect(service.setShortcut(cmdShift1, for: first.id),
+                     "a valid shortcut can be assigned to an account")
+        suite.expect(service.accounts.first(where: { $0.id == first.id })?.globalShortcut == cmdShift1,
+                     "the assigned shortcut is exposed on the account")
+        suite.expect(service.account(withShortcut: cmdShift1)?.id == first.id,
+                     "an account can be looked up by its shortcut")
+        suite.expect(service.recommendedShortcut() == cmdShift2,
+                     "recommendations skip shortcuts already taken by another account")
+        suite.expect(service.recommendedShortcut(isAvailable: { $0 != cmdShift2 }) == cmdShift3,
+                     "recommendations skip shortcuts blocked by system or app conflicts")
+
+        suite.expect(!service.setShortcut(cmdShift1, for: second.id),
+                     "two accounts cannot share the same shortcut")
+        let bareLetter = GlobalShortcut(keyCode: Int64(kVK_ANSI_A), modifiers: [])
+        suite.expect(!service.setShortcut(bareLetter, for: second.id),
+                     "an invalid shortcut without modifiers is refused")
+
+        // Persistence across reload.
+        let reloaded = TOTPAuthenticatorService(defaults: defaults, store: store)
+        reloaded.load()
+        suite.expect(reloaded.accounts.first(where: { $0.id == first.id })?.globalShortcut == cmdShift1,
+                     "assigned shortcuts survive a reload")
+
+        // Clearing the shortcut.
+        suite.expect(service.setShortcut(nil, for: first.id),
+                     "an assigned shortcut can be cleared")
+        suite.expect(service.accounts.first(where: { $0.id == first.id })?.globalShortcut == nil,
+                     "clearing removes the shortcut from memory")
+        let afterClear = TOTPAuthenticatorService(defaults: defaults, store: store)
+        afterClear.load()
+        suite.expect(afterClear.accounts.first(where: { $0.id == first.id })?.globalShortcut == nil,
+                     "clearing persists across reload")
+        suite.expect(service.recommendedShortcut() == cmdShift1,
+                     "a cleared shortcut becomes available for recommendation again")
+
+        // Exhausting all 10 recommended slots returns nil.
+        suite.expect(TOTPSupport.recommendedShortcut(in: [], isAvailable: { _ in false }) == nil,
+                     "no recommendation is returned when all Command + Shift + 0-9 slots are occupied")
+
+        // Legacy JSON without a shortcut field decodes with nil shortcut.
+        let legacyJSON = """
+            [{"id":"\(UUID().uuidString)","name":"Legacy","issuer":"Acme","algorithm":"SHA1","digits":6,"period":30}]
+            """
+        let legacyDecoded = TOTPAuthenticatorService.decodeAccounts(legacyJSON)
+        suite.expect(legacyDecoded.count == 1 && legacyDecoded[0].shortcut == nil,
+                     "legacy account metadata without a shortcut field still decodes")
+
+        // Invalid or duplicate shortcuts in stored JSON are sanitized without losing accounts.
+        let corruptA = TOTPAccount(name: "Corrupt", shortcut: "not-a-shortcut")
+        let dupA = TOTPAccount(name: "DupA", shortcut: cmdShift1.storageValue)
+        let dupB = TOTPAccount(name: "DupB", shortcut: cmdShift1.storageValue)
+        let encodedMixed = (try? JSONEncoder().encode([corruptA, dupA, dupB]))
+            .flatMap { String(data: $0, encoding: .utf8) }
+        let decodedMixed = TOTPAuthenticatorService.decodeAccounts(encodedMixed)
+        suite.expect(decodedMixed.count == 3
+                        && decodedMixed[0].shortcut == nil
+                        && decodedMixed[1].globalShortcut == cmdShift1
+                        && decodedMixed[2].shortcut == nil,
+                     "corrupt and duplicate shortcuts are cleared on load without dropping accounts")
+    }
+
+    // MARK: - Image QR recognition
+
+    private static func imageQR(_ suite: TestSuite) {
+        let link = "otpauth://totp/GitHub:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
+        switch TOTPSupport.importFromQRPayloads(["https://example.com", link]) {
+        case .success(let imported):
+            suite.expect(imported.name == "alice@example.com" && imported.issuer == "GitHub",
+                         "QR payload selection skips non-otpauth links and parses the TOTP entry")
+        default:
+            suite.expect(false, "a valid TOTP payload among other QR payloads should succeed")
+        }
+        switch TOTPSupport.importFromQRPayloads(["otpauth://hotp/Test?secret=JBSWY3DPEHPK3PXP"]) {
+        case .failure(.unsupportedType):
+            suite.expect(true, "an HOTP QR payload reports unsupportedType")
+        default:
+            suite.expect(false, "an HOTP QR payload should report unsupportedType")
+        }
+        suite.expect(TOTPSupport.importFromQRPayloads(["https://example.com"]) == nil,
+                     "plain URLs yield nil rather than a TOTP parse error")
+
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tina-totp-qr-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+            guard let qrImage = makeQRCodeImage(payload: link) else {
+                suite.expect(false, "a test QR code image can be generated")
+                return
+            }
+            let pngURL = folder.appendingPathComponent("totp.png")
+            let pngData = NSBitmapImageRep(cgImage: qrImage).representation(using: .png, properties: [:])
+            suite.expect(pngData != nil, "test QR PNG encodes")
+            try pngData?.write(to: pngURL)
+
+            switch TOTPQRImageReader.read(url: pngURL) {
+            case .account(let imported):
+                suite.expect(imported.name == "alice@example.com" && imported.issuer == "GitHub",
+                             "TOTPQRImageReader decodes an otpauth QR code from a PNG file")
+            case let other:
+                suite.expect(false, "expected decoded TOTP account from PNG, got \(other)")
+            }
+
+            // EXIF-rotated JPEG still decodes.
+            let rotatedURL = folder.appendingPathComponent("totp-rotated.jpg")
+            let rotatedData = NSMutableData()
+            if let dest = CGImageDestinationCreateWithData(rotatedData, "public.jpeg" as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, qrImage, [kCGImagePropertyOrientation: 6] as CFDictionary)
+                CGImageDestinationFinalize(dest)
+                try (rotatedData as Data).write(to: rotatedURL)
+                if case .account(let imported) = TOTPQRImageReader.read(url: rotatedURL) {
+                    suite.expect(imported.issuer == "GitHub",
+                                 "TOTPQRImageReader decodes an EXIF-rotated JPEG QR code")
+                } else {
+                    suite.expect(false, "rotated JPEG QR code should decode")
+                }
+            }
+
+            // Plain URL QR code reports noCodeFound.
+            if let plainQR = makeQRCodeImage(payload: "https://example.com"),
+               let plainData = NSBitmapImageRep(cgImage: plainQR).representation(using: .png, properties: [:]) {
+                let plainURL = folder.appendingPathComponent("plain.png")
+                try plainData.write(to: plainURL)
+                suite.expect(TOTPQRImageReader.read(url: plainURL) == .noCodeFound,
+                             "an image containing a non-otpauth QR code reports noCodeFound")
+            }
+
+            // HOTP QR code reports parseError(.unsupportedType).
+            if let hotpQR = makeQRCodeImage(payload: "otpauth://hotp/Test?secret=JBSWY3DPEHPK3PXP"),
+               let hotpData = NSBitmapImageRep(cgImage: hotpQR).representation(using: .png, properties: [:]) {
+                let hotpURL = folder.appendingPathComponent("hotp.png")
+                try hotpData.write(to: hotpURL)
+                suite.expect(TOTPQRImageReader.read(url: hotpURL) == .parseError(.unsupportedType),
+                             "an image containing an HOTP QR code reports unsupportedType")
+            }
+
+            // Non-image file reports unreadableImage.
+            let textURL = folder.appendingPathComponent("not-an-image.png")
+            try Data("hello world".utf8).write(to: textURL)
+            suite.expect(TOTPQRImageReader.read(url: textURL) == .unreadableImage,
+                         "a corrupt or non-image file reports unreadableImage")
+        } catch {
+            suite.expect(false, "image QR fixtures failed: \(error)")
+        }
+
+        // Verify all 15 localizations for the new strings.
+        for language in AppLanguage.allCases {
+            let s = FeatureStrings.totpAuthenticator(language)
+            let values = [s.scanImage, s.scanImageNoCode, s.scanImageUnreadable,
+                          s.pasteShortcutLabel, s.shortcutRecommendedFormat,
+                          s.shortcutRecommendHint, s.pasted, s.accessibilityPasteNote]
+            suite.expect(values.allSatisfy { !$0.isEmpty && !$0.contains("\u{2014}") },
+                         "new verification-code strings are localized without em-dash in \(language.rawValue)")
+            suite.expect(s.shortcutRecommendedFormat.contains("%@"),
+                         "recommended shortcut format carries %@ in \(language.rawValue)")
+        }
+    }
+
+    private static func makeQRCodeImage(payload: String) -> CGImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(payload.utf8), forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        // Add a crisp white quiet zone around the QR code.
+        let extent = scaled.extent.insetBy(dx: -40, dy: -40)
+        let background = CIImage(color: .white).cropped(to: extent)
+        let composed = scaled.composited(over: background)
+        let context = CIContext(options: nil)
+        return context.createCGImage(composed, from: extent)
     }
 
     // MARK: - Display

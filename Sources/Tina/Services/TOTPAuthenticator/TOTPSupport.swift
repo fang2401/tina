@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import Carbon.HIToolbox
 import CryptoKit
 import Foundation
 
@@ -39,19 +40,27 @@ struct TOTPAccount: Identifiable, Codable, Equatable {
     var algorithm: TOTPAlgorithm
     var digits: Int
     var period: Int
+    var shortcut: String?
 
     init(id: UUID = UUID(),
          name: String,
          issuer: String = "",
          algorithm: TOTPAlgorithm = .sha1,
          digits: Int = 6,
-         period: Int = 30) {
+         period: Int = 30,
+         shortcut: String? = nil) {
         self.id = id
         self.name = name
         self.issuer = issuer
         self.algorithm = algorithm
         self.digits = digits
         self.period = period
+        self.shortcut = shortcut
+    }
+
+    /// Parsed global shortcut for pasting this code, or nil when unassigned or malformed.
+    var globalShortcut: GlobalShortcut? {
+        shortcut.flatMap(GlobalShortcut.init(storageValue:))
     }
 
     /// What the row shows when there is no issuer to sit underneath it.
@@ -386,5 +395,59 @@ enum TOTPSupport {
         let cleanIssuer = sanitizeLabel(issuer)
         guard !(cleanName.isEmpty && cleanIssuer.isEmpty) else { return nil }
         return cleanName.isEmpty ? cleanIssuer : cleanName
+    }
+
+    // MARK: - QR payloads
+
+    /// Picks the first valid `otpauth://totp/...` account among decoded QR
+    /// payloads. When none parses as TOTP but at least one began with
+    /// `otpauth://`, returns that specific error so the user sees why it was
+    /// refused (for instance, HOTP or a malformed secret). Returns nil when
+    /// none of the payloads is an otpauth link.
+    static func importFromQRPayloads(_ payloads: [String]) -> Result<TOTPImportedAccount, TOTPError>? {
+        var firstOTPAuthError: TOTPError?
+        for payload in payloads {
+            for candidate in payload.split(whereSeparator: \.isNewline) {
+                switch parse(String(candidate)) {
+                case .success(let imported):
+                    return .success(imported)
+                case .failure(.notOTPAuth):
+                    continue
+                case .failure(let error):
+                    if firstOTPAuthError == nil { firstOTPAuthError = error }
+                }
+            }
+        }
+        return firstOTPAuthError.map(Result.failure)
+    }
+
+    // MARK: - Recommended shortcuts
+
+    /// Recommended paste shortcuts: Command + Shift + 1..9, then 0, matching
+    /// the keyboard number row while covering all digits 0-9.
+    static let recommendedShortcutKeyCodes: [Int64] = [
+        Int64(kVK_ANSI_1), Int64(kVK_ANSI_2), Int64(kVK_ANSI_3), Int64(kVK_ANSI_4),
+        Int64(kVK_ANSI_5), Int64(kVK_ANSI_6), Int64(kVK_ANSI_7), Int64(kVK_ANSI_8),
+        Int64(kVK_ANSI_9), Int64(kVK_ANSI_0),
+    ]
+
+    static let recommendedShortcuts: [GlobalShortcut] = recommendedShortcutKeyCodes.map {
+        GlobalShortcut(keyCode: $0, modifiers: [.shift, .command])
+    }
+
+    /// Returns the first unused Command + Shift + 0-9 combination that is not
+    /// already assigned to another account and passes `isAvailable`.
+    static func recommendedShortcut(
+        for accountID: UUID? = nil,
+        in accounts: [TOTPAccount],
+        isAvailable: (GlobalShortcut) -> Bool = { _ in true }
+    ) -> GlobalShortcut? {
+        let taken = Set(accounts.compactMap { account -> GlobalShortcut? in
+            if let accountID, account.id == accountID { return nil }
+            return account.globalShortcut
+        })
+        return recommendedShortcuts.first { candidate in
+            !taken.contains(candidate) && isAvailable(candidate)
+        }
     }
 }

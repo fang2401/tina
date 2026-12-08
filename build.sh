@@ -530,6 +530,7 @@ if (( TEST )); then
         Sources/Tina/Services/HostsProfiles/HostsProfilesSupport.swift
         Sources/Tina/UI/Settings/HostsCodeEditor.swift
         Sources/Tina/Services/TOTPAuthenticator/TOTPSupport.swift
+        Sources/Tina/Services/TOTPAuthenticator/TOTPQRImageReader.swift
         Sources/Tina/Services/TOTPAuthenticator/TOTPKeychainStore.swift
         Sources/Tina/Services/TOTPAuthenticator/TOTPAuthenticatorService.swift
         Sources/Tina/Services/AutoInputSource/AutoInputSourceSupport.swift

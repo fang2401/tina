@@ -13,6 +13,7 @@ final class TransientPaste {
     static let shared = TransientPaste()
 
     private static let restoreDelay: TimeInterval = 0.5
+    private static let concealedPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
 
     private var pendingRestore: (snapshot: [NSPasteboardItem], changeCount: Int)?
     private var restoreWork: DispatchWorkItem?
@@ -41,6 +42,7 @@ final class TransientPaste {
 
     @discardableResult
     func paste(_ text: String,
+               concealed: Bool = false,
                willPostShortcut: (() -> Void)? = nil,
                didPostShortcut: (() -> Void)? = nil,
                didFail: (() -> Void)? = nil) -> Bool {
@@ -84,6 +86,9 @@ final class TransientPaste {
                     didFail?()
                 }
                 return
+            }
+            if concealed {
+                pasteboard.setData(Data(), forType: Self.concealedPasteboardType)
             }
             let changeCount = pasteboard.changeCount
 

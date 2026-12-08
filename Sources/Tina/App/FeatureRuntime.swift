@@ -439,6 +439,7 @@ final class FeatureRuntime: ObservableObject {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
         },
         .scratchpad: { ScratchpadService.shared.syncWithPreferences() },
+        .totpAuthenticator: { TOTPAuthenticatorHotkeyService.shared.syncWithPreferences() },
         .launchpad: { LaunchpadService.shared.syncWithPreferences() },
         .commandBar: { CommandBarService.shared.syncWithPreferences() },
         .cleaner: {
