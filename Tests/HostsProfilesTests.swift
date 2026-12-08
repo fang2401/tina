@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import Foundation
 
 /// Putting entries into a root-owned system file is the risky part of hosts
@@ -312,5 +313,79 @@ enum HostsProfilesTests {
                      "an empty profile list is the registered default")
         suite.expect(!SettingsBackupSupport.exportKeys().isDisjoint(with: [DefaultsKey.hostsProfilesData]),
                      "profiles travel in settings backups")
+
+        // MARK: Editor viewport width and horizontal scrollbar
+
+        let shortHosts = (1...40).map { "127.0.0.1 service\($0).mac.local" }.joined(separator: "\n")
+        let longHosts = shortHosts + "\n127.0.0.1 " + String(repeating: "very-long-hostname.", count: 10) + "local\n"
+
+        for style in [NSScroller.Style.overlay, .legacy] {
+            let styleName = style == .legacy ? "legacy" : "overlay"
+
+            // Wrapped mode: no horizontal scroller and text view width matches ruler-inset viewport.
+            let wrapped = HostsCodeEditor.makeConfiguredViews(
+                frame: NSRect(x: 0, y: 0, width: 900, height: 400),
+                text: longHosts,
+                isReadOnly: true,
+                wrapsLines: true
+            )
+            wrapped.scroll.scrollerStyle = style
+            wrapped.scroll.layoutSubtreeIfNeeded()
+            wrapped.scroll.layoutSubtreeIfNeeded()
+            let wrappedViewport = wrapped.scroll.visibleViewportSize
+            suite.expect(!wrapped.scroll.hasHorizontalScroller,
+                         "wrapped editor disables the horizontal scroller (\(styleName))")
+            suite.expect(wrappedViewport.width < wrapped.scroll.contentSize.width,
+                         "visible viewport excludes the vertical line-number ruler (\(styleName))")
+            suite.expect(abs(wrapped.textView.frame.size.width - wrappedViewport.width) <= 0.5,
+                         "wrapped text view matches visible viewport width rather than full contentSize (\(styleName))")
+
+            // Unwrapped mode with short lines: never overflows by the ruler width or shows a horizontal scrollbar.
+            let unwrappedShort = HostsCodeEditor.makeConfiguredViews(
+                frame: NSRect(x: 0, y: 0, width: 900, height: 400),
+                text: shortHosts,
+                isReadOnly: true,
+                wrapsLines: false
+            )
+            unwrappedShort.scroll.scrollerStyle = style
+            unwrappedShort.scroll.layoutSubtreeIfNeeded()
+            unwrappedShort.scroll.layoutSubtreeIfNeeded()
+            let shortViewport = unwrappedShort.scroll.visibleViewportSize
+            suite.expect(abs(unwrappedShort.textView.frame.size.width - shortViewport.width) <= 0.5,
+                         "unwrapped short document fits visible viewport without ruler overhang (\(styleName))")
+            suite.expect(unwrappedShort.scroll.horizontalScroller?.isHidden == true,
+                         "unwrapped short document keeps the horizontal scrollbar hidden (\(styleName))")
+
+            // Shrinking the window with short lines shrinks the text view back to the narrower viewport.
+            unwrappedShort.scroll.frame = NSRect(x: 0, y: 0, width: 680, height: 400)
+            unwrappedShort.scroll.layoutSubtreeIfNeeded()
+            unwrappedShort.scroll.layoutSubtreeIfNeeded()
+            let narrowerViewport = unwrappedShort.scroll.visibleViewportSize
+            suite.expect(abs(unwrappedShort.textView.frame.size.width - narrowerViewport.width) <= 0.5
+                    && unwrappedShort.scroll.horizontalScroller?.isHidden == true,
+                         "shrinking the editor keeps short unwrapped text free of a horizontal scrollbar (\(styleName))")
+
+            // Control: unwrapped mode with a genuinely long line widens and shows the horizontal scrollbar.
+            let unwrappedLong = HostsCodeEditor.makeConfiguredViews(
+                frame: NSRect(x: 0, y: 0, width: 900, height: 400),
+                text: longHosts,
+                isReadOnly: false,
+                wrapsLines: false
+            )
+            unwrappedLong.scroll.scrollerStyle = style
+            unwrappedLong.scroll.layoutSubtreeIfNeeded()
+            unwrappedLong.scroll.layoutSubtreeIfNeeded()
+            suite.expect(unwrappedLong.textView.frame.size.width > unwrappedLong.scroll.visibleViewportSize.width + 10
+                    && unwrappedLong.scroll.horizontalScroller?.isHidden == false,
+                         "unwrapped long line still widens and enables horizontal scrolling (\(styleName))")
+
+            // Toggling wrapping back on removes horizontal overflow and disables the horizontal scroller.
+            HostsCodeEditor.applyWrapping(true, scrollView: unwrappedLong.scroll, textView: unwrappedLong.textView)
+            unwrappedLong.scroll.layoutSubtreeIfNeeded()
+            unwrappedLong.scroll.layoutSubtreeIfNeeded()
+            suite.expect(!unwrappedLong.scroll.hasHorizontalScroller
+                    && abs(unwrappedLong.textView.frame.size.width - unwrappedLong.scroll.visibleViewportSize.width) <= 0.5,
+                         "toggling wrap on snaps text view width back to visible viewport (\(styleName))")
+        }
     }
 }

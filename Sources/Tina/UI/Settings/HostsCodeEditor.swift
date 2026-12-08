@@ -48,22 +48,33 @@ final class HostsEditorController {
 }
 
 /// NSScrollView subclass that keeps clipping enabled on macOS 14+ and keeps
-/// the document `NSTextView`'s minimum size synced with the viewport.
+/// the document `NSTextView`'s size synced with the visible viewport (excluding
+/// the vertical ruler and any active content insets).
 final class HostsEditorScrollView: NSScrollView {
-    var wrapsLines = false
+    var wrapsLines = true
 
-    override func layout() {
-        super.layout()
+    /// Visible document area inside the clip view after subtracting the
+    /// vertical line-number ruler and any active insets.
+    var visibleViewportSize: NSSize {
+        let insets = contentView.contentInsets
+        return NSSize(
+            width: max(0, contentView.bounds.width - insets.left - insets.right),
+            height: max(0, contentView.bounds.height - insets.top - insets.bottom)
+        )
+    }
+
+    func syncDocumentSize() {
         guard let textView = documentView as? HostsSyntaxTextView else { return }
-        let viewport = contentSize
+        let viewport = visibleViewportSize
         guard viewport.width > 0, viewport.height > 0 else { return }
 
-        if textView.minSize != viewport {
+        if abs(textView.minSize.width - viewport.width) > 0.5
+            || abs(textView.minSize.height - viewport.height) > 0.5 {
             textView.minSize = viewport
         }
         if wrapsLines {
             if let container = textView.textContainer {
-                let targetWidth = max(120, viewport.width - textView.textContainerInset.width * 2)
+                let targetWidth = max(1, viewport.width - textView.textContainerInset.width * 2)
                 if abs(container.containerSize.width - targetWidth) > 0.5 {
                     container.containerSize = NSSize(width: targetWidth,
                                                      height: CGFloat.greatestFiniteMagnitude)
@@ -71,16 +82,31 @@ final class HostsEditorScrollView: NSScrollView {
             }
             if abs(textView.frame.size.width - viewport.width) > 0.5 {
                 textView.frame.size.width = viewport.width
+                textView.sizeToFit()
+            } else if textView.frame.size.height < viewport.height {
+                textView.frame.size.height = viewport.height
             }
         } else {
-            if textView.frame.size.width < viewport.width {
-                textView.frame.size.width = viewport.width
+            var targetWidth = viewport.width
+            if let layoutManager = textView.layoutManager, let container = textView.textContainer {
+                layoutManager.ensureLayout(for: container)
+                let used = layoutManager.usedRect(for: container)
+                let neededWidth = ceil(used.maxX + textView.textContainerInset.width * 2)
+                targetWidth = max(viewport.width, neededWidth)
+            }
+            if abs(textView.frame.size.width - targetWidth) > 0.5 {
+                textView.frame.size.width = targetWidth
+            }
+            if textView.frame.size.height < viewport.height {
+                textView.frame.size.height = viewport.height
             }
         }
-        if textView.frame.size.height < viewport.height {
-            textView.frame.size.height = viewport.height
-        }
         textView.lineNumberRuler?.needsDisplay = true
+    }
+
+    override func layout() {
+        super.layout()
+        syncDocumentSize()
     }
 }
 
@@ -105,8 +131,16 @@ struct HostsCodeEditor: NSViewRepresentable {
         proposal.replacingUnspecifiedDimensions(by: CGSize(width: 420, height: 240))
     }
 
-    func makeNSView(context: Context) -> HostsEditorScrollView {
-        let scroll = HostsEditorScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 320))
+    static func makeConfiguredViews(
+        frame: NSRect = NSRect(x: 0, y: 0, width: 480, height: 320),
+        text: String,
+        isReadOnly: Bool,
+        wrapsLines: Bool,
+        errorLines: Set<Int> = [],
+        managedStartBadge: String = "Managed start",
+        managedEndBadge: String = "Managed end"
+    ) -> (scroll: HostsEditorScrollView, textView: HostsSyntaxTextView, ruler: HostsLineNumberRulerView) {
+        let scroll = HostsEditorScrollView(frame: frame)
         scroll.clipsToBounds = true
         scroll.contentView.clipsToBounds = true
         scroll.wrapsLines = wrapsLines
@@ -123,7 +157,7 @@ struct HostsCodeEditor: NSViewRepresentable {
         textStorage.addLayoutManager(layoutManager)
 
         let textContainer = NSTextContainer(
-            size: NSSize(width: wrapsLines ? max(120, contentSize.width) : CGFloat.greatestFiniteMagnitude,
+            size: NSSize(width: wrapsLines ? max(1, contentSize.width) : CGFloat.greatestFiniteMagnitude,
                          height: CGFloat.greatestFiniteMagnitude))
         textContainer.widthTracksTextView = wrapsLines
         textContainer.lineFragmentPadding = 8
@@ -171,6 +205,27 @@ struct HostsCodeEditor: NSViewRepresentable {
         scroll.rulersVisible = true
         textView.lineNumberRuler = ruler
 
+        textView.string = text
+        textView.applySyntaxHighlighting()
+        ruler.updateThicknessAndRedraw()
+        scroll.tile()
+        scroll.syncDocumentSize()
+
+        return (scroll, textView, ruler)
+    }
+
+    func makeNSView(context: Context) -> HostsEditorScrollView {
+        context.coordinator.isApplyingExternalText = true
+        let (scroll, textView, ruler) = Self.makeConfiguredViews(
+            text: text,
+            isReadOnly: isReadOnly,
+            wrapsLines: wrapsLines,
+            errorLines: errorLines,
+            managedStartBadge: managedStartBadge,
+            managedEndBadge: managedEndBadge
+        )
+        context.coordinator.isApplyingExternalText = false
+
         context.coordinator.documentID = documentID
         context.coordinator.wrapsLines = wrapsLines
         context.coordinator.textView = textView
@@ -178,15 +233,9 @@ struct HostsCodeEditor: NSViewRepresentable {
         context.coordinator.onSave = onSave
         context.coordinator.bind(controller: controller)
 
-        context.coordinator.isApplyingExternalText = true
-        textView.string = text
-        textView.applySyntaxHighlighting()
-        context.coordinator.isApplyingExternalText = false
-
         textView.delegate = context.coordinator
         context.coordinator.installObservers(scrollView: scroll, textView: textView)
         context.coordinator.installKeyMonitor(for: textView)
-        ruler.updateThicknessAndRedraw()
 
         return scroll
     }
@@ -249,6 +298,9 @@ struct HostsCodeEditor: NSViewRepresentable {
                 textView.setSelectedRange(NSRange(location: clampedLoc, length: clampedLen))
             }
             context.coordinator.ruler?.updateThicknessAndRedraw()
+            textView.sizeToFit()
+            nsView.syncDocumentSize()
+            nsView.needsLayout = true
         } else if editableChanged || badgesChanged || errorsChanged {
             if editableChanged {
                 textView.applySyntaxHighlighting()
@@ -258,25 +310,32 @@ struct HostsCodeEditor: NSViewRepresentable {
         }
     }
 
-    private func applyWrapping(_ wraps: Bool, scrollView: HostsEditorScrollView, textView: HostsSyntaxTextView) {
+    static func applyWrapping(_ wraps: Bool, scrollView: HostsEditorScrollView, textView: HostsSyntaxTextView) {
+        scrollView.wrapsLines = wraps
         scrollView.hasHorizontalScroller = !wraps
         textView.isHorizontallyResizable = !wraps
         textView.autoresizingMask = wraps ? [.width] : []
         if let container = textView.textContainer {
             container.widthTracksTextView = wraps
             if wraps {
-                let width = max(120, scrollView.contentSize.width - textView.textContainerInset.width * 2)
+                let width = max(1, scrollView.visibleViewportSize.width - textView.textContainerInset.width * 2)
                 container.containerSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
-                textView.frame.size.width = scrollView.contentSize.width
             } else {
                 container.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
                                                  height: CGFloat.greatestFiniteMagnitude)
-                textView.frame.size.width = max(textView.frame.size.width, scrollView.contentSize.width)
             }
             textView.layoutManager?.ensureLayout(for: container)
         }
+        scrollView.syncDocumentSize()
+        textView.sizeToFit()
+        scrollView.syncDocumentSize()
+        scrollView.needsLayout = true
         textView.needsDisplay = true
         textView.lineNumberRuler?.needsDisplay = true
+    }
+
+    private func applyWrapping(_ wraps: Bool, scrollView: HostsEditorScrollView, textView: HostsSyntaxTextView) {
+        Self.applyWrapping(wraps, scrollView: scrollView, textView: textView)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -286,7 +345,7 @@ struct HostsCodeEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
         var documentID: String = ""
-        var wrapsLines: Bool = false
+        var wrapsLines: Bool = true
         var isApplyingExternalText = false
         var onSave: (() -> Void)?
         weak var textView: HostsSyntaxTextView?
@@ -386,6 +445,9 @@ struct HostsCodeEditor: NSViewRepresentable {
                 textView.applySyntaxHighlighting()
             }
             ruler?.updateThicknessAndRedraw()
+            if !wrapsLines, let scrollView = textView.enclosingScrollView as? HostsEditorScrollView {
+                scrollView.syncDocumentSize()
+            }
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
