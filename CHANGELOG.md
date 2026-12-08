@@ -42,6 +42,19 @@ here before the version in `Resources/Info.plist` is bumped.
 - Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range, and Run Again uses the files shown there. Thanks to @xandev641.
 - A resting Dynamic Island lets menu bar items receive their clicks and drags, including on displays that show a copy of the island. Thanks to @qfmmx.
 
+## [3.16.0] - 2026-12-08
+
+### Added
+- Assign per-account global paste shortcuts in TOTP Authenticator to paste the current verification code directly, and import accounts offline from local QR code image files.
+- Show a non-activating floating indicator HUD when switching input sources or activating apps in Auto Input Source, with caret-anchored or screen placement and configurable style, size, and duration.
+
+### Changed
+- Upgraded the Menu Bar Organizer layout editor with Ice-style visual layout bars for Visible, Hidden, and Always Hidden sections, live cross-section drag reordering, native-aspect icon previews, menu bar backdrop sampling, and instant hover tooltips.
+- Streamlined Auto Input Source settings into a simpler layout.
+
+### Fixed
+- Hosts Profiles editor now aligns its document width to the visible viewport (excluding the line-number ruler and insets) and enables word wrap by default.
+
 ## [3.15.0] - 2026-12-08
 
 ### Added

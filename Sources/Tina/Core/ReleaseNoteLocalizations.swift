@@ -52,6 +52,13 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.16.0
+        "Assign per-account global paste shortcuts in TOTP Authenticator to paste the current verification code directly, and import accounts offline from local QR code image files.": "TOTP 验证器支持为单个账号设置全局粘贴快捷键直接粘贴当前验证码，并支持从本地二维码图片文件离线导入账号。",
+        "Show a non-activating floating indicator HUD when switching input sources or activating apps in Auto Input Source, with caret-anchored or screen placement and configurable style, size, and duration.": "自动切换输入法新增非抢焦浮动切换指示 HUD，支持跟随输入光标或屏幕/窗口位置显示，并可自定义样式、尺寸与停留时长。",
+        "Upgraded the Menu Bar Organizer layout editor with Ice-style visual layout bars for Visible, Hidden, and Always Hidden sections, live cross-section drag reordering, native-aspect icon previews, menu bar backdrop sampling, and instant hover tooltips.": "菜单栏图标整理布局编辑器升级为 Ice 风格可视化布局栏，支持常显、隐藏与始终隐藏区跨区实时拖拽重排、原生比例图标预览、菜单栏背景明暗采样与即时悬停提示。",
+        "Streamlined Auto Input Source settings into a simpler layout.": "精简了自动切换输入法设置页布局，配置更清晰直观。",
+        "Hosts Profiles editor now aligns its document width to the visible viewport (excluding the line-number ruler and insets) and enables word wrap by default.": "hosts 配置编辑器现在按扣除行号栏与内边距后的可见视口对齐文档宽度，并默认开启自动换行。",
+
         // 3.15.0
         "View the live /etc/hosts file from a permanent read-only System Hosts item in Hosts Profiles, with copy, refresh, find (⌘F), and highlighted managed-block boundaries.": "hosts 配置左侧顶部常驻只读的「系统 Hosts」项，实时展示当前已生效的 /etc/hosts 内容，支持复制、刷新、查找（⌘F）与托管区块边界高亮。",
         "Edit hosts profiles in a dedicated monospaced code editor with line numbers, syntax highlighting for IP addresses, host names, comments, and managed blocks, ⌘/ comment toggling, ⌥↑/⌥↓ line moving, optional word wrap, clickable validation errors, and a live status bar.": "新增专用 hosts 等宽代码编辑器，支持行号栏、IP/主机名/注释/托管区块语法高亮、⌘/ 切换注释、⌥↑/⌥↓ 移动行、自动换行切换、点击错误行跳转与底部状态栏。",
@@ -222,6 +229,13 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.16.0
+        "Assign per-account global paste shortcuts in TOTP Authenticator to paste the current verification code directly, and import accounts offline from local QR code image files.": "TOTP 驗證器支援為單一帳號設定全域貼上快捷鍵直接貼上目前驗證碼，並支援從本機 QR 碼圖片檔案離線匯入帳號。",
+        "Show a non-activating floating indicator HUD when switching input sources or activating apps in Auto Input Source, with caret-anchored or screen placement and configurable style, size, and duration.": "自動切換輸入法新增非搶焦浮動切換指示 HUD，支援跟隨輸入游標或螢幕/視窗位置顯示，並可自訂樣式、尺寸與停留時長。",
+        "Upgraded the Menu Bar Organizer layout editor with Ice-style visual layout bars for Visible, Hidden, and Always Hidden sections, live cross-section drag reordering, native-aspect icon previews, menu bar backdrop sampling, and instant hover tooltips.": "選單列圖示整理版面編輯器升級為 Ice 風格視覺化版面列，支援常顯、隱藏與永遠隱藏區跨區即時拖曳重排、原生比例圖示預覽、選單列背景明暗取樣與即時懸停提示。",
+        "Streamlined Auto Input Source settings into a simpler layout.": "精簡了自動切換輸入法設定頁版面，設定更清晰直覺。",
+        "Hosts Profiles editor now aligns its document width to the visible viewport (excluding the line-number ruler and insets) and enables word wrap by default.": "hosts 設定編輯器現在會依扣除行號列與內距後的可見視口對齊文件寬度，並預設開啟自動換行。",
+
         // 3.15.0
         "View the live /etc/hosts file from a permanent read-only System Hosts item in Hosts Profiles, with copy, refresh, find (⌘F), and highlighted managed-block boundaries.": "hosts 設定左側頂部常駐唯讀的「系統 Hosts」項目，即時顯示目前已生效的 /etc/hosts 內容，支援複製、重新整理、尋找（⌘F）與託管區塊邊界突顯。",
         "Edit hosts profiles in a dedicated monospaced code editor with line numbers, syntax highlighting for IP addresses, host names, comments, and managed blocks, ⌘/ comment toggling, ⌥↑/⌥↓ line moving, optional word wrap, clickable validation errors, and a live status bar.": "新增專用 hosts 等寬程式碼編輯器，支援行號列、IP/主機名稱/註解/託管區塊語法突顯、⌘/ 切換註解、⌥↑/⌥↓ 移動行、自動換行切換、點擊錯誤行跳轉與底部狀態列。",
