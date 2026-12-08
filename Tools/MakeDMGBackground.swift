@@ -6,6 +6,8 @@
 // folder. The two icons themselves are placed by Finder on top of this image.
 // Usage: swift Tools/MakeDMGBackground.swift <output.png>
 import AppKit
+import ImageIO
+import UniformTypeIdentifiers
 
 // Window is 600×400 pt; render at 2× for Retina sharpness.
 let scale: CGFloat = 2
@@ -81,7 +83,25 @@ if let logo = NSImage(contentsOfFile: logoPath) {
     NSGraphicsContext.restoreGraphicsState()
 }
 
-guard let data = rep.representation(using: .png, properties: [:]) else { exit(1) }
+let opaqueData: Data? = {
+    guard let cgImage = rep.cgImage,
+          let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+          let opaqueContext = CGContext(data: nil, width: px, height: py,
+                                        bitsPerComponent: 8, bytesPerRow: 0,
+                                        space: colorSpace,
+                                        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+        return nil
+    }
+    opaqueContext.draw(cgImage, in: CGRect(x: 0, y: 0, width: px, height: py))
+    guard let opaqueImage = opaqueContext.makeImage() else { return nil }
+    let encoded = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(
+        encoded, UTType.png.identifier as CFString, 1, nil) else { return nil }
+    CGImageDestinationAddImage(destination, opaqueImage, nil)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    return encoded as Data
+}()
+guard let data = opaqueData ?? rep.representation(using: .png, properties: [:]) else { exit(1) }
 do {
     try data.write(to: URL(fileURLWithPath: out))
     print("dmg background written to \(out)")

@@ -36,10 +36,12 @@ else {
 }
 
 let appIconPath = projectDir.appendingPathComponent("Resources/Brand/AppIcon-Default.png").path
-guard let appIconMaster = NSImage(contentsOfFile: appIconPath) else {
+guard let appIconMasterData = try? Data(contentsOf: URL(fileURLWithPath: appIconPath)),
+      let appIconMaster = NSImage(data: appIconMasterData) else {
     print("could not load \(appIconPath)")
     exit(1)
 }
+let appIconMasterBitmap = NSBitmapImageRep(data: appIconMasterData)
 
 /// Bounding box of visible (non-transparent) pixels, so the mark can be
 /// centered optically regardless of padding in the source file.
@@ -87,6 +89,12 @@ func drawMark(into target: CGRect) {
 // MARK: - App icon
 
 func renderAppIcon(px: Int) -> Data? {
+    // Reuse the master PNG bytes verbatim when the target matches its exact
+    // pixel dimensions, avoiding lossless re-encoding bloat in AppIcon.icns.
+    if let master = appIconMasterBitmap,
+       master.pixelsWide == px, master.pixelsHigh == px {
+        return appIconMasterData
+    }
     let size = CGFloat(px)
     guard let rep = bitmapCanvas(px, px), let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
     rep.size = NSSize(width: size, height: size)
@@ -168,10 +176,18 @@ func writeICNS(entries: [(type: String, data: Data)], to url: URL) throws {
 
 try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 var icnsEntries: [(type: String, data: Data)] = []
+var renderedByPx: [Int: Data] = [:]
 for (name, px, icnsType) in iconSizes {
-    guard let data = renderAppIcon(px: px) else {
-        print("failed to render \(name)")
-        exit(1)
+    let data: Data
+    if let cached = renderedByPx[px] {
+        data = cached
+    } else {
+        guard let rendered = renderAppIcon(px: px) else {
+            print("failed to render \(name)")
+            exit(1)
+        }
+        renderedByPx[px] = rendered
+        data = rendered
     }
     try data.write(to: URL(fileURLWithPath: "\(outDir)/\(name).png"))
     if let icnsType {

@@ -157,8 +157,8 @@ enum TOTPAuthenticatorTests {
             + "&issuer=GitHub&algorithm=SHA256&digits=8&period=60"
         switch TOTPSupport.parse(link) {
         case .success(let imported):
-            suite.expect(imported.name == "alice@example.com",
-                         "a percent-encoded account name is decoded")
+            suite.expect(imported.name == "GitHub - alice",
+                         "an imported email account defaults to issuer and email prefix")
             suite.expect(imported.issuer == "GitHub", "the issuer parameter is kept")
             suite.expect(imported.algorithm == .sha256, "the algorithm parameter is read")
             suite.expect(imported.digits == 8, "the digit count is read")
@@ -177,16 +177,44 @@ enum TOTPAuthenticatorTests {
             }
         }
         check("otpauth://totp/ACME%20Co:bob?secret=JBSWY3DPEHPK3PXP",
-              "the label's issuer prefix is decoded") {
-            $0.issuer == "ACME Co" && $0.name == "bob"
+              "the label's issuer prefix is combined with a non-email account") {
+            $0.issuer == "ACME Co" && $0.name == "ACME Co - bob"
         }
         check("otpauth://totp/alice?secret=JBSWY3DPEHPK3PXP",
               "a label without an issuer is the account name") {
             $0.name == "alice" && $0.issuer.isEmpty
         }
+        check("otpauth://totp/alice%40example.com?secret=JBSWY3DPEHPK3PXP",
+              "an email without an issuer keeps the full email") {
+            $0.name == "alice@example.com" && $0.issuer.isEmpty
+        }
+        check("otpauth://totp/alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",
+              "a query-only issuer combines with the email prefix") {
+            $0.issuer == "GitHub" && $0.name == "GitHub - alice"
+        }
+        check("otpauth://totp/Google:first.last+work%40sub.company.co.uk?secret=JBSWY3DPEHPK3PXP&issuer=Google",
+              "dotted and plus-addressed emails extract the local part before @") {
+            $0.issuer == "Google" && $0.name == "Google - first.last+work"
+        }
         check("otpauth://totp/Label:alice?secret=JBSWY3DPEHPK3PXP&issuer=Query",
               "the issuer parameter overrides the label prefix") {
-            $0.issuer == "Query" && $0.name == "alice"
+            $0.issuer == "Query" && $0.name == "Query - alice"
+        }
+        check("otpauth://totp/GitHub:GitHub?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",
+              "identical issuer and account do not duplicate the issuer") {
+            $0.issuer == "GitHub" && $0.name == "GitHub"
+        }
+        check("otpauth://totp/GitHub:?secret=JBSWY3DPEHPK3PXP",
+              "an empty account after a colon falls back to the issuer") {
+            $0.issuer == "GitHub" && $0.name == "GitHub"
+        }
+        check("otpauth://totp/GitHub:abc%40123?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",
+              "any non-empty prefix before @ is truncated even without a dot in the suffix") {
+            $0.issuer == "GitHub" && $0.name == "GitHub - abc"
+        }
+        check("otpauth://totp/GitHub:%40alice?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",
+              "a leading-@ handle is kept intact when nothing precedes @") {
+            $0.issuer == "GitHub" && $0.name == "GitHub - @alice"
         }
         check("otpauth://totp/IssuerOnly?secret=JBSW-Y3DP EHPK-3PXP",
               "spaces and hyphens in the secret are accepted") {
@@ -197,7 +225,9 @@ enum TOTPAuthenticatorTests {
         check("otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&image=https%3A%2F%2Fexample.com",
               "unknown parameters are ignored") { $0.name == "a" }
         check("otpauth://totp/%E4%BE%8B%E5%AD%90:alice?secret=JBSWY3DPEHPK3PXP",
-              "non-ASCII labels survive percent decoding") { $0.issuer == "例子" }
+              "non-ASCII labels survive percent decoding") {
+            $0.issuer == "例子" && $0.name == "例子 - alice"
+        }
         check("otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&algorithm=sha-1",
               "the hyphenated algorithm spelling is accepted") { $0.algorithm == .sha1 }
         check("otpauth://totp/a?secret=JBSWY3DPEHPK3PXP&period=1",
@@ -239,6 +269,19 @@ enum TOTPAuthenticatorTests {
         let long = String(repeating: "x", count: 500)
         suite.expect(TOTPSupport.sanitizeLabel(long).count == TOTPAccount.maximumNameLength,
                      "an overlong label is capped")
+        suite.expect(TOTPSupport.defaultImportedName(account: "\(long)@example.com", issuer: long).count
+                        == TOTPAccount.maximumNameLength,
+                     "an overlong combined imported name stays within maximumNameLength")
+        suite.expect(TOTPSupport.emailPrefix(from: "alice@example.com") == "alice",
+                     "emailPrefix extracts prefix before @ from a standard email")
+        suite.expect(TOTPSupport.emailPrefix(from: "abc@123") == "abc",
+                     "emailPrefix truncates at @ even without a dotted domain")
+        suite.expect(TOTPSupport.emailPrefix(from: "a @b.com") == "a",
+                     "emailPrefix trims whitespace before @")
+        suite.expect(TOTPSupport.emailPrefix(from: "a@b@c.com") == "a",
+                     "emailPrefix truncates at the first @")
+        suite.expect(TOTPSupport.emailPrefix(from: "@alice") == "@alice",
+                     "emailPrefix keeps leading-@ handles intact")
         suite.expect(TOTPSupport.validatedName("", issuer: "") == nil,
                      "an account with neither name nor issuer is refused")
         suite.expect(TOTPSupport.validatedName("", issuer: "GitHub") == "GitHub",
@@ -500,7 +543,7 @@ enum TOTPAuthenticatorTests {
         let link = "otpauth://totp/GitHub:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
         switch TOTPSupport.importFromQRPayloads(["https://example.com", link]) {
         case .success(let imported):
-            suite.expect(imported.name == "alice@example.com" && imported.issuer == "GitHub",
+            suite.expect(imported.name == "GitHub - alice" && imported.issuer == "GitHub",
                          "QR payload selection skips non-otpauth links and parses the TOTP entry")
         default:
             suite.expect(false, "a valid TOTP payload among other QR payloads should succeed")
@@ -531,7 +574,7 @@ enum TOTPAuthenticatorTests {
 
             switch TOTPQRImageReader.read(url: pngURL) {
             case .account(let imported):
-                suite.expect(imported.name == "alice@example.com" && imported.issuer == "GitHub",
+                suite.expect(imported.name == "GitHub - alice" && imported.issuer == "GitHub",
                              "TOTPQRImageReader decodes an otpauth QR code from a PNG file")
             case let other:
                 suite.expect(false, "expected decoded TOTP account from PNG, got \(other)")

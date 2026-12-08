@@ -181,24 +181,14 @@ private struct TOTPAccountRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.displayName)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .lineLimit(1)
-                    if !account.issuer.isEmpty, account.issuer != account.displayName {
-                        Text(account.issuer)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(width: 180, alignment: .leading)
-
-                Spacer(minLength: 0)
+                TOTPAccountNameText(text: account.displayName, fontSize: 12.5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 codeButton
+                    .layoutPriority(1)
 
                 countdown
+                    .layoutPriority(1)
 
                 Button {
                     copy()
@@ -245,10 +235,7 @@ private struct TOTPAccountRow: View {
         let assigned = account.globalShortcut
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Label(strings.pasteShortcutLabel, systemImage: "keyboard")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 8)
+                Spacer(minLength: 0)
                 if assigned == nil, pendingTakeOver == nil,
                    let suggested = hotkeyService.suggestedShortcut {
                     Button(String(format: strings.shortcutRecommendedFormat, suggested.displayString)) {
