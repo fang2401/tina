@@ -52,6 +52,13 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.17.0
+        "Organize clipboard history into custom collections with custom colors and SF Symbol icons; items in collections are preserved across history limits, retention cleanup, and duplicate copies, and can be filtered across the bottom bar, list mode, and menu bar panel.": "剪贴板历史新增自定义合集收藏，支持自选颜色与 SF Symbol 图标；加入合集的条目不受历史上限、过期清理与重复复制影响，并可在底部栏、列表模式与菜单栏面板中按合集筛选。",
+        "Upgraded the bottom clipboard bar with a PastePal-style collection strip, drag-to-collection archiving, content type filters, pin-to-stay-open mode, ⌘[/⌘] and ⌃Tab/⇧⌃Tab collection switching, and clearer selection highlights while searching.": "升级底部剪贴板卡片条，新增 PastePal 风格合集标签栏、拖拽卡片至合集收藏、内容类型筛选、固定常驻开关、⌘[/⌘] 与 ⌃Tab/⇧⌃Tab 合集切换，并在搜索时保持清晰选中高亮。",
+        "Streamlined Clipboard settings by grouping core options, collection management, and storage controls while collapsing advanced and privacy options by default.": "精简了剪贴板设置页结构，聚焦核心设置、合集管理与存储清理，默认折叠高级与隐私选项。",
+        "Formatted newly imported TOTP verification accounts as Issuer - emailPrefix, removed redundant issuer and shortcut caption rows, and added hover tooltips for truncated account names.": "新导入的 TOTP 验证码账号默认按「供应商 - 邮箱前缀」命名，移除冗余的供应商与快捷键提示行，并在名称过长省略时支持鼠标悬停查看完整名称。",
+        "Reduced app bundle and DMG installer size by removing unused highlight media, optimizing release build size and stripping binaries, deduplicating icon assets, and using LZMA compression for DMG packaging.": "大幅优化安装包与应用体积：清理未使用的引导媒体资源、启用体积优化与符号剥离、复用图标素材并对 DMG 安装包改用 LZMA 压缩。",
+
         // 3.16.0
         "Assign per-account global paste shortcuts in TOTP Authenticator to paste the current verification code directly, and import accounts offline from local QR code image files.": "TOTP 验证器支持为单个账号设置全局粘贴快捷键直接粘贴当前验证码，并支持从本地二维码图片文件离线导入账号。",
         "Show a non-activating floating indicator HUD when switching input sources or activating apps in Auto Input Source, with caret-anchored or screen placement and configurable style, size, and duration.": "自动切换输入法新增非抢焦浮动切换指示 HUD，支持跟随输入光标或屏幕/窗口位置显示，并可自定义样式、尺寸与停留时长。",
@@ -229,6 +236,13 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.17.0
+        "Organize clipboard history into custom collections with custom colors and SF Symbol icons; items in collections are preserved across history limits, retention cleanup, and duplicate copies, and can be filtered across the bottom bar, list mode, and menu bar panel.": "剪貼簿記錄新增自訂合集收藏，支援自選顏色與 SF Symbol 圖示；加入合集的項目不受記錄上限、過期清理與重複複製影響，並可在底部列、列表模式與選單列面板中依合集篩選。",
+        "Upgraded the bottom clipboard bar with a PastePal-style collection strip, drag-to-collection archiving, content type filters, pin-to-stay-open mode, ⌘[/⌘] and ⌃Tab/⇧⌃Tab collection switching, and clearer selection highlights while searching.": "升級底部剪貼簿卡片列，新增 PastePal 風格合集標籤列、拖曳卡片至合集收藏、內容類型篩選、固定常駐開關、⌘[/⌘] 與 ⌃Tab/⇧⌃Tab 合集切換，並在搜尋時保持清晰選取突顯。",
+        "Streamlined Clipboard settings by grouping core options, collection management, and storage controls while collapsing advanced and privacy options by default.": "精簡了剪貼簿設定頁結構，聚焦核心設定、合集管理與儲存清理，預設收合進階與隱私選項。",
+        "Formatted newly imported TOTP verification accounts as Issuer - emailPrefix, removed redundant issuer and shortcut caption rows, and added hover tooltips for truncated account names.": "新匯入的 TOTP 驗證碼帳號預設依「供應商 - 信箱前綴」命名，移除多餘的供應商與快捷鍵提示列，並在名稱過長省略時支援滑鼠懸停檢視完整名稱。",
+        "Reduced app bundle and DMG installer size by removing unused highlight media, optimizing release build size and stripping binaries, deduplicating icon assets, and using LZMA compression for DMG packaging.": "大幅最佳化安裝套件與應用程式體積：清理未使用的引導媒體資源、啟用體積最佳化與符號剝離、複用圖示素材並對 DMG 安裝套件改用 LZMA 壓縮。",
+
         // 3.16.0
         "Assign per-account global paste shortcuts in TOTP Authenticator to paste the current verification code directly, and import accounts offline from local QR code image files.": "TOTP 驗證器支援為單一帳號設定全域貼上快捷鍵直接貼上目前驗證碼，並支援從本機 QR 碼圖片檔案離線匯入帳號。",
         "Show a non-activating floating indicator HUD when switching input sources or activating apps in Auto Input Source, with caret-anchored or screen placement and configurable style, size, and duration.": "自動切換輸入法新增非搶焦浮動切換指示 HUD，支援跟隨輸入游標或螢幕/視窗位置顯示，並可自訂樣式、尺寸與停留時長。",

@@ -42,6 +42,17 @@ here before the version in `Resources/Info.plist` is bumped.
 - Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range, and Run Again uses the files shown there. Thanks to @xandev641.
 - A resting Dynamic Island lets menu bar items receive their clicks and drags, including on displays that show a copy of the island. Thanks to @qfmmx.
 
+## [3.17.0] - 2026-12-09
+
+### Added
+- Organize clipboard history into custom collections with custom colors and SF Symbol icons; items in collections are preserved across history limits, retention cleanup, and duplicate copies, and can be filtered across the bottom bar, list mode, and menu bar panel.
+- Upgraded the bottom clipboard bar with a PastePal-style collection strip, drag-to-collection archiving, content type filters, pin-to-stay-open mode, ⌘[/⌘] and ⌃Tab/⇧⌃Tab collection switching, and clearer selection highlights while searching.
+
+### Changed
+- Streamlined Clipboard settings by grouping core options, collection management, and storage controls while collapsing advanced and privacy options by default.
+- Formatted newly imported TOTP verification accounts as Issuer - emailPrefix, removed redundant issuer and shortcut caption rows, and added hover tooltips for truncated account names.
+- Reduced app bundle and DMG installer size by removing unused highlight media, optimizing release build size and stripping binaries, deduplicating icon assets, and using LZMA compression for DMG packaging.
+
 ## [3.16.0] - 2026-12-08
 
 ### Added
