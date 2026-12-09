@@ -52,6 +52,9 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.17.1
+        "Clicking a card in the clipboard history bottom bar now selects it, and double-clicking pastes it into the previous app; ⌘F expands the search field and focuses it while keeping the current query. Thanks to @fang2401.": "点击剪贴板历史底部栏中的卡片即可选中，双击会将其粘贴回原应用；按 ⌘F 会展开并聚焦搜索框，同时保留当前查询内容。感谢 @fang2401。",
+
         // 3.17.0
         "Organize clipboard history into custom collections with custom colors and SF Symbol icons; items in collections are preserved across history limits, retention cleanup, and duplicate copies, and can be filtered across the bottom bar, list mode, and menu bar panel.": "剪贴板历史新增自定义合集收藏，支持自选颜色与 SF Symbol 图标；加入合集的条目不受历史上限、过期清理与重复复制影响，并可在底部栏、列表模式与菜单栏面板中按合集筛选。",
         "Upgraded the bottom clipboard bar with a PastePal-style collection strip, drag-to-collection archiving, content type filters, pin-to-stay-open mode, ⌘[/⌘] and ⌃Tab/⇧⌃Tab collection switching, and clearer selection highlights while searching.": "升级底部剪贴板卡片条，新增 PastePal 风格合集标签栏、拖拽卡片至合集收藏、内容类型筛选、固定常驻开关、⌘[/⌘] 与 ⌃Tab/⇧⌃Tab 合集切换，并在搜索时保持清晰选中高亮。",
@@ -236,6 +239,9 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.17.1
+        "Clicking a card in the clipboard history bottom bar now selects it, and double-clicking pastes it into the previous app; ⌘F expands the search field and focuses it while keeping the current query. Thanks to @fang2401.": "點按剪貼簿記錄底部列的卡片即可選取，雙擊會將其貼回原應用程式；按 ⌘F 會展開並聚焦搜尋框，同時保留目前查詢內容。感謝 @fang2401。",
+
         // 3.17.0
         "Organize clipboard history into custom collections with custom colors and SF Symbol icons; items in collections are preserved across history limits, retention cleanup, and duplicate copies, and can be filtered across the bottom bar, list mode, and menu bar panel.": "剪貼簿記錄新增自訂合集收藏，支援自選顏色與 SF Symbol 圖示；加入合集的項目不受記錄上限、過期清理與重複複製影響，並可在底部列、列表模式與選單列面板中依合集篩選。",
         "Upgraded the bottom clipboard bar with a PastePal-style collection strip, drag-to-collection archiving, content type filters, pin-to-stay-open mode, ⌘[/⌘] and ⌃Tab/⇧⌃Tab collection switching, and clearer selection highlights while searching.": "升級底部剪貼簿卡片列，新增 PastePal 風格合集標籤列、拖曳卡片至合集收藏、內容類型篩選、固定常駐開關、⌘[/⌘] 與 ⌃Tab/⇧⌃Tab 合集切換，並在搜尋時保持清晰選取突顯。",
