@@ -854,7 +854,12 @@ def main():
           + declaration(clipboard, "    func setNote(")
           + "".join(declaration(clipboard, prefix).replace("private ", "", 1) for prefix in [
               "    private func keepEdit(",
-              "    func togglePin(", "    func clearRecent(", "    var recentEntries:", "    var recentEntriesSnapshot:",
+              "    func togglePin(", "    func clearRecent(", "    var recentEntries:", "    var clearableRecentEntries:", "    var recentEntriesSnapshot:",
+              "    func createCollection(", "    func updateCollection(", "    func deleteCollection(",
+              "    func canMoveCollection(", "    func moveCollection(",
+              "    func addEntry(", "    func removeEntry(", "    func toggleCollection(",
+              "    func collections(for ", "    func entryCount(",
+              "    func selectQuickCollection(", "    func stepQuickCollection(",
               "    func copy(_ entry:", "    func copy(_ selectedEntries:", "    private func copyRecordingChangeCount(",
               "    private func touch(",
               "    private var firstRecentIndex:", "    private func normalizeEntryOrder(",

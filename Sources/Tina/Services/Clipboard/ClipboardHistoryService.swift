@@ -74,6 +74,31 @@ final class ClipboardHistoryService: ObservableObject {
     @Published private(set) var quickLayout = ClipboardHistoryLayout.current()
     /// ⌘ held over the shelf: its cards show their ⌘1 to ⌘9.
     @Published private(set) var quickCommandHeld = false
+    /// User-defined collections (folders/pinboards) with custom icon and color.
+    @Published private(set) var collections: [ClipboardCollection] = []
+    /// Active collection filter in the quick window (`nil` shows all history).
+    @Published var activeQuickCollectionID: UUID? {
+        didSet {
+            if activeQuickCollectionID != oldValue {
+                shortcutCycle.cancel()
+                resetQuickSelection()
+            }
+        }
+    }
+    /// Active content-type filter in the quick window (`.all` shows every type).
+    @Published var activeQuickTypeFilter: ClipboardEntryTypeFilter = .all {
+        didSet {
+            if activeQuickTypeFilter != oldValue {
+                shortcutCycle.cancel()
+                resetQuickSelection()
+            }
+        }
+    }
+    /// When true, the quick window stays on screen across pastes and clicks outside.
+    @Published var quickWindowPinned = false
+    /// Entry currently being dragged inside the quick window so collection tabs
+    /// can highlight as drop targets.
+    @Published var quickDraggingEntryID: UUID?
 
     private var timer: Timer?
     /// Entries age out with nothing new copied, so the retention window is
@@ -127,6 +152,7 @@ final class ClipboardHistoryService: ObservableObject {
                                                     qos: .utility)
     private var persistScheduled = false
     private var persistenceGeneration = 0
+    private var collectionsPersistScheduled = false
     /// True while the history still lives in the legacy UserDefaults blob;
     /// only a store-file write that really landed retires that blob, so a
     /// crash mid-migration never loses entries.
@@ -413,14 +439,15 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     /// Keeps an in-place edit of one entry and saves it, or puts `previousEntries`
-    /// back when trimming would drop the entry or any pinned entry. A note also
-    /// needs an unpinned entry to still fit the saved file.
+    /// back when trimming would drop the entry or any protected (pinned/collected)
+    /// entry. A note or collection assignment also needs an unpinned entry to
+    /// still fit the saved file.
     private func keepEdit(of id: UUID, from previousEntries: [ClipboardHistoryEntry],
                           mustStaySaved: Bool = false) -> Bool {
         trimToLimit()
         guard let edited = entries.first(where: { $0.id == id }),
               ClipboardHistoryEditing.preservesPinnedEntries(from: previousEntries, in: entries),
-              edited.isPinned
+              edited.isProtectedFromCleanup
                 ? ClipboardHistoryEditing.pinnedEntriesFit(entries, byteLimit: encodedHistoryByteLimit)
                 : !mustStaySaved
                     || ClipboardHistoryEditing.recentEntryFits(id, in: entries, byteLimit: encodedHistoryByteLimit)
@@ -432,12 +459,143 @@ final class ClipboardHistoryService: ObservableObject {
         return true
     }
 
-    /// Deletes only the unpinned entries the confirmation counted, as they
-    /// were then, so a copy that lands while it is open survives, even one
-    /// that copies a counted entry again, and the count shown is the count
+    // MARK: - Collections
+
+    @discardableResult
+    func createCollection(name: String,
+                          color: ClipboardCollectionColor = .blue,
+                          icon: String = ClipboardCollectionIcon.defaultSymbol) -> ClipboardCollection? {
+        guard collections.count < ClipboardCollectionsEditing.maxCollectionCount,
+              let normalized = ClipboardCollectionsEditing.normalizedName(name)
+        else { return nil }
+        let collection = ClipboardCollection(name: normalized,
+                                             color: color,
+                                             icon: ClipboardCollectionIcon.sanitized(icon))
+        collections.append(collection)
+        saveCollections()
+        return collection
+    }
+
+    @discardableResult
+    func updateCollection(_ id: UUID,
+                          name: String,
+                          color: ClipboardCollectionColor,
+                          icon: String) -> Bool {
+        guard let index = collections.firstIndex(where: { $0.id == id }),
+              let normalized = ClipboardCollectionsEditing.normalizedName(name)
+        else { return false }
+        collections[index].name = normalized
+        collections[index].color = color
+        collections[index].icon = ClipboardCollectionIcon.sanitized(icon)
+        saveCollections()
+        return true
+    }
+
+    func deleteCollection(_ id: UUID) {
+        guard collections.contains(where: { $0.id == id }) else { return }
+        collections.removeAll { $0.id == id }
+        if activeQuickCollectionID == id {
+            activeQuickCollectionID = nil
+        }
+        var updatedEntries = entries
+        var changed = false
+        for index in updatedEntries.indices where updatedEntries[index].collectionIDs.contains(id) {
+            updatedEntries[index].collectionIDs.removeAll { $0 == id }
+            changed = true
+        }
+        if changed {
+            entries = updatedEntries
+            save()
+        }
+        saveCollections()
+    }
+
+    func canMoveCollection(_ id: UUID, by offset: Int) -> Bool {
+        ClipboardCollectionsEditing.moved(collections, id: id, by: offset) != nil
+    }
+
+    func moveCollection(_ id: UUID, by offset: Int) {
+        guard let moved = ClipboardCollectionsEditing.moved(collections, id: id, by: offset) else { return }
+        collections = moved
+        saveCollections()
+    }
+
+    @discardableResult
+    func addEntry(_ entry: ClipboardHistoryEntry, to collectionID: UUID) -> Bool {
+        guard collections.contains(where: { $0.id == collectionID }),
+              let index = entries.firstIndex(where: { $0.id == entry.id })
+        else { return false }
+        if entries[index].collectionIDs.contains(collectionID) { return true }
+        let previousEntries = entries
+        entries[index].collectionIDs.append(collectionID)
+        return keepEdit(of: entry.id, from: previousEntries, mustStaySaved: true)
+    }
+
+    func removeEntry(_ entry: ClipboardHistoryEntry, from collectionID: UUID) {
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }),
+              entries[index].collectionIDs.contains(collectionID)
+        else { return }
+        entries[index].collectionIDs.removeAll { $0 == collectionID }
+        save()
+    }
+
+    @discardableResult
+    func toggleCollection(_ collectionID: UUID, for entry: ClipboardHistoryEntry) -> Bool {
+        guard let current = entries.first(where: { $0.id == entry.id }) else { return false }
+        if current.belongs(to: collectionID) {
+            removeEntry(current, from: collectionID)
+            return true
+        }
+        return addEntry(current, to: collectionID)
+    }
+
+    func collections(for entry: ClipboardHistoryEntry) -> [ClipboardCollection] {
+        guard !entry.collectionIDs.isEmpty else { return [] }
+        let ids = Set(entry.collectionIDs)
+        return collections.filter { ids.contains($0.id) }
+    }
+
+    func entryCount(in collectionID: UUID) -> Int {
+        entries.reduce(0) { $0 + ($1.belongs(to: collectionID) ? 1 : 0) }
+    }
+
+    func selectQuickCollection(_ id: UUID?) {
+        if let id, !collections.contains(where: { $0.id == id }) {
+            activeQuickCollectionID = nil
+            return
+        }
+        activeQuickCollectionID = id
+    }
+
+    func stepQuickCollection(direction: Int) {
+        activeQuickCollectionID = ClipboardCollectionsEditing.steppedCollectionID(
+            from: activeQuickCollectionID,
+            in: collections,
+            direction: direction
+        )
+    }
+
+    func toggleQuickWindowPinned() {
+        quickWindowPinned.toggle()
+    }
+
+    func setQuickLayout(_ layout: ClipboardHistoryLayout) {
+        UserDefaults.standard.set(layout.rawValue, forKey: DefaultsKey.clipboardHistoryLayout)
+        guard quickLayout != layout else { return }
+        quickLayout = layout
+        if layout == .list {
+            quickWindowPinned = false
+        }
+        guard let panel, panel.isVisible else { return }
+        position(panel)
+    }
+
+    /// Deletes only the unpinned, uncollected entries the confirmation counted,
+    /// as they were then, so a copy that lands while it is open survives, even
+    /// one that copies a counted entry again, and the count shown is the count
     /// removed.
     func clearRecent(_ confirmed: [UUID: Date]) {
-        entries.removeAll { !$0.isPinned && confirmed[$0.id] == $0.copiedAt }
+        entries.removeAll { !$0.isProtectedFromCleanup && confirmed[$0.id] == $0.copiedAt }
         pruneQuickBatchSelection()
         save()
     }
@@ -462,14 +620,26 @@ final class ClipboardHistoryService: ObservableObject {
         entries.filter { !$0.isPinned }
     }
 
-    /// What a "Clear unpinned" confirmation counts: each unpinned entry and
-    /// when it was last copied.
+    var clearableRecentEntries: [ClipboardHistoryEntry] {
+        entries.filter { !$0.isProtectedFromCleanup }
+    }
+
+    /// What a "Clear unpinned" confirmation counts: each unpinned, uncollected
+    /// entry and when it was last copied.
     var recentEntriesSnapshot: [UUID: Date] {
-        Dictionary(recentEntries.map { ($0.id, $0.copiedAt) }, uniquingKeysWith: { first, _ in first })
+        Dictionary(entries.filter { !$0.isProtectedFromCleanup }.map { ($0.id, $0.copiedAt) },
+                   uniquingKeysWith: { first, _ in first })
     }
 
     var filteredQuickEntries: [ClipboardHistoryEntry] {
-        filteredEntries(matching: quickQuery)
+        var matches = filteredEntries(matching: quickQuery)
+        if let activeQuickCollectionID {
+            matches = matches.filter { $0.belongs(to: activeQuickCollectionID) }
+        }
+        if activeQuickTypeFilter != .all {
+            matches = matches.filter { activeQuickTypeFilter.matches($0) }
+        }
+        return matches
     }
 
     var selectedQuickEntryID: UUID? {
@@ -699,8 +869,11 @@ final class ClipboardHistoryService: ObservableObject {
         endPasteStack()
         let target = pasteTargetApp
         let presentation = quickWindowPresentationID
-        hideHistoryWindow()
-        pasteTargetApp = nil
+        let stayOpen = quickWindowPinned && quickLayout == .cards
+        if !stayOpen {
+            hideHistoryWindow()
+            pasteTargetApp = nil
+        }
         copyRecordingChangeCount(selectedEntries) { [weak self] changeCount in
             guard let changeCount else {
                 NSSound.beep()
@@ -1039,7 +1212,8 @@ final class ClipboardHistoryService: ObservableObject {
                                                  imageHash: hash,
                                                  imageWidth: existing.imageWidth,
                                                  imageHeight: existing.imageHeight,
-                                                 note: existing.note),
+                                                 note: existing.note,
+                                                 collectionIDs: existing.collectionIDs),
                            source: keepsSource ? existing.sourceBundleID : source)
         } else {
             guard let name = ClipboardImageStore.store(image.data) else { return }
@@ -1139,7 +1313,8 @@ final class ClipboardHistoryService: ObservableObject {
                                                  text: text,
                                                  copiedAt: Date(),
                                                  pinnedAt: existing.pinnedAt,
-                                                 note: existing.note),
+                                                 note: existing.note,
+                                                 collectionIDs: existing.collectionIDs),
                            source: keepsSource ? existing.sourceBundleID : source)
         } else {
             insertPromoted(ClipboardHistoryEntry(text: text), source: source)
@@ -1222,6 +1397,51 @@ final class ClipboardHistoryService: ObservableObject {
         PrivateFileStore.containerURL?.appendingPathComponent("ClipboardHistory.json")
     }
 
+    private static var collectionsStoreURL: URL? {
+        PrivateFileStore.containerURL?.appendingPathComponent("ClipboardCollections.json")
+    }
+
+    private static func storedCollectionsData(at url: URL) -> Data? {
+        guard let values = try? url.resourceValues(
+            forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true,
+              values.isSymbolicLink != true,
+              ClipboardCollectionsEditing.canLoadEncodedCollections(byteCount: values.fileSize),
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              ClipboardCollectionsEditing.canLoadEncodedCollections(byteCount: data.count)
+        else { return nil }
+        return data
+    }
+
+    private func loadCollections() {
+        guard let url = Self.collectionsStoreURL,
+              let data = Self.storedCollectionsData(at: url),
+              let decoded = try? JSONDecoder().decode([ClipboardCollection].self, from: data)
+        else { return }
+        collections = ClipboardCollection.restoringUniqueIDs(decoded)
+    }
+
+    private func saveCollections() {
+        guard !collectionsPersistScheduled else { return }
+        collectionsPersistScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.collectionsPersistScheduled = false
+            self.persistCollections()
+        }
+    }
+
+    private func persistCollections() {
+        let snapshot = collections
+        Self.persistQueue.async {
+            guard let url = Self.collectionsStoreURL,
+                  let data = ClipboardCollectionsEditing.encodedCollections(snapshot)
+            else { return }
+            PrivateFileStore.createDirectory(at: url.deletingLastPathComponent())
+            _ = PrivateFileStore.write(data, to: url)
+        }
+    }
+
     private static func storedHistoryData(at url: URL) -> Data? {
         guard let values = try? url.resourceValues(
             forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
@@ -1235,6 +1455,7 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     private func load() {
+        loadCollections()
         let fileData = Self.storeURL.flatMap { Self.storedHistoryData(at: $0) }
         var data = fileData
         if data == nil,
@@ -1254,6 +1475,15 @@ final class ClipboardHistoryService: ObservableObject {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.clipboardHistoryEntries)
         }
         entries = ClipboardHistoryEntry.restoringUniqueIDs(decoded)
+        let validCollectionIDs = Set(collections.map(\.id))
+        var prunedCollections = false
+        for index in entries.indices where !entries[index].collectionIDs.isEmpty {
+            let filtered = entries[index].collectionIDs.filter { validCollectionIDs.contains($0) }
+            if filtered != entries[index].collectionIDs {
+                entries[index].collectionIDs = filtered
+                prunedCollections = true
+            }
+        }
         normalizeEntryOrder()
         trimToLimit()
         // latestPasteboardEntry is deliberately left nil here rather than
@@ -1274,7 +1504,7 @@ final class ClipboardHistoryService: ObservableObject {
         // A history read from the legacy blob migrates right away instead of
         // waiting for the next copy: launching once is enough to leave
         // UserDefaults behind.
-        if migrateLegacyBlob {
+        if migrateLegacyBlob || prunedCollections {
             save()
         }
     }
@@ -1343,6 +1573,10 @@ final class ClipboardHistoryService: ObservableObject {
         if persistScheduled {
             persistScheduled = false
             persist()
+        }
+        if collectionsPersistScheduled {
+            collectionsPersistScheduled = false
+            persistCollections()
         }
         Self.persistQueue.sync {}
     }
@@ -1481,6 +1715,9 @@ final class ClipboardHistoryService: ObservableObject {
         rememberPasteTarget()
         refreshQuickLayout()
         quickQuery = ""
+        activeQuickCollectionID = nil
+        activeQuickTypeFilter = .all
+        quickWindowPinned = false
         clearQuickBatchSelection()
         resetQuickSelection()
         position(panel)
@@ -1578,6 +1815,8 @@ final class ClipboardHistoryService: ObservableObject {
             shelfDidLeave()
         }
         quickDragging = false
+        quickDraggingEntryID = nil
+        quickWindowPinned = false
         clearQuickBatchSelection()
     }
 
@@ -1639,7 +1878,8 @@ final class ClipboardHistoryService: ObservableObject {
     /// window or a switch to another app keeps the entry on the clipboard
     /// and sends nothing, so the keystroke never lands somewhere else.
     private func pasteStillLands(in app: NSRunningApplication, presentation: UUID) -> Bool {
-        guard quickWindowPresentationID == presentation, panel?.isVisible != true, !anotherWindowHasKeys, !app.isTerminated
+        let panelBlocks = quickWindowPinned ? (panel?.isKeyWindow == true) : (panel?.isVisible == true)
+        guard quickWindowPresentationID == presentation, !panelBlocks, !anotherWindowHasKeys, !app.isTerminated
         else { return false }
         return NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
     }
@@ -1930,6 +2170,10 @@ final class ClipboardHistoryService: ObservableObject {
                 self.removeSelectedQuickEntries()
                 return nil
             }
+            if let step = ClipboardCollectionNavigation.step(keyCode: event.keyCode, modifiers: modifiers, key: key) {
+                self.stepQuickCollection(direction: step)
+                return nil
+            }
             if let step = ClipboardHistoryNavigation.step(keyCode: event.keyCode, modifiers: modifiers,
                                                           key: key, layout: self.quickLayout) {
                 self.moveQuickSelection(step)
@@ -1953,14 +2197,14 @@ final class ClipboardHistoryService: ObservableObject {
             // any intervening key event. It ends the held-shortcut gesture.
             self.shortcutCycle.cancel()
             // The note dialog is app-modal: clicks in it are no click outside.
-            if !Self.window(event.window, belongsTo: panel), !Self.mouseIsInside(panel),
+            if !self.quickWindowPinned, !Self.window(event.window, belongsTo: panel), !Self.mouseIsInside(panel),
                NSApp.modalWindow == nil {
                 self.hideHistoryWindow()
             }
             return event
         }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible, !self.quickDragging else { return }
+            guard let self, let panel, panel.isVisible, !self.quickDragging, !self.quickWindowPinned else { return }
             if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
                // Every key on the Accessibility Keyboard is a click outside this
                // panel. Dismissing on those makes the panel impossible to type into.
@@ -1973,7 +2217,7 @@ final class ClipboardHistoryService: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            guard let self, !self.quickDragging,
+            guard let self, !self.quickDragging, !self.quickWindowPinned,
                   let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.bundleIdentifier != Bundle.main.bundleIdentifier,
                   app.bundleIdentifier != AssistiveKeyboard.bundleID

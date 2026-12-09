@@ -224,6 +224,9 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     /// A short user-written label. Optional, so older histories decode and an
     /// older version reading this file skips the key.
     var note: String?
+    /// Collections this entry belongs to. Empty by default; optional on disk so
+    /// older histories decode cleanly and older builds skip the key.
+    var collectionIDs: [UUID]
 
     init(id: UUID = UUID(),
          text: String,
@@ -236,7 +239,8 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
          imageHash: String? = nil,
          imageWidth: Int? = nil,
          imageHeight: Int? = nil,
-         note: String? = nil) {
+         note: String? = nil,
+         collectionIDs: [UUID] = []) {
         self.id = id
         self.text = text
         self.characterCount = text.count
@@ -250,6 +254,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         self.imageWidth = imageWidth
         self.imageHeight = imageHeight
         self.note = note
+        self.collectionIDs = collectionIDs
     }
 
     /// Older or externally restored history can contain the same ID more than once.
@@ -265,6 +270,20 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
 
     var isPinned: Bool {
         pinnedAt != nil
+    }
+
+    var isCollected: Bool {
+        !collectionIDs.isEmpty
+    }
+
+    /// Pinned entries and entries filed into any collection are preserved
+    /// across recent-limit trimming, retention expiration, and "Clear recent".
+    var isProtectedFromCleanup: Bool {
+        isPinned || isCollected
+    }
+
+    func belongs(to collectionID: UUID) -> Bool {
+        collectionIDs.contains(collectionID)
     }
 
     var fileNames: [String] {
@@ -394,7 +413,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, text, copiedAt, pinnedAt, kind, filePaths, imageFile, imageHash, imageWidth, imageHeight
-        case sourceBundleID, fileReferences, note
+        case sourceBundleID, fileReferences, note, collectionIDs
     }
 
     init(from decoder: Decoder) throws {
@@ -414,6 +433,27 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         imageHeight = try container.decodeIfPresent(Int.self, forKey: .imageHeight)
         sourceBundleID = try container.decodeIfPresent(String.self, forKey: .sourceBundleID)
         note = try container.decodeIfPresent(String.self, forKey: .note)
+        collectionIDs = try container.decodeIfPresent([UUID].self, forKey: .collectionIDs) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(text, forKey: .text)
+        try container.encode(copiedAt, forKey: .copiedAt)
+        try container.encodeIfPresent(pinnedAt, forKey: .pinnedAt)
+        try container.encode(kind, forKey: .kind)
+        try container.encode(filePaths, forKey: .filePaths)
+        try container.encode(fileReferences, forKey: .fileReferences)
+        try container.encodeIfPresent(imageFile, forKey: .imageFile)
+        try container.encodeIfPresent(imageHash, forKey: .imageHash)
+        try container.encodeIfPresent(imageWidth, forKey: .imageWidth)
+        try container.encodeIfPresent(imageHeight, forKey: .imageHeight)
+        try container.encodeIfPresent(sourceBundleID, forKey: .sourceBundleID)
+        try container.encodeIfPresent(note, forKey: .note)
+        if !collectionIDs.isEmpty {
+            try container.encode(collectionIDs, forKey: .collectionIDs)
+        }
     }
 }
 
@@ -551,22 +591,25 @@ enum ClipboardHistoryEditing {
             return result
         }
         let pinned = retained(entries.filter(\.isPinned), limit: nil)
+        let collected = retained(entries.filter { !$0.isPinned && $0.isCollected }, limit: nil)
         let recentLimitOrNil = recentLimit <= 0 ? nil : recentLimit
         let cutoff = retentionDays > 0
             ? now.addingTimeInterval(-Double(retentionDays) * 86_400)
             : nil
-        let recent = retained(entries.filter { entry in
-            guard !entry.isPinned else { return false }
+        let transient = retained(entries.filter { entry in
+            guard !entry.isPinned, !entry.isCollected else { return false }
             guard let cutoff, !ageExemptIDs.contains(entry.id) else { return true }
             return entry.copiedAt >= cutoff
         }, limit: recentLimitOrNil)
-        return pinned + recent
+        let keptUnpinnedIDs = Set(collected.map(\.id)).union(transient.map(\.id))
+        let unpinned = entries.filter { !$0.isPinned && keptUnpinnedIDs.contains($0.id) }
+        return pinned + unpinned
     }
 
     static func preservesPinnedEntries(from original: [ClipboardHistoryEntry],
                                        in retained: [ClipboardHistoryEntry]) -> Bool {
         let retainedIDs = Set(retained.map(\.id))
-        return original.lazy.filter(\.isPinned).allSatisfy { retainedIDs.contains($0.id) }
+        return original.lazy.filter(\.isProtectedFromCleanup).allSatisfy { retainedIDs.contains($0.id) }
     }
 
     static func canLoadEncodedHistory(byteCount: Int?) -> Bool {
@@ -574,18 +617,21 @@ enum ClipboardHistoryEditing {
         return byteCount >= 0 && byteCount <= maxEncodedHistoryBytes
     }
 
-    /// Whether the pinned entries alone still fit the saved file. The encoder
-    /// below keeps pinned entries first and drops whatever no longer fits, so
-    /// a pin or an edit that fails this check would lose a pinned entry.
+    /// Whether the pinned and collected entries alone still fit the saved file.
+    /// The encoder below keeps protected entries first and drops whatever no
+    /// longer fits, so a pin, collection assignment or edit that fails this
+    /// check would lose a protected entry.
     static func pinnedEntriesFit(_ entries: [ClipboardHistoryEntry],
                                  byteLimit: Int = maxEncodedHistoryBytes) -> Bool {
-        entriesFit(entries.filter(\.isPinned), byteLimit: byteLimit)
+        entriesFit(entries.filter(\.isProtectedFromCleanup), byteLimit: byteLimit)
     }
 
     /// Earlier oversized entries are skipped, just as they are when saving.
     static func recentEntryFits(_ id: UUID, in entries: [ClipboardHistoryEntry],
                                 byteLimit: Int = maxEncodedHistoryBytes) -> Bool {
-        let ordered = entries.filter(\.isPinned) + entries.filter { !$0.isPinned }
+        let ordered = entries.filter(\.isPinned)
+            + entries.filter { !$0.isPinned && $0.isCollected }
+            + entries.filter { !$0.isProtectedFromCleanup }
         guard let index = ordered.firstIndex(where: { $0.id == id }) else { return false }
         return entriesFit(Array(ordered[...index]), byteLimit: byteLimit, requiringOnly: id)
     }
@@ -613,7 +659,8 @@ enum ClipboardHistoryEditing {
             let optional = (entry.imageFile?.utf8.count ?? 0) + (entry.note?.utf8.count ?? 0)
             let source = entry.sourceBundleID?.utf8.count ?? 0
             let hash = entry.imageHash?.utf8.count ?? 0
-            return total + 512 + entry.text.utf8.count + optional + paths + source + hash
+            let collections = entry.collectionIDs.count * 40
+            return total + 512 + entry.text.utf8.count + optional + paths + source + hash + collections
         }
         guard rawBound > (byteLimit - 2) / 6 else { return true }
         let encoder = JSONEncoder()
@@ -633,14 +680,23 @@ enum ClipboardHistoryEditing {
                                byteLimit: Int = maxEncodedHistoryBytes) -> EncodedHistory? {
         guard byteLimit >= 2 else { return nil }
         let encoder = JSONEncoder()
-        let ordered = entries.filter(\.isPinned) + entries.filter { !$0.isPinned }
-        var retained: [ClipboardHistoryEntry] = []
-        var encodedEntries: [Data] = []
+        let prioritized = entries.filter(\.isPinned)
+            + entries.filter { !$0.isPinned && $0.isCollected }
+            + entries.filter { !$0.isProtectedFromCleanup }
+        var keptEncoded: [UUID: Data] = [:]
         var budget = EncodingBudget(limit: byteLimit)
 
-        for entry in ordered {
+        for entry in prioritized {
             guard let encoded = try? encoder.encode(entry) else { return nil }
             guard budget.reserve(encoded.count) else { continue }
+            keptEncoded[entry.id] = encoded
+        }
+
+        let displayOrdered = entries.filter(\.isPinned) + entries.filter { !$0.isPinned }
+        var retained: [ClipboardHistoryEntry] = []
+        var encodedEntries: [Data] = []
+        for entry in displayOrdered {
+            guard let encoded = keptEncoded[entry.id] else { continue }
             retained.append(entry)
             encodedEntries.append(encoded)
         }

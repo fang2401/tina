@@ -9,6 +9,7 @@ struct PanelClipboardView: View {
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
     @AppStorage(DefaultsKey.clipboardHistoryShortcutEnabled) private var shortcutEnabled = true
     @State private var query = ""
+    @State private var selectedCollectionID: UUID?
     @State private var searchSurface = ClipboardHistorySearchSurface.view(UUID())
     @State private var copiedID: UUID?
     /// Counts copies, so the list also follows an entry copied again while
@@ -22,6 +23,10 @@ struct PanelClipboardView: View {
 
     private var text: ClipboardFeatureStrings {
         FeatureStrings.clipboard(l10n.language)
+    }
+
+    private var collectionStrings: ClipboardCollectionsStrings {
+        FeatureStrings.clipboardCollections(l10n.language)
     }
 
     /// The alert would hang from the island as a sheet; there it asks on its own.
@@ -38,11 +43,13 @@ struct PanelClipboardView: View {
     }
 
     private var filteredEntries: [ClipboardHistoryEntry] {
-        history.filteredEntries(matching: query, surface: searchSurface)
+        let matches = history.filteredEntries(matching: query, surface: searchSurface)
+        guard let selectedCollectionID else { return matches }
+        return matches.filter { $0.belongs(to: selectedCollectionID) }
     }
 
     private var canReorderEntries: Bool {
-        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedCollectionID == nil
     }
 
     private var searchTokens: [String] {
@@ -111,7 +118,7 @@ struct PanelClipboardView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(text.clearRecent)
-                .disabled(history.recentEntries.isEmpty)
+                .disabled(history.clearableRecentEntries.isEmpty)
                 .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
                 Button {
                     history.showHistoryWindow()
@@ -124,8 +131,57 @@ struct PanelClipboardView: View {
                 .controlSize(.mini)
                 .help(text.shortcut)
             }
+            if !history.collections.isEmpty {
+                panelCollectionFilterBar
+            }
         }
         .panelCard()
+        .onChange(of: history.collections) { _, current in
+            if let id = selectedCollectionID, !current.contains(where: { $0.id == id }) {
+                selectedCollectionID = nil
+            }
+        }
+    }
+
+    private var panelCollectionFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                panelCollectionPill(id: nil, title: collectionStrings.allHistory,
+                                    icon: "clock.arrow.circlepath", tint: .accentColor)
+                ForEach(history.collections) { collection in
+                    panelCollectionPill(id: collection.id, title: collection.name,
+                                        icon: collection.icon, tint: collection.color.color)
+                }
+            }
+        }
+    }
+
+    private func panelCollectionPill(id: UUID?, title: String, icon: String, tint: Color) -> some View {
+        let selected = selectedCollectionID == id
+        return Button {
+            selectedCollectionID = id
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(title)
+                    .font(.system(size: 10, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(selected ? tint.opacity(0.16) : Color.primary.opacity(0.05))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(selected ? tint.opacity(0.35) : .clear, lineWidth: 0.75)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -133,7 +189,8 @@ struct PanelClipboardView: View {
         if history.entries.isEmpty {
             emptyState(text.empty)
         } else if filteredEntries.isEmpty {
-            emptyState(text.noResults)
+            emptyState(selectedCollectionID != nil && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                       ? collectionStrings.emptyCollection : text.noResults)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -239,10 +296,21 @@ struct PanelClipboardView: View {
 
     private func entryRow(_ entry: ClipboardHistoryEntry) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            if entry.isPinned {
-                Label(text.pinned, systemImage: "pin.fill")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(Color.accentColor)
+            let entryCollections = history.collections(for: entry)
+            if entry.isPinned || !entryCollections.isEmpty {
+                HStack(spacing: 6) {
+                    if entry.isPinned {
+                        Label(text.pinned, systemImage: "pin.fill")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    ForEach(entryCollections.prefix(3)) { collection in
+                        Label(collection.name, systemImage: collection.icon)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(collection.color.color)
+                            .lineLimit(1)
+                    }
+                }
             }
             if let note = entry.note {
                 SearchHighlightText.text(note, tokens: searchTokens, fontSize: 10)
@@ -282,6 +350,26 @@ struct PanelClipboardView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(entry.isPinned ? text.unpin : text.pin)
+                if !history.collections.isEmpty {
+                    Menu {
+                        ForEach(history.collections) { collection in
+                            Button {
+                                if !history.toggleCollection(collection.id, for: entry) { NSSound.beep() }
+                            } label: {
+                                Label(collection.name,
+                                      systemImage: entry.belongs(to: collection.id) ? "checkmark" : collection.icon)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: entry.isCollected ? "folder.fill" : "folder.badge.plus")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(history.collections(for: entry).first?.color.color ?? .primary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(collectionStrings.addToCollection)
+                }
                 if ClipboardHistoryImageSupport.canEdit(entry), AppFeature.screenshot.isAvailable {
                     Button { history.editImage(entry) } label: {
                         Image(systemName: "pencil")

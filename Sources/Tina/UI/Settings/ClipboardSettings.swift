@@ -3,6 +3,11 @@
 
 import SwiftUI
 
+private struct SettingsCollectionEditorTarget: Identifiable {
+    let id = UUID()
+    let collection: ClipboardCollection?
+}
+
 struct ClipboardSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
@@ -10,6 +15,9 @@ struct ClipboardSettings: View {
     @ObservedObject private var pastePlain = PastePlainService.shared
     @ObservedObject private var permissions = Permissions.shared
     @State private var clearingIDs: [UUID: Date]?
+    @State private var collectionEditor: SettingsCollectionEditorTarget?
+    @State private var deletingCollection: ClipboardCollection?
+    @State private var advancedExpanded = false
     @AppStorage(DefaultsKey.pastePlainEnabled) private var pastePlainEnabled = false
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
     @AppStorage(DefaultsKey.clipboardHistoryLimit) private var limit = 50
@@ -39,70 +47,17 @@ struct ClipboardSettings: View {
         FeatureStrings.clipboardRetention(l10n.language)
     }
 
+    private var collectionText: ClipboardCollectionsStrings {
+        FeatureStrings.clipboardCollections(l10n.language)
+    }
+
     var body: some View {
         Form {
             if AppFeature.clipboardHistory.isAvailable {
-                Section {
-                    Toggle(text.enable, isOn: $enabled)
-                        .onChange(of: enabled) { _, _ in
-                            ClipboardHistoryService.shared.syncWithPreferences()
-                        }
-                    Text(text.caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(text.localNote)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    if enabled, history.isRunning {
-                        Label(text.active, systemImage: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                    }
-                }
-                .settingsFormSectionAnchor(.clipboardHistory)
-
-                clipboardShortcutSection
-                clipboardMenuBarPreviewSection
-
-                Section {
-                    Toggle(text.includeImagesFiles, isOn: $includeImagesFiles)
-                        .disabled(!enabled)
-                    Text(text.includeImagesFilesCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Toggle(text.skipSensitive, isOn: $skipSensitive)
-                        .disabled(!enabled)
-                    Text(text.skipSensitiveCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    ClipboardIgnoredAppsList()
-                        .disabled(!enabled)
-                    Picker(text.limit, selection: $limit) {
-                        ForEach(Defaults.allowedClipboardHistoryLimits, id: \.self) { value in
-                            Text(value == 0 ? text.limitUnlimited : "\(value)").tag(value)
-                        }
-                    }
-                    .disabled(!enabled)
-                    Picker(retentionText.title, selection: $retentionDays) {
-                        ForEach(Defaults.allowedClipboardHistoryRetentionDays, id: \.self) { value in
-                            Text(retentionText.label(days: value)).tag(value)
-                        }
-                    }
-                    .disabled(!enabled)
-                    Text(retentionText.caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                // Its own section because it is the one setting here that keeps
-                // working with capture off: the panel entry stays, saying so,
-                // and still opens the saved items. Sitting among the disabled
-                // rows it read as one that had been missed.
-                Section {
-                    Toggle(text.showInPanel, isOn: $showInPanel)
-                }
-
-                clipboardAutoClearSection
+                coreSection
+                collectionsSection
+                storageSection
+                advancedSection
             }
 
             if AppFeature.finderCutPaste.isAvailable {
@@ -146,12 +101,38 @@ struct ClipboardSettings: View {
                 }
                 .settingsFormSectionAnchor(.pastePlain)
             }
-
-            if AppFeature.clipboardHistory.isAvailable {
-                clipboardStatsSection
-            }
         }
         .formStyle(.grouped)
+        .sheet(item: $collectionEditor) { target in
+            ClipboardCollectionEditorView(existing: target.collection) { name, color, icon in
+                if let existing = target.collection {
+                    history.updateCollection(existing.id, name: name, color: color, icon: icon)
+                } else {
+                    history.createCollection(name: name, color: color, icon: icon)
+                }
+                collectionEditor = nil
+            } onCancel: {
+                collectionEditor = nil
+            }
+        }
+        .confirmationDialog(
+            deletingCollection.map { String(format: collectionText.deleteConfirmFormat, $0.name) } ?? "",
+            isPresented: Binding(get: { deletingCollection != nil },
+                                 set: { if !$0 { deletingCollection = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(collectionText.deleteCollection, role: .destructive) {
+                if let target = deletingCollection {
+                    history.deleteCollection(target.id)
+                }
+                deletingCollection = nil
+            }
+            Button(text.cancel, role: .cancel) {
+                deletingCollection = nil
+            }
+        } message: {
+            Text(collectionText.deleteConfirmMessage)
+        }
         .onAppear {
             limit = Defaults.sanitizedClipboardHistoryLimit(limit)
             retentionDays = Defaults.sanitizedClipboardHistoryRetentionDays(retentionDays)
@@ -168,10 +149,6 @@ struct ClipboardSettings: View {
             if sanitized != value { retentionDays = sanitized }
             ClipboardHistoryService.shared.trimToLimit()
         }
-        // No syncWithPreferences() here, unlike the auto-clear toggles: the
-        // running poll reads this value from UserDefaults on every tick, so a
-        // new delay takes effect on the next one. Syncing would just tear the
-        // timer down and restart the wait.
         .onChange(of: autoClearDelay) { _, value in
             let sanitized = Defaults.sanitizedClipboardAutoClearDelay(value)
             if sanitized != value { autoClearDelay = sanitized }
@@ -182,9 +159,26 @@ struct ClipboardSettings: View {
         }
     }
 
-    @ViewBuilder
-    private var clipboardShortcutSection: some View {
-        Section(text.shortcut) {
+    // MARK: - Core
+
+    private var coreSection: some View {
+        Section {
+            HStack {
+                Toggle(text.enable, isOn: $enabled)
+                    .onChange(of: enabled) { _, _ in
+                        ClipboardHistoryService.shared.syncWithPreferences()
+                    }
+                if enabled, history.isRunning {
+                    Spacer(minLength: 8)
+                    Label(text.active, systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
+            }
+            Text(text.caption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
             Toggle(text.shortcut, isOn: $shortcutEnabled)
                 .onChange(of: shortcutEnabled) { _, _ in
                     ClipboardHistoryService.shared.syncHotkey()
@@ -200,45 +194,219 @@ struct ClipboardSettings: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
-            Text(text.shortcutCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            // Not disabled with capture off: the window still opens on the
-            // saved items, like the button below.
-            Picker(text.historyLayout, selection: $historyLayout) {
-                Text(text.historyLayoutList).tag(ClipboardHistoryLayout.list)
-                Text(text.historyLayoutCards).tag(ClipboardHistoryLayout.cards)
+
+            HStack {
+                Picker(text.historyLayout, selection: $historyLayout) {
+                    Text(text.historyLayoutCards).tag(ClipboardHistoryLayout.cards)
+                    Text(text.historyLayoutList).tag(ClipboardHistoryLayout.list)
+                }
+                .pickerStyle(.segmented)
+                Button {
+                    ClipboardHistoryService.shared.showHistoryWindow()
+                } label: {
+                    Image(systemName: "arrow.up.forward.app")
+                }
+                .disabled(history.entries.isEmpty)
+                .help(text.shortcut)
+                .accessibilityLabel(text.shortcut)
             }
-            .pickerStyle(.segmented)
-            Toggle(text.showSourceAppIconsInList, isOn: $showSourceAppIcons)
-            Button {
-                ClipboardHistoryService.shared.showHistoryWindow()
-            } label: {
-                Label(text.shortcut, systemImage: "doc.on.clipboard")
+
+            if enabled, !permissions.accessibility {
+                PermissionRow(kind: .accessibility)
+                Text(collectionText.accessibilityPasteHint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .disabled(history.entries.isEmpty)
+        }
+        .settingsFormSectionAnchor(.clipboardHistory)
+    }
+
+    // MARK: - Collections
+
+    private var collectionsSection: some View {
+        Section {
+            if history.collections.isEmpty {
+                Text(collectionText.noCollectionsYet)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(history.collections) { collection in
+                    HStack(spacing: 10) {
+                        Image(systemName: collection.icon)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(collection.color.color)
+                            .frame(width: 26, height: 26)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(collection.color.color.opacity(0.14))
+                            )
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(collection.name)
+                                .font(.system(size: 13, weight: .medium))
+                            Text(String(format: collectionText.itemCountFormat,
+                                        history.entryCount(in: collection.id)))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        HStack(spacing: 4) {
+                            Button {
+                                history.moveCollection(collection.id, by: -1)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(!history.canMoveCollection(collection.id, by: -1))
+                            .help(collectionText.moveLeft)
+
+                            Button {
+                                history.moveCollection(collection.id, by: 1)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(!history.canMoveCollection(collection.id, by: 1))
+                            .help(collectionText.moveRight)
+
+                            Button {
+                                collectionEditor = SettingsCollectionEditorTarget(collection: collection)
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            .buttonStyle(.borderless)
+                            .help(collectionText.editCollection)
+
+                            Button(role: .destructive) {
+                                deletingCollection = collection
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            .buttonStyle(.borderless)
+                            .help(collectionText.deleteCollection)
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        } header: {
+            HStack {
+                Text(collectionText.title)
+                Spacer()
+                Button {
+                    collectionEditor = SettingsCollectionEditorTarget(collection: nil)
+                } label: {
+                    Label(collectionText.newCollection, systemImage: "plus")
+                        .font(.caption)
+                }
+                .buttonStyle(.borderless)
+                .disabled(history.collections.count >= ClipboardCollectionsEditing.maxCollectionCount)
+            }
         }
     }
 
-    @ViewBuilder
-    private var clipboardMenuBarPreviewSection: some View {
+    // MARK: - Storage & Retention
+
+    private var storageSection: some View {
         Section {
-            Toggle(text.menuBarPreview, isOn: $menuBarPreview)
+            Toggle(text.includeImagesFiles, isOn: $includeImagesFiles)
                 .disabled(!enabled)
+            Picker(text.limit, selection: $limit) {
+                ForEach(Defaults.allowedClipboardHistoryLimits, id: \.self) { value in
+                    Text(value == 0 ? text.limitUnlimited : "\(value)").tag(value)
+                }
+            }
+            .disabled(!enabled)
+            Picker(retentionText.title, selection: $retentionDays) {
+                ForEach(Defaults.allowedClipboardHistoryRetentionDays, id: \.self) { value in
+                    Text(retentionText.label(days: value)).tag(value)
+                }
+            }
+            .disabled(!enabled)
             HStack {
-                Text(text.menuBarPreviewLength)
+                Text("\(history.pinnedEntries.count)")
+                Text(text.pinned)
+                    .foregroundStyle(.secondary)
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Text("\(history.recentEntries.count)")
+                Text(text.recent)
+                    .foregroundStyle(.secondary)
                 Spacer()
-                TextField("", value: $menuBarPreviewLength, formatter: Self.menuBarPreviewLengthFormatter)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 50)
-                    .multilineTextAlignment(.trailing)
-                Text(text.menuBarPreviewLengthSuffix)
+                Button(text.clearRecent) {
+                    clearingIDs = history.recentEntriesSnapshot
+                }
+                .disabled(history.clearableRecentEntries.isEmpty)
+                .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
+            }
+        }
+    }
+
+    // MARK: - Advanced & Privacy
+
+    private var advancedSection: some View {
+        Section {
+            DisclosureGroup(collectionText.advancedPrivacy, isExpanded: $advancedExpanded) {
+                Toggle(text.skipSensitive, isOn: $skipSensitive)
+                    .disabled(!enabled)
+                Text(text.skipSensitiveCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ClipboardIgnoredAppsList()
+                    .disabled(!enabled)
+
+                Toggle(text.showSourceAppIconsInList, isOn: $showSourceAppIcons)
+                Toggle(text.showInPanel, isOn: $showInPanel)
+
+                Toggle(text.menuBarPreview, isOn: $menuBarPreview)
+                    .disabled(!enabled)
+                if menuBarPreview {
+                    HStack {
+                        Text(text.menuBarPreviewLength)
+                        Spacer()
+                        TextField("", value: $menuBarPreviewLength, formatter: Self.menuBarPreviewLengthFormatter)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 50)
+                            .multilineTextAlignment(.trailing)
+                        Text(text.menuBarPreviewLengthSuffix)
+                            .foregroundStyle(.secondary)
+                    }
+                    .disabled(!enabled)
+                }
+
+                HStack {
+                    Toggle(text.autoClearEnable, isOn: $autoClearOnDelay)
+                        .onChange(of: autoClearOnDelay) { _, _ in
+                            ClipboardAutoClearService.shared.syncWithPreferences()
+                        }
+                    TextField("", value: $autoClearDelay, formatter: Self.delayFieldFormatter)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 60)
+                        .disabled(!autoClearOnDelay)
+                    Text(text.autoClearSecondsSuffix)
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Toggle(text.autoClearOnSleep, isOn: $autoClearOnSleep)
+                    .onChange(of: autoClearOnSleep) { _, _ in
+                        ClipboardAutoClearService.shared.syncWithPreferences()
+                    }
+                Toggle(text.autoClearOnDisplaySleep, isOn: $autoClearOnDisplaySleep)
+                    .onChange(of: autoClearOnDisplaySleep) { _, _ in
+                        ClipboardAutoClearService.shared.syncWithPreferences()
+                    }
+                Toggle(text.autoClearOnScreenLock, isOn: $autoClearOnScreenLock)
+                    .onChange(of: autoClearOnScreenLock) { _, _ in
+                        ClipboardAutoClearService.shared.syncWithPreferences()
+                    }
+                Text(text.autoClearCaption)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .disabled(!enabled || !menuBarPreview)
-            Text(text.menuBarPreviewCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -251,43 +419,6 @@ struct ClipboardSettings: View {
         return formatter
     }()
 
-    // Never disabled by the capture toggle, unlike the sections above it:
-    // emptying the pasteboard is a security setting in its own right, and
-    // someone who keeps no history is exactly who reaches for it.
-    @ViewBuilder
-    private var clipboardAutoClearSection: some View {
-        Section {
-            HStack {
-                Toggle(text.autoClearEnable, isOn: $autoClearOnDelay)
-                    .onChange(of: autoClearOnDelay) { _, _ in
-                        ClipboardAutoClearService.shared.syncWithPreferences()
-                    }
-                TextField("", value: $autoClearDelay, formatter: Self.delayFieldFormatter)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 60)
-                    .disabled(!autoClearOnDelay)
-                Text(text.autoClearSecondsSuffix)
-                    .foregroundStyle(.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Toggle(text.autoClearOnSleep, isOn: $autoClearOnSleep)
-                .onChange(of: autoClearOnSleep) { _, _ in
-                    ClipboardAutoClearService.shared.syncWithPreferences()
-                }
-            Toggle(text.autoClearOnDisplaySleep, isOn: $autoClearOnDisplaySleep)
-                .onChange(of: autoClearOnDisplaySleep) { _, _ in
-                    ClipboardAutoClearService.shared.syncWithPreferences()
-                }
-            Toggle(text.autoClearOnScreenLock, isOn: $autoClearOnScreenLock)
-                .onChange(of: autoClearOnScreenLock) { _, _ in
-                    ClipboardAutoClearService.shared.syncWithPreferences()
-                }
-            Text(text.autoClearCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
     private static let delayFieldFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .none
@@ -296,25 +427,4 @@ struct ClipboardSettings: View {
         formatter.usesGroupingSeparator = false
         return formatter
     }()
-
-    private var clipboardStatsSection: some View {
-            Section {
-                HStack {
-                    Text("\(history.pinnedEntries.count)")
-                    Text(text.pinned)
-                        .foregroundStyle(.secondary)
-                    Text("·")
-                        .foregroundStyle(.tertiary)
-                    Text("\(history.recentEntries.count)")
-                    Text(text.recent)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(text.clearRecent) {
-                        clearingIDs = history.recentEntriesSnapshot
-                    }
-                    .disabled(history.recentEntries.isEmpty)
-                    .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
-                }
-            }
-    }
 }

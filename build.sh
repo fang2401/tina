@@ -573,6 +573,7 @@ if (( TEST )); then
         Sources/Tina/Services/DiskImageInstaller/DiskImageInstallerSupport.swift
         Sources/Tina/UI/NonModalAlert.swift
         Sources/Tina/Services/Clipboard/ClipboardHistorySupport.swift
+        Sources/Tina/Services/Clipboard/ClipboardCollectionsSupport.swift
         Sources/Tina/Services/ThumbnailCache.swift
         Sources/Tina/Core/ColorValue.swift
         Sources/Tina/Services/Clipboard/ClipboardAutoClearSupport.swift
@@ -621,6 +622,7 @@ if (( TEST )); then
         Sources/Tina/Core/MouseExceptionStrings.swift
         Sources/Tina/Core/ClipboardIgnoredAppsStrings.swift
         Sources/Tina/Core/ClipboardRetentionStrings.swift
+        Sources/Tina/Core/ClipboardCollectionsStrings.swift
         Sources/Tina/Core/WindowLayoutIgnoredAppsStrings.swift
         Sources/Tina/Services/WindowLayout/WindowLayoutIgnoredApps.swift
         Sources/Tina/Core/WindowPreviewExclusionStrings.swift
