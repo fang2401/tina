@@ -25,6 +25,13 @@ Install that one release from GitHub by hand: open `Tina-<version>.dmg`, drag
 the next release on, the installer pins the certificate that signed the
 installed app, so in-place updates work again.
 
+`fail-dmg-verify` or `fail-verify` also occurs when updating across different
+signing certificates (for example, moving from a locally built self-signed app
+to an official GitHub release, or after regenerating `tina-signing.keychain-db`).
+In-place updates also cannot run while Tina is launched from a read-only disk
+image or under Gatekeeper App Translocation — copy `Tina.app` to
+`/Applications` first and relaunch from there.
+
 ## A feature does nothing, or a permission will not stick
 
 Most features lean on a macOS permission, which the [permissions guide](PERMISSIONS.md) lays out. When something does nothing, walk through this.
@@ -37,11 +44,11 @@ Tina keeps an eye on Accessibility and Screen Recording, so features tend to wak
 
 ### Accessibility
 
-This one powers the scroll direction inverter, Window Layout, the switcher, Dock Preview, Finder cut and paste and quit on close. If they do nothing, open System Settings, Privacy and Security, Accessibility and confirm Tina is switched on. If you rebuilt the app yourself, its signature can shift and macOS may treat it as a different app, so remove the old Tina entry with the minus button and grant it again. For steady local signing while you develop, see the [contributing guide](../CONTRIBUTING.md).
+This one powers mouse and scroll enhancements, Input Remapping, Typing Sounds, Text Snippets, Window Layout, the switcher and Window Groups, Window Pinning hand-off, Dock Preview, Menu Bar Organizer layout editing and floating bar, TOTP global paste shortcuts, caret-anchored Auto Input Source HUD, Finder cut and paste, automatic Finder New File toolbar restore, and quit on close. If they do nothing, open System Settings, Privacy and Security, Accessibility and confirm Tina is switched on. If you rebuilt the app yourself, its signature can shift and macOS may treat it as a different app, so remove the old Tina entry with the minus button and grant it again. For steady local signing while you develop, see the [contributing guide](../CONTRIBUTING.md).
 
 ### Screen Recording
 
-This one feeds window titles and thumbnails in the switcher and Dock Preview. If previews fall back to app icons or Dock Preview stays unavailable, switch Tina on in System Settings, Privacy and Security, Screen Recording. macOS may ask you to quit and reopen the app after you grant it.
+This one feeds window titles and thumbnails in the switcher and Dock Preview, live mirrors in Window Pinning, Menu Bar Organizer live icon previews and floating bar, Dynamic Island Screen Watch, screenshots, copy text/QR from screen, magnified color picking and screen recordings. If previews fall back to app icons or Dock Preview stays unavailable, switch Tina on in System Settings, Privacy and Security, Screen Recording. macOS may ask you to quit and reopen the app after you grant it.
 
 ### Input Monitoring
 
@@ -49,11 +56,28 @@ This is needed only by the recorder's optional key overlay. Turn the switch on i
 
 ### System Audio Recording
 
-This permission is used by the mixer, the optional live equalizer and system audio capture for recordings. If a feature asks for it, open System Settings, Privacy and Security, Screen and System Audio Recording, and switch Tina on. See the [permissions guide](PERMISSIONS.md#system-audio-recording) for what each feature does with the audio.
+This permission is used by the mixer, the optional live equalizer, Live Captions and system audio capture for screen and audio-only recordings. If a feature asks for it, open System Settings, Privacy and Security, Screen and System Audio Recording, and switch Tina on. See the [permissions guide](PERMISSIONS.md#system-audio-recording) for what each feature does with the audio.
 
 ### Automation
 
-Finder cut and paste and the uninstaller may ask for Automation. If a Finder move does nothing after a denial, open System Settings, Privacy and Security, Automation, and allow Tina for Finder.
+Finder cut and paste, the uninstaller, Cleaner, Quick Toggles (Empty the Trash / Restart Finder), Command Bar system/Finder actions, Music app blocker and supported music playback controls in Dynamic Island may ask for Automation. If a Finder or playback action does nothing after a denial, open System Settings, Privacy and Security, Automation, and allow Tina for the target app.
+
+## Menu Bar Organizer: missing icons or floating bar fallback
+
+- **Missing hidden icons or Tina's own icon:** Open **Settings → General → Menu Bar** and click **Show All** (or **Option-click** the organizer's toggle icon in the menu bar to show both Hidden and Always Hidden sections). If Tina's own menu bar icon is missing, reopen Tina or click **Show Tina's icon** in Settings to expand collapsed sections and restore visibility. On macOS versions with per-app menu bar visibility, also check **System Settings → Menu Bar → Allow in the Menu Bar**.
+- **Dividers out of order:** In the native menu bar, dividers should sit in order from left to right: `always-hidden || hidden | toggle | Tina`. Use the Ice-style visual layout bars in **Settings → General → Menu Bar** (or **Reset** / **Show All**) to re-establish a clean layout.
+- **Floating bar opens natively instead:** The floating bar requires both **Accessibility** and **Screen Recording**, plus a confirmed safe display position (including room around a pinned Dynamic Island). When either permission is missing or placement cannot be confirmed, Tina intentionally falls back to native menu bar expansion.
+
+## Hosts Profiles: `/etc/hosts` ACL or marker errors
+
+- **One-time ACL after first approval:** After one administrator approval, Tina adds a per-user macOS ACL (`user:<username>:allow:read,write,append`) to `/etc/hosts` while preserving `0644 root:wheel`, so subsequent toggles and saves need no password. If a macOS update resets `/etc/hosts`, Tina will simply prompt once again on the next write.
+- **Inspect or revoke the ACL:** Run `ls -le /etc/hosts` to view it, or `sudo chmod -N /etc/hosts` to remove the ACL.
+- **Unmatched markers / recovery:** If `/etc/hosts` was edited by hand and one of Tina's managed-block markers was removed, Tina refuses to overwrite the file. Restore the missing marker or recover a full pre-write backup from `~/Library/Application Support/com.tina.utils/HostsBackups/` (`com.tina.utils.dev` for Developer builds).
+
+## Finder New File: missing menu or toolbar button
+
+- **Context menu does not appear:** Enable **New File** under **System Settings → Login Items & Extensions → Finder Extensions** (each app variant has its own extension toggle). On Desktop or Documents folders synced with iCloud Drive, Finder can omit right-click extensions — add the **New File** button to the Finder toolbar via **View → Customize Toolbar** instead.
+- **Toolbar button disappeared or hidden:** In narrow Finder windows, check under **`»`** at the right edge of the toolbar. To put a removed button back, open **Settings → Finder → New File** and click **Restore toolbar button** (uses existing Accessibility if granted, or shows manual **View → Customize Toolbar** steps).
 
 ## Clipboard history does not copy or paste
 
@@ -99,8 +123,11 @@ effect the next time you launch the app.
 
 Create a starting file with **Save to settings file…** under Settings >
 Advanced > Backup, which shows the path and asks before writing, or export
-from the command line. Backups include your text snippets, so review the
-contents before sharing one.
+from the command line. Backups include portable configurations such as your
+text snippets, hosts profiles (`hostsProfilesData`), automation and input
+remapping rules, radial menu items and custom Finder New File definitions (not
+template file bytes; TOTP accounts and Keychain secrets are excluded), so
+review the contents before sharing one.
 
 ```sh
 /Applications/Tina.app/Contents/MacOS/Tina --export-settings ~/.config/tina/settings.plist
@@ -127,7 +154,7 @@ reopen Tina.
 
 To wipe Tina's granted permissions and let macOS ask again from scratch, pick one of these.
 
-- **From the app.** Settings under Advanced has a reset that clears every permission you granted, the login item and the closed lid rule, while leaving the app installed.
+- **From the app.** **Settings → Advanced → Clear all permissions** clears every TCC permission you granted, disables the Finder New File extension, restores normal charging (Charge Limit) and fan control, unregisters the privileged fan/charge-limit helper daemon, restores normal sleep if closed-lid mode disabled it, and removes the login item and closed-lid `sudoers` rule — while leaving the app installed.
 - **From Terminal.** Reset all of Tina's privacy permissions at once.
 
   ```sh
@@ -149,13 +176,17 @@ To wipe Tina's granted permissions and let macOS ask again from scratch, pick on
 
 ## Clean uninstall
 
-The bundled script takes out everything Tina added, the app itself, its preferences and saved state, the login item, its privacy grants, and the optional closed lid `sudoers` rule.
+Use **Settings → Advanced → Uninstall** inside Tina, or run the bundled uninstall script from the repository:
 
 ```sh
 ./Tools/uninstall.sh
 ```
 
-Run it from a clone of the repository, or download the single script from the repo. Would you rather do it by hand? Quit Tina, drag it from Applications to the Trash, then clear its permissions.
+Both paths stop the app, restore normal sleep, charging, fan control and Space rearranging (`mru-spaces`), unregister the privileged fan/charge-limit helper daemon, disable the Finder New File extension, remove the login item and optional closed-lid `sudoers` rule, reset privacy permissions, and delete the app bundle, preferences (`ByHost` included), Application Support data, caches and HTTP storages.
+
+If you used **Hosts Profiles**, turn off all profiles first to remove Tina's managed block from `/etc/hosts` (and optionally run `sudo chmod -N /etc/hosts` to remove the per-user ACL). TOTP Keychain items (`<bundle id>.totp`) survive uninstalling, so delete accounts in Settings first if you want them purged.
+
+If you prefer manual removal, avoid just dragging `Tina.app` to the Trash when Fan Control, Charge Limit, Keep Awake closed-lid mode, Fixed Space Order, Finder New File or Launch at Login was enabled — run **Clear all permissions** in **Settings → Advanced** first so macOS restores system settings and unregisters the helper daemon and Finder extension, then quit Tina, move it to the Trash and clear any remaining grants:
 
 ```sh
 tccutil reset All com.tina.utils
@@ -166,14 +197,17 @@ tccutil reset All com.tina.utils
 A clear report gets fixed faster. Try to include the following.
 
 - **What you did**, what you expected, and what actually happened.
-- **Your versions**, both the Tina version from Settings under About and your macOS version.
+- **Your versions**, both the Tina version from Settings under About and your macOS version, plus your Mac model, display setup, app/macOS language and installation method.
 - **Steps to reproduce**, as specific as you can make them.
 - **A screenshot or short screen recording**, when the issue is something you can see.
 
 If you have a build from source, the self test prints a quick health summary that is handy to paste in.
 
 ```sh
-./build/Tina --selftest
+# Release build
+'./build/stage/Tina.app/Contents/MacOS/Tina' --selftest
+# Developer build
+'./build/stage.noindex/Tina (Developer).app/Contents/MacOS/TinaDeveloper' --selftest
 ```
 
 Open a report from the [new issue](https://github.com/zbl-jerry/tina/issues/new/choose) page, and see [support](../SUPPORT.md) for every way to get help.

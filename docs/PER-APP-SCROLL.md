@@ -5,7 +5,7 @@ let one mouse feel right everywhere: precision tools keep the raw wheel, apps
 you read in keep the glide, and a key held for a moment returns to raw input
 without opening Settings.
 
-Both live in **Mouse & keyboard → Smooth scrolling** and need Smooth scrolling
+Both live in **Mouse and keyboard → Smooth scrolling** and need Smooth scrolling
 to be on. Neither adds a permission, a background helper or a second event tap.
 
 ## Per-app overrides
@@ -47,9 +47,13 @@ speed is claimed by the hold setting while smoothing is on.
 ## Precedence
 
 1. Feature off, or the app is on the feature's **apps to leave alone** list.
-2. The hold key.
-3. The app's override.
-4. The global Smooth scrolling settings.
+2. An app override set to **Off** (keeps the raw wheel and does not claim the
+   hold key).
+3. The hold key: **Pause smoothing** overrides a **Custom** or global profile
+   to raw wheel, while **Slower** / **Faster** scale the active profile's
+   distance (including a **Custom** override).
+4. The app's **Custom** override.
+5. The global Smooth scrolling settings.
 
 ## Settings and backup
 

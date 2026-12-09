@@ -65,8 +65,9 @@ fix and preserve legitimate use, rather than pinning private implementation text
 
 The test executable compiles a selected set of sources, so passing tests does not
 prove the app builds. Build the app and run its selftest for runtime, UI or bundled
-resource changes. CI also checks the optimized build, selftest, tests and packaging.
-Builds should finish without warnings.
+resource changes. PR CI runs the optimized build, selftest, sharded tests and shell
+contracts; pushes to `dev` and manual runs also check DMG packaging and Swift 6.0.3
+compatibility. Builds should finish without warnings.
 
 For behavior involving windows, permissions or hardware, describe what you actually
 verified and on which Mac and macOS version. Include display, Spaces or language

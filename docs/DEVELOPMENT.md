@@ -9,7 +9,9 @@ Use an Apple Silicon Mac running macOS 14 or later with the Xcode Command Line T
 './build/stage.noindex/Tina (Developer).app/Contents/MacOS/TinaDeveloper' --selftest
 ```
 
-`./build.sh --dev --install` installs `Tina (Developer)` in `/Applications`. For an interactive check, launch the installed app with `open '/Applications/Tina (Developer).app'`. It has its own bundle ID, preferences, and permission grants. Use the Developer variant for local interaction checks. Keep the signing identity stable across rebuilds to preserve those grants. See the [signing notes](../CONTRIBUTING.md#stable-signing).
+`./build.sh --dev --install` installs `Tina (Developer)` in `/Applications` (and clears `build/stage.noindex/Tina (Developer).app`, so run `./build.sh --dev` without `--install` when you want the staged checkout bundle for `--selftest`). For an interactive check, launch the installed app with `open '/Applications/Tina (Developer).app'`. It has its own bundle ID, preferences, and permission grants. Use the Developer variant for local interaction checks. Keep the signing identity stable across rebuilds to preserve those grants. See the [signing notes](../CONTRIBUTING.md#stable-signing).
+
+A plain `./build.sh` builds the optimized release variant (`-Osize`, dead-code/dylib stripping, and stripped binaries) staged under `build/stage/Tina.app`; `--dev` builds unoptimized (`-Onone`) without stripping. For test runs, `build.sh` also accepts `--test-build-only`, `--test-run-only`, and `--test-shell-only` in addition to `--list-tests`, `--test`, and `--test-suite=NAME`.
 
 Build output under `build/` belongs to the checkout you build from. The Developer install target in `/Applications` is shared across worktrees. Use the staged path for a selftest tied to one checkout and identify the exact bundle when you record interactive evidence.
 
@@ -23,7 +25,11 @@ Build output under `build/` belongs to the checkout you build from. The Develope
 | Permission prompts and platform behavior | [`Permissions.swift`](../Sources/Tina/Core/Permissions.swift), the owning service, and the [permissions guide](PERMISSIONS.md) |
 | Settings screens, menu bar panel, and panel layout | [`UI/Settings`](../Sources/Tina/UI/Settings), [`UI/MenuPanel`](../Sources/Tina/UI/MenuPanel), and [`PanelLayout.swift`](../Sources/Tina/UI/MenuPanel/PanelLayout.swift) |
 | Labels and localization | [`Localization.swift`](../Sources/Tina/Core/Localization.swift), [`Core/Localizations`](../Sources/Tina/Core/Localizations), and feature-specific string catalogs under [`Core`](../Sources/Tina/Core) |
-| Health checks, sensor dumps, and uninstall | [`Support`](../Sources/Tina/Support) |
+| Health checks, sensor dumps, probes, and uninstall | [`Support`](../Sources/Tina/Support) |
+| Privileged SMC helper (Fan Control & Charge Limit) | [`Sources/FanControlHelper`](../Sources/FanControlHelper) |
+| Sandboxed Finder New File extension | [`Sources/FinderNewFileExtension`](../Sources/FinderNewFileExtension) |
+| Native adapters, codecs, and C shims | [`Sources/NowPlayingAdapter`](../Sources/NowPlayingAdapter), [`Sources/RecorderGIFCodec`](../Sources/RecorderGIFCodec), [`Sources/CoreAudioTapCompat`](../Sources/CoreAudioTapCompat), [`Sources/HIDEventSystem`](../Sources/HIDEventSystem), and [`Sources/VMStatisticsCompat`](../Sources/VMStatisticsCompat) |
+| Signing, DMG packaging, icons, and uninstall scripts | [`Tools`](../Tools) (`setup-signing.sh`, `make-dmg.sh`, `MakeIcon.swift`, `MakeDMGBackground.swift`, `uninstall.sh`) |
 | Behavior tests and CI wiring | [Test harness](../Tests/AGENTS.md) and [CI workflow](../.github/workflows/ci.yml) |
 
 Use an existing feature as a reference. [Night Warmth](NIGHT-WARMTH.md) has a user-facing behavior description, [service](../Sources/Tina/Services/Display/NightWarmthService.swift), [settings card](../Sources/Tina/UI/Settings/NightWarmthSettingsCard.swift), and [regression suite](../Tests/NightWarmthTests.swift). Use `./build.sh --test-suite=night-warmth` to exercise the suite.

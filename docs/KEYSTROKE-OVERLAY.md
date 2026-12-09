@@ -42,9 +42,11 @@ result was produced.
 - The row is cleared immediately when macOS turns on **Secure Event Input**
   (the state a password field requests), and nothing is captured while it is
   on.
-- Settings explain that **Input Monitoring** is required. Without it the
-  switch stays off and offers a request button and a shortcut to System
-  Settings.
+- Settings explain that **Input Monitoring** is required. The switch stays
+  enabled so turning it on immediately requests Input Monitoring, alongside a
+  request button and a shortcut to System Settings when the grant is missing.
+  If recording starts without the grant, recording continues normally and a
+  notice explains that keystrokes were omitted.
 
 Deliberately not in this version:
 
@@ -62,7 +64,7 @@ Deliberately not in this version:
 
 The switch sits with the other recorder choices, below automatic zoom. The
 permission explanation and request row appear there whenever the grant is
-missing, so the state that disables the switch is always visible next to it.
+missing, and turning the switch on prompts for Input Monitoring right away.
 The appearance controls appear only once the switch is on and the permission
 is granted; there is no reason to configure a row that cannot be recorded.
 

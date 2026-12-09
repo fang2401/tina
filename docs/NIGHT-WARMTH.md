@@ -13,9 +13,9 @@ Luz that lives under Tina's existing brightness controls.
   network and no location permission is used.
 - **Bedtime.** An optional second, warmer temperature between bedtime and wake
   time. The window may wrap midnight.
-- **Transitions.** Slow fades over an hour, fast over twenty seconds. Fades
-  interpolate in mireds, not kelvin, so the change reads as even across the
-  whole range.
+- **Transitions.** Slow fades over an hour, fast over twenty seconds, stepping
+  smoothly in kelvin across the range (`NightWarmthSupport` also provides a
+  mired-interpolation helper).
 - **Presets.** 6500, 5500, 4200, 3400, 2700, 1900 and 1200 K. Warmer, Cooler
   and the presets apply to the current phase only; the next scheduled change
   clears them.

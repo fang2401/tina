@@ -27,7 +27,8 @@ pointer. It:
 
 - does not take focus from the app you are using;
 - passes clicks through everywhere except the 22-point grab strip at its top,
-  which you can drag to move it (the position is remembered per screen);
+  which you can drag to move it (the normalized position is remembered and
+  reused across displays);
 - fades after about six seconds without sound and returns with the next line;
 - follows the size and line-count settings live;
 - stays on every Space and over full-screen apps.
@@ -139,23 +140,34 @@ with its start and end time, the recognition language and the session start.
 The transcript is plain local data. There is no sharing link, cloud backup or
 account.
 
+## On-device translation (macOS 15+)
+
+On macOS 15 and later, Live Captions can optionally translate recognized speech
+using Apple's on-device `Translation` framework:
+
+- Choose **Original**, **Translation only** or **Bilingual** (which uses at
+  least two bar lines) in Settings → Live captions, along with the target
+  language (defaulting to the system language).
+- Language models are prepared explicitly in Settings before listening; Tina
+  never prompts for downloads during live captioning and never falls back to a
+  server.
+- While a translation is pending or unavailable, the caption bar shows the
+  original text. Saved sessions and exports always store the original
+  transcript.
+
 ## Limits
 
-- **Screen recording conflicts.** Live captions and screen recording both read
-  the system audio tap. They are mutually exclusive: stop captions and wait for
-  them to finish stopping before starting a recording. Recording entry points
-  refuse while captions are starting, listening or releasing audio; captions
-  refuse while the recorder is preparing, recording or finishing. This avoids
-  two taps fighting over one output.
+- **Recorder conflicts.** Live captions and the screen/audio recorder both read
+  the system audio tap. They are mutually exclusive (including audio-only
+  recordings): stop captions and wait for them to finish stopping before
+  starting a recording. Recording entry points refuse while captions are
+  starting, listening or releasing audio; captions refuse while the recorder is
+  preparing, recording or finishing. This avoids two taps fighting over one
+  output.
 - **Protected audio.** Audio that macOS itself withholds from taps (some DRM
   playback) cannot be captioned.
 - **Network and mic audio** are not sources in this version; only the Mac's own
   output mix is heard.
-- **Caption translation.** On macOS 15 and later, you can show translated or
-  bilingual captions for language pairs supported by Apple's on-device
-  Translation framework. The caption bar shows original text while a
-  translation is pending or unavailable. History and exports use the original
-  transcript.
 - **Recognition quality** is the system model's. Punctuation and proper nouns
   vary by language and audio quality.
 - **Battery.** Continuous recognition and an audio tap use power. Stop

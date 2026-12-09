@@ -125,9 +125,10 @@ for 0.35 seconds. Click is the default because it never steals focus while the
 pointer merely crosses a panel. Header drags move the panel; body drags move it
 too, while a body click without movement hands off.
 
-When keep-focus is on but Accessibility is unavailable, the real window cannot
-be raised without activating its app; the code falls back to activation rather
-than hiding the mirror over an unchanged screen.
+When keep-focus is on (the default) and Accessibility is unavailable, Tina
+cannot raise the real window via AX; hand-off hides the mirror without
+activating the source app. Turning keep-focus off lets hand-off activate the
+source app even without Accessibility.
 
 ### Pausing
 
@@ -138,8 +139,9 @@ Capture is paused, and the stream torn down, when:
 - the source is completely covered by ordinary opaque windows,
 - the mirror is hidden during a hand-off.
 
-**Pause while the source is hidden** can be switched off, which keeps the
-stream alive but still stops the WindowServer polling from pausing it. A
+**Pause while the source is hidden** can be switched off to stop occlusion
+pausing while the source stays on the current Space (minimized or off-Space
+windows still pause automatically because macOS cannot mirror hidden Spaces). A
 paused mirror keeps its last frame, dimmed, with a Paused badge.
 
 Fully covered means every point of the source frame lies under a higher,
@@ -229,7 +231,8 @@ The feature declares Screen Recording and Accessibility. The permission portal
 lists it under both, and the existing permission sinks re-sync it when either
 grant changes. Without Screen Recording the service closes all pins and the
 picker explains why. Without Accessibility a mirror still captures and drags,
-but hand-off falls back to activating the source app.
+but keep-focus hand-off cannot raise the source window via AX (only disabling
+keep-focus activates the source app).
 
 ## Limits
 

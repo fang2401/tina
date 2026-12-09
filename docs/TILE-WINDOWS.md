@@ -155,5 +155,6 @@ and resulting layout with the Dock and menu bar visible.
 - An unresponsive app costs its own bounded AX timeout before the run moves on;
   a tiling press is therefore synchronous and can be delayed by a hung app.
 - The cycle is remembered per display and action, not across app launches.
-- Tile all may use more rows than either limit when both are raised; the two
-  limits bound the row and column band populations of their own actions.
+- Tile all caps its row count at the larger of the row and column limits, so
+  raising one limit allows Tile all to exceed the smaller limit while still
+  bounding each dedicated row/column action to its own limit.

@@ -78,10 +78,10 @@ Presets sit in the existing **Displays** surfaces:
 - **Menu bar panel, Displays card**: one compact chip per preset, plus a
   failure list after an apply. Chips appear only when at least one preset
   exists, so the panel does not grow for people who never use the feature.
-- **Settings → Energy → Displays**: the management surface. Each row carries
-  the preset's icon and name, Apply, Update from current, its shortcut field,
-  its automatic rule, Edit and Delete. **Save current setup** creates a preset
-  from what is connected now.
+- **Settings → Energy → Displays**: the management surface. Each row shows the
+  preset's icon, name, automatic-rule summary (when set), an **Apply** button,
+  and a `…` menu with **Update from current**, **Edit** and **Delete**.
+  **Save current setup** creates a preset from what is connected now.
 
 The feature is available with the Displays feature (`AppFeature.brightness`).
 When the brightness feature is uninstalled, the preset service stops, its
@@ -100,11 +100,13 @@ The save/edit sheet asks for:
 
 - a name (a blank name becomes "Preset"),
 - one of a small set of SF Symbols,
-- optionally an automatic rule: a display from the snapshot and whether the
-  preset applies when that display connects or disconnects.
+- an optional global shortcut,
+- optionally an automatic rule: a display from the snapshot or currently
+  connected displays, and whether the preset applies when that display connects
+  or disconnects.
 
-Editing changes only the name, icon and automatic rule. Capturing new values
-is a separate **Update from current** action, so editing a name cannot
+Editing changes only the name, icon, shortcut and automatic rule. Capturing new
+values is a separate **Update from current** action, so editing a preset cannot
 silently overwrite a working setup.
 
 ### Matching displays
@@ -157,9 +159,15 @@ or a display entry is discarded rather than crashing the app.
 
 ### Capturing
 
-The service reads the brightness service's display list, the current mode from
-`CGDisplayCopyDisplayMode`, and the main display from `CGMainDisplayID`. It
-never guesses a mode from the display's name and never reads private APIs.
+The service enumerates displays directly from CoreGraphics
+(`CGGetOnlineDisplayList` / `CGGetActiveDisplayList`), reads the current mode
+from `CGDisplayCopyDisplayMode` and the main display from `CGMainDisplayID`,
+and consults `BrightnessService` only for brightness and monitor-speaker
+levels so resolution and main-display capture work even when brightness
+controls are off. Mode selection uses public CoreGraphics APIs only and never
+guesses a mode from a display's name; `CoreDisplay_DisplayCreateInfoDictionary`
+is consulted only as a fallback for display naming and virtual-display
+detection.
 
 ### Applying
 

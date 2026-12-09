@@ -30,4 +30,4 @@ Security fixes land on the `dev` branch. Before you report, please make sure you
 
 ## Scope
 
-Tina runs locally and is built from source in this fork. The reports that matter most are the ones that could affect the integrity of the app or its self update flow, or that could let the app's permissions be misused. Issues in the outside services the app merely talks to, like GitHub's releases API or the speed test endpoint, are best taken to those providers.
+Tina runs locally and ships locally built GitHub Release DMGs alongside source builds. The reports that matter most are the ones that could affect the integrity of the app or its self update flow, or that could let the app's permissions be misused. Issues in the outside services the app merely talks to, like GitHub's releases API or the speed test endpoint, are best taken to those providers.

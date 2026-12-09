@@ -18,6 +18,14 @@ input source for a document" setting that only remembers one source per app.
   wins over a rule and over the global default.
 - **Manual switching.** The menu panel shows the current source and lists the
   enabled ones; one click switches now.
+- **Floating switch indicator HUD.** An optional, click-through overlay shows
+  the active input source whenever the source changes or (optionally) when you
+  switch apps. It works independently of automatic switching, supports live
+  preview in Settings, and offers configurable duration (`1`, `2`, `3`, or `5`
+  seconds), style (`Icon and text`, `Icon only`, or `Text only`), size
+  (`Normal`, `Medium`, or `Large`), caret-anchored placement (`Above`, `Below`,
+  or `Right` of the text caret, with an optional caret-only mode), and fallback
+  placement (`Screen` bottom-center or `Mouse` pointer).
 - **Rules file.** Export and import the global default, exclusions and rules as
   JSON, so the same file can live in a dotfiles repository.
 
@@ -25,9 +33,16 @@ input source for a document" setting that only remembers one source per app.
 
 Tina watches which app becomes active and then asks the Text Input Sources
 services to select a source. It never installs a keyboard event tap, so it
-cannot delay or swallow a keystroke. Because of that, no permission is needed:
-watching app activation and selecting an input source are both allowed without
-Accessibility.
+cannot delay or swallow a keystroke. Because of that, automatic switching and
+screen/pointer HUD placement need no permission: watching app activation and
+selecting an input source are both allowed without Accessibility.
+
+When the **Switch indicator** is configured to follow the text caret
+(`preferCaret` or `caretOnly`), Tina reads the focused text caret bounds via
+**Accessibility** (`AXFocusedUIElement`, off the main thread with a short
+timeout, skipped during secure input). Without Accessibility, Settings offers a
+permission prompt row and the HUD falls back to screen or mouse placement (or
+stays hidden when caret-only mode is enabled).
 
 The order for every activation is:
 
@@ -96,7 +111,9 @@ app last used stays on the Mac, because it is habit rather than configuration.
   cycling can make the source change several times in a row.
 - Nothing switches while secure input is on, so a password prompt delays the
   rule until the next activation.
-- No caret indicator, statistics or per-input-source global shortcuts.
+- No usage statistics or per-input-source global shortcuts. Caret-anchored HUD
+  placement requires Accessibility and falls back to screen/pointer placement
+  in apps that do not expose caret bounds (or while secure input is active).
 - A rule for an app that is no longer installed stays in the list and is
   marked, so reinstalling the app restores its behavior.
 
@@ -104,16 +121,19 @@ app last used stays on the Mac, because it is habit rather than configuration.
 
 The pure half lives in
 `Sources/Tina/Services/AutoInputSource/AutoInputSourceSupport.swift`: the rules
-model, precedence, stored formats, sanitizing and the rules file. The service
-in the same folder adds the activation observer, source selection and last-used
-recording.
+model, precedence, stored formats, sanitizing, indicator decision/placement
+logic and the rules file. `AutoInputSourceService.swift` adds the activation
+and input-source observers, source selection and last-used recording, and
+`AutoInputSourceIndicatorHUD.swift` manages caret lookup and the floating
+overlay panel.
 
 `Tests/AutoInputSourceTests.swift` pins the decision order, exclusions, fixed
 and remembered sources, missing or disabled sources, import failures, storage
-round-trips, the defaults and backup boundaries, and the complete set of
-localized strings.
+round-trips, indicator placement/decision logic, the defaults and backup
+boundaries, and the complete set of localized strings.
 
-Run `./build.sh --dev` and `./build.sh --test` before changing either half.
+Run `./build.sh --dev` and `./build.sh --test-suite=keyboard` (or
+`./build.sh --test-suite=utilities`) before changing either half.
 The build and the test suite were run for this version; the activation timing
 with real apps, the visual result in Settings and the menu panel, and the
 interaction with hardware input sources still need a manual check on a Mac.
