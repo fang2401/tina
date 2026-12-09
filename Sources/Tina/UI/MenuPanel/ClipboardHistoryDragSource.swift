@@ -11,6 +11,7 @@ private struct ClipboardHistoryDragSource: NSViewRepresentable {
     @Environment(\.isEnabled) private var isEnabled
     let entry: ClipboardHistoryEntry
     let activate: () -> Void
+    let doubleClick: (() -> Void)?
     let pressed: () -> Void
     let draggingChanged: (Bool) -> Void
 
@@ -63,7 +64,12 @@ private struct ClipboardHistoryDragSource: NSViewRepresentable {
             start = nil
             guard source?.isEnabled == true, wasPressed,
                   bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
-            pressedSource?.activate()
+            guard let pressedSource else { return }
+            if event.clickCount == 2, let doubleClick = pressedSource.doubleClick {
+                doubleClick()
+            } else {
+                pressedSource.activate()
+            }
         }
 
         override func mouseDragged(with event: NSEvent) {
@@ -147,10 +153,11 @@ private struct ClipboardHistoryDragSource: NSViewRepresentable {
 extension View {
     func clipboardHistoryDragSource(_ entry: ClipboardHistoryEntry,
                                     activate: @escaping () -> Void,
+                                    doubleClick: (() -> Void)? = nil,
                                     pressed: @escaping () -> Void = {},
                                     draggingChanged: @escaping (Bool) -> Void = { _ in }) -> some View {
         overlay {
-            ClipboardHistoryDragSource(entry: entry, activate: activate, pressed: pressed,
+            ClipboardHistoryDragSource(entry: entry, activate: activate, doubleClick: doubleClick, pressed: pressed,
                                        draggingChanged: draggingChanged)
         }
     }

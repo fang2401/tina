@@ -2071,6 +2071,8 @@ final class ClipboardHistoryService: ObservableObject {
                        animate: animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
+    @Published private(set) var quickSearchFocusRequest = 0
+
     private func installKeyMonitor(for panel: NSPanel) {
         removeKeyMonitor()
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self, weak panel] event in
@@ -2148,6 +2150,10 @@ final class ClipboardHistoryService: ObservableObject {
             // mistaken for them). The list only claims them over the search
             // field per the support predicates.
             let key = event.charactersIgnoringModifiers?.lowercased()
+            if modifiers == [.command], key == "f", self.quickLayout == .cards {
+                self.quickSearchFocusRequest += 1
+                return nil
+            }
             if modifiers == [.command], key == "c",
                ClipboardHistoryBatch.listOwnsCopyShortcut(batchCount: self.quickBatchCount) {
                 self.copySelectedQuickEntryOnly()

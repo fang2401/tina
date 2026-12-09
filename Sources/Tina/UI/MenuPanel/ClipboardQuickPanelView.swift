@@ -105,6 +105,9 @@ struct ClipboardQuickPanelView: View {
         .onChange(of: history.quickQuery) { _, _ in
             previewSelection.select(history.selectedQuickEntryID)
         }
+        .onChange(of: history.quickSearchFocusRequest) { _, _ in
+            focusShelfSearch()
+        }
         .onChange(of: history.activeQuickCollectionID) { _, _ in
             previewSelection.select(history.selectedQuickEntryID)
             if collectionEditor == nil {
@@ -358,10 +361,7 @@ struct ClipboardQuickPanelView: View {
 
     private var shelfSearch: some View {
         HStack(spacing: 4) {
-            Button {
-                searchExpanded = true
-                searchFocused = true
-            } label: {
+            Button(action: focusShelfSearch) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12.5, weight: .semibold))
                     .frame(width: 26, height: 26)
@@ -395,6 +395,11 @@ struct ClipboardQuickPanelView: View {
         .frame(height: 28)
         .background(Capsule(style: .continuous).fill(Color.primary.opacity(searchIsOpen ? 0.07 : 0)))
         .animation(.easeOut(duration: 0.15), value: searchIsOpen)
+    }
+
+    private func focusShelfSearch() {
+        searchExpanded = true
+        searchFocused = true
     }
 
     private func typeFilterMenu(compact: Bool) -> some View {
@@ -960,7 +965,8 @@ private struct QuickEntryView: View, Equatable {
                 .frame(width: Self.cardSize.width, height: bodyHeight, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())
-                .clipboardHistoryDragSource(entry, activate: {},
+                .clipboardHistoryDragSource(entry, activate: { activate(entry) },
+                                            doubleClick: { history.copyQuickEntry(entry) },
                                             draggingChanged: { active in
                                                 history.setQuickDragging(active)
                                                 history.quickDraggingEntryID = active ? entry.id : nil
