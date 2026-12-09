@@ -103,12 +103,14 @@ turn a quick pointer gesture into a destructive menu.
 - **Click**: a warning alert names the component and explains what disappears
   for a moment. Cancel is the second button (Escape); Restart is the first
   (Return). Nothing runs before the primary button is pressed.
-- **Running**: the row is disabled and reads "Restarting…".
+- **Running**: the row is disabled and exposes "Restarting…" in its
+  description/tooltip while running.
 - **Success**: the caption reads "Restarted." for about 2.4 seconds, then the
   row returns to idle.
-- **Failure**: the caption reads "Could not complete." and stays visible until
-  the next attempt. The component's own reload is the proof of success; the
-  service does not claim a restart it could not start.
+- **Failure**: the caption reads "Could not complete." for about 2.4 seconds,
+  then returns to idle (unlike missing-permission or rollback errors, which
+  persist). The component's own reload is the proof of success; the service
+  does not claim a restart it could not start.
 - **Input method with no third-party method running**: the row stays visible
   and draggable in edit mode, is dimmed and disabled, and the caption explains
   that no third-party input method is running.
@@ -140,8 +142,8 @@ The confirmations call out the interruption rather than the mechanism:
 ## System design
 
 The restart actions share the existing Quick Toggles feature gate and
-permission flow. Success captions reset after a brief delay. Failures remain
-visible until the next run or permission refresh.
+permission flow. Both success and failure captions reset after about 2.4
+seconds, returning the row to idle.
 
 ### Resolving the input method
 

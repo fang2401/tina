@@ -45,9 +45,16 @@ pipeline.
   fails `./build.sh`.
 - Chinese readers see each entry in Chinese; every other language reads the
   English file. Add the Simplified and Traditional readings for each new entry
-  to `ReleaseNoteLocalizations.swift`; the tests fail when an entry has none.
-- Build `./build.sh`, run `./build/Tina --selftest`, then `./Tools/make-dmg.sh`
-  for `dist/Tina-<version>.dmg`.
+  to `Sources/Tina/Core/ReleaseNoteLocalizations.swift`; the tests fail when an
+  entry has none.
+- Build `./build.sh`, run `'./build/stage/Tina.app/Contents/MacOS/Tina' --selftest`
+  (or `./build/Tina --selftest` for the unbundled binary), then
+  `./Tools/make-dmg.sh` to create the LZMA-compressed (`ULMO`), signed
+  `dist/Tina-<version>.dmg`.
+- Keep the signing keychain (`tina-signing.keychain-db`) backed up and unchanged
+  across releases: `make-dmg.sh` signs and verifies the DMG against the exact
+  leaf certificate SHA-1 of `Tina.app`, and both the built-in updater and the
+  privileged helper pin that leaf certificate.
 - Tag `v<version>` and create the GitHub release from `dev`; include the
   SHA-256 in the release notes.
 - Release builds are not notarized; state that, with the first-launch steps, in

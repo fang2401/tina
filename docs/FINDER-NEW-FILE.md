@@ -26,7 +26,7 @@ Only menu presentation data is shared through a dedicated read-only preferences 
 
 ## Validation before review
 
-- Build with `./build.sh --dev`, run `./build/TinaDeveloper --selftest` and `./build.sh --test-suite=utilities`.
+- Build with `./build.sh --dev`, run `'./build/stage.noindex/Tina (Developer).app/Contents/MacOS/TinaDeveloper' --selftest` and `./build.sh --test-suite=utilities`.
 - Install with `./build.sh --dev --install` and opt into the feature. The official app should remain untouched.
 - On macOS 14 and later, check the context menu on a Finder folder background, the local Desktop and a selected folder or file. Verify silent creation, repeated filenames, Office and iWork document opening, language and feature toggles, and protected-folder errors.
 - Add New File to the Finder toolbar and compare its templates and order with the context menu. Create a document in a local folder and on an iCloud-synced Desktop. When the picker appears, verify the file is created only in the chosen folder and that cancelling creates nothing.

@@ -50,7 +50,8 @@ afterwards.
 
 Deliberately not in this version:
 
-- Recording an iPhone or iPad as the camera.
+- Recording an iPhone or iPad screen (Continuity Camera *is* supported as a
+  camera source for the bubble).
 - Removing, moving or resizing the bubble after the recording has ended. The
   camera sidecar is an implementation detail, not an editable track.
 - Green screen, background replacement, filters or camera audio as its own
@@ -109,8 +110,9 @@ independently of any camera.
 
 ### Rendering
 
-`RecorderCameraCompositor` builds the bubble once per size and shape, and both
-the live path and the composer share that drawing. Per frame it:
+`RecorderCameraCompositor` builds the bubble once per size and shape for the
+editor preview and export composer (the floating live bubble uses
+`AVCaptureVideoPreviewLayer` directly). Per composited frame it:
 
 1. aspect-fills the camera image into a square (cropping the overflow),
 2. flips it horizontally when Mirror is on,
@@ -140,8 +142,9 @@ time, so the bubble stays in the final held frame just as the screen does.
 - Denied or restricted: no camera is opened; the HUD says the bubble was left
   out.
 - No camera, camera in use, or the session is interrupted while recording:
-  the frame store empties, compositing stops, the bubble hides and the HUD
-  says the bubble was left out. The recording continues and remains valid.
+  the floating bubble hides, `RecorderCameraTrackWriter` stops receiving new
+  frames, and the HUD says the bubble was left out. The recording continues and
+  remains valid.
 - Camera is not added to the screen recorder's required permissions in the
   feature catalog: it is optional and must never block recording.
 
@@ -171,9 +174,10 @@ with the bubble on still needs manual performance verification.
   it is a placement control, not a live follower.
 - There is one bubble, one camera and one shape; the camera track is private,
   has no audio and cannot be replaced with green screen.
-- An interrupted camera (unplugged, taken by another app) hides the panel and
-  stops the bubble from that point on; the frames already recorded keep it.
-  The camera track can have gaps, and the composer draws nothing there.
+- An interrupted camera (unplugged, taken by another app) hides the floating
+  panel and stops capturing new camera frames; when the recording stops, the
+  camera writer appends its last captured frame at the stop timestamp, holding
+  that final frame until the end of the take.
 - Camera access is optional and never blocks recording.
 
 ## Settings and backup

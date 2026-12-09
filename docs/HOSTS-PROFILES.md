@@ -10,14 +10,15 @@ it.
 - **System Hosts (read-only).** A permanent top item shows the live `/etc/hosts`
   file in read-only mode with syntax highlighting, line numbers, search (`⌘F`),
   and highlighted managed-block boundaries. It refreshes automatically after
-  every apply or restore.
+  every write.
 - **Profiles.** Each profile has a name, a hosts fragment and a prominent
   enable switch. The list order is the write order, so a host name repeated
   across two profiles resolves to the first enabled one.
 - **Friendly editor.** The profile editor provides a monospaced font, synced
   line numbers with error markers, live hosts syntax highlighting, find bar
-  (`⌘F`), comment toggling (`⌘/`), line moving (`⌥↑`/`⌥↓`), optional word wrap,
-  clickable validation errors, and a live status bar (lines, entries, bytes).
+  (`⌘F`), comment toggling (`⌘/`), line moving (`⌥↑`/`⌥↓`), viewport-aligned
+  word wrap enabled by default (toggleable from the toolbar), clickable
+  validation errors, and a live status bar (lines, entries, bytes).
 - **Instant toggle & Save.** Toggling a profile switch ON or OFF updates
   `/etc/hosts` immediately without a separate Apply step. Saving (`⌘S`) an
   enabled profile writes `/etc/hosts` right away; saving a disabled profile
@@ -27,12 +28,15 @@ it.
   on `/etc/hosts` while keeping `0644 root:wheel`. Every subsequent toggle or
   save writes directly in-place with no password prompt.
 - **Backups.** Before every write, the whole current file is saved silently
-  under the app's Application Support folder (keeping the last ten backups).
+  under `<Application Support>/<variant>/HostsBackups` (keeping the last ten
+  timestamped `.bak` backups as on-disk safety copies).
 - **Validation.** Lines are checked as they are typed. Only an IP address
   followed by host names, a comment, or a blank line is accepted. Invalid
-  entries block the apply button and say which line and why.
+  entries block toggling a profile ON or saving (`⌘S`) an already-enabled
+  profile, and report which line failed and why; disabled profiles can still be
+  saved locally with a warning indicator.
 - **Status.** The page and the panel report whether the enabled set matches the
-  file, how many mapping lines are active, and when the last apply ran.
+  live file and how many mapping lines are active.
 
 ## How it works
 
@@ -66,9 +70,9 @@ redirection, paths and newline injection out of the generated file. The comment
 lines that delimit the block are reserved and refused inside a profile.
 
 State is read back from `/etc/hosts` rather than remembered, so the page cannot
-claim an apply that did not land. A previous block with an unmatched marker is
-treated as damage: Tina refuses to overwrite it and points at the backups
-instead.
+claim a write that did not land. A previous block with an unmatched marker is
+treated as damage: Tina refuses to overwrite it so you can repair `/etc/hosts`
+or recover from the automatic backups under `HostsBackups`.
 
 ## Limitations
 
@@ -82,10 +86,11 @@ instead.
   hosts lists from a URL is not part of this version.
 - **No grouping.** Profiles are kept in a flat ordered list.
 - **Only Tina's block is managed.** Lines outside it are preserved, not
-  switched, and manually removing the markers makes the apply refuse.
-- **Restore writes the whole file.** Restoring a backup puts that exact file
-  back, so entries added after the backup are replaced. Tina backs up the
-  current file first, which makes that reversible too.
+  switched, and manually removing the markers makes writes refuse.
+- **Backups are on-disk safety copies.** Tina automatically keeps the last ten
+  full copies of `/etc/hosts` under `<Application Support>/<variant>/HostsBackups`
+  before each write, without a separate Restore button in the Settings UI. If
+  you restore one manually, it replaces the full file.
 
 ## Testing notes
 
@@ -95,8 +100,9 @@ backup retention. `Tests/HostsProfilesTests.swift` pins valid and invalid
 entries, injection attempts, replacement and clearing, unbalanced markers,
 CRLF normalization, retention and the stored format.
 
-The privileged half is verified on a real Mac: apply a profile, confirm name
-resolution, add a line by hand, apply again and confirm the hand-written line
-survives, clear every profile and confirm only Tina's block disappears, then
-restore a backup and confirm the file matches it. Cancelling the password
-prompt must leave the file unchanged.
+The privileged half is verified on a real Mac: enable a profile, confirm name
+resolution, add a line by hand, toggle or save again and confirm the
+hand-written line survives, turn off every profile and confirm only Tina's
+block disappears, and verify a timestamped backup was created under
+`HostsBackups`. Cancelling the initial password prompt must leave the file
+unchanged.
