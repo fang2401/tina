@@ -272,6 +272,20 @@ enum MenuPanelRecoveryTests {
             static var messages: [String] = []
             static func log(_ message: String) { messages.append(message) }
         }
+        enum AppLog {
+            static func info(_ category: AppLogCategory, _ message: @autoclosure () -> String) {
+                menuBarLog.log(message())
+            }
+            static func notice(_ category: AppLogCategory, _ message: @autoclosure () -> String) {
+                menuBarLog.log(message())
+            }
+            static func warning(_ category: AppLogCategory, _ message: @autoclosure () -> String) {
+                menuBarLog.log(message())
+            }
+            static func error(_ category: AppLogCategory, _ message: @autoclosure () -> String) {
+                menuBarLog.log(message())
+            }
+        }
         let presentationLogStart = menuBarLog.messages.count
         var presentationLogs: [String] {
             menuBarLog.messages.dropFirst(presentationLogStart).filter { $0.hasPrefix("panel open show=") }

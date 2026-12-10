@@ -2504,7 +2504,7 @@ enum SwitcherModelFeatureTests {
                "support prompt stays hidden after it is seen, through later patches")
         suite.expect(SupportUpdateIntroInfo.shouldShow(appVersion: "3.4.6", lastSeenVersion: "3.4.0"),
                "premature support markers from beta onboarding do not suppress the stable invitation")
-        suite.expect(["3.4.0", "3.4.1", "3.4.2", "3.4.3", "3.4.4", "3.4.5", "3.4.5-beta.1", "3.4.6-beta.1", "3.4.6-rc.1", "3.5.0", "3.9.0", "3.10.0", "3.11.0", "3.12.0", "3.13.0", "3.14.0", "3.15.0", "3.16.0", "3.17.0", "3.17.1"].allSatisfy {
+        suite.expect(["3.4.0", "3.4.1", "3.4.2", "3.4.3", "3.4.4", "3.4.5", "3.4.5-beta.1", "3.4.6-beta.1", "3.4.6-rc.1", "3.5.0", "3.9.0", "3.10.0", "3.11.0", "3.12.0", "3.13.0", "3.14.0", "3.15.0", "3.16.0", "3.17.0", "3.17.1", "3.17.2"].allSatisfy {
                    !SupportUpdateIntroInfo.shouldShow(appVersion: $0, lastSeenVersion: nil)
                },
                "support prompt never leaks into another release or a beta")
@@ -2516,10 +2516,10 @@ enum SwitcherModelFeatureTests {
         // decision above is made consciously, never by omission.
         let releasePlist = NSDictionary(contentsOfFile: "Resources/Info.plist")
         let plistVersion = (releasePlist?["CFBundleShortVersionString"] as? String) ?? ""
-        suite.expect(plistVersion == "3.17.1",
+        suite.expect(plistVersion == "3.17.2",
                "bumping the app version requires re-deciding the support prompt pin above")
         let plistBuild = (releasePlist?["CFBundleVersion"] as? String) ?? ""
-        suite.expect(plistBuild == "126",
+        suite.expect(plistBuild == "127",
                "every app version needs its own incremented bundle build")
         suite.expect(UpdateHighlightsInfo.releaseVersion == "3.4.0",
                "the stable release has its own tour marker without changing the installed version")
@@ -3389,7 +3389,7 @@ enum SwitcherModelFeatureTests {
         // macOS 27's Siri app reopens running apps on almost every interaction;
         // only a reopen the person asked for may rebuild the icon or open anything.
         let reopenJudged = reopenCode.range(of: "guard ReopenRequestSupport.isPersonOpeningApp(")
-        let reopenRestore = reopenCode.range(of: "organizer.showAll()")
+        let reopenRestore = reopenCode.range(of: "organizer.showAll(")
         let reopenRecovery = reopenCode.range(of: "recoverStatusItemOnReopen()")
         suite.expect(reopenJudged != nil && reopenRestore != nil && reopenRecovery != nil
                      && reopenJudged!.lowerBound < reopenRestore!.lowerBound
