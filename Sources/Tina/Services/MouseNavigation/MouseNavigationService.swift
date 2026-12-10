@@ -84,6 +84,7 @@ final class MouseNavigationService: ObservableObject {
             | CGEventMask(1 << CGEventType.otherMouseUp.rawValue)
             | CGEventMask(1 << CGEventType.otherMouseDragged.rawValue)
         let tap = EventTap(
+            label: "mouse-navigation",
             location: .cghidEventTap,
             mask: mask,
             creation: tapCreation,

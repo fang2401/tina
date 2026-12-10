@@ -725,10 +725,13 @@ final class RecorderExporter {
             return nil
         }
 
+        var gifSpan = AppPerf.begin(.recorder, "exportGIF", thresholdMs: 10_000, context: "fast=\(canUseFastEncoder)")
+        defer { gifSpan.end() }
         do {
             do {
                 if let failure = try await write(useFastEncoder: canUseFastEncoder) { return failure }
             } catch RecorderFastGIFWriter.Failure.unavailable {
+                AppLog.notice(.recorder, "fast_gif_writer_unavailable falling_back_to_standard")
                 // The first attempt has released its workspace, decoder and
                 // buffers. The same throttle ignores lower progress on retry.
                 if let failure = try await write(useFastEncoder: false) { return failure }
@@ -736,6 +739,7 @@ final class RecorderExporter {
         } catch RecorderFastGIFWriter.Failure.cancelled {
             return .cancelled
         } catch {
+            AppLog.error(.recorder, "gif_export_failed err=\(AppLog.errorSummary(error))")
             return .writeFailed
         }
         progress(1)

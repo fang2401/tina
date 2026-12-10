@@ -77,7 +77,11 @@ final class FeatureRuntime: ObservableObject {
         // would close the app instead of restarting it.
         guard (try? DetachedProcess.spawn(
             "/bin/sh", ["-c", script, "tina-relaunch", pid, path])) != nil
-        else { return false }
+        else {
+            AppLog.error(.lifecycle, "relaunch_helper_spawn_failed")
+            return false
+        }
+        AppLog.notice(.lifecycle, "relaunch_helper_spawned")
         return true
     }
 
@@ -140,7 +144,11 @@ final class FeatureRuntime: ObservableObject {
         if firstIslandInstall && AppFeature.notch.isAvailable {
             UserDefaults.standard.set(true, forKey: DefaultsKey.notchInitialExtensionsInstalled)
         }
-        if changed { finishAvailabilityChange() }
+        if changed {
+            AppLog.notice(.features,
+                          "feature_availability_changed available=\(available) count=\(requested.count)")
+            finishAvailabilityChange()
+        }
     }
 
     /// Applies a hub preset: its features become the installed set, with
@@ -225,8 +233,12 @@ final class FeatureRuntime: ObservableObject {
     /// Launch path: replaces the old unconditional sync block. Only available
     /// features get their binding run, so nothing else even instantiates.
     func syncAtLaunch() {
-        for feature in AppFeature.allCases where feature.isAvailable {
-            Self.bindings[feature]?()
+        AppPerf.measure(.features, "syncAtLaunch", thresholdMs: 300) {
+            for feature in AppFeature.allCases where feature.isAvailable {
+                AppPerf.measure(.features, "syncFeature", thresholdMs: 50, context: "feature=\(feature.rawValue)") {
+                    Self.bindings[feature]?()
+                }
+            }
         }
     }
 
@@ -234,7 +246,9 @@ final class FeatureRuntime: ObservableObject {
     /// unavailable ones so their singletons never come to life.
     func sync(_ features: [AppFeature]) {
         for feature in features where feature.isAvailable {
-            Self.bindings[feature]?()
+            AppPerf.measure(.features, "syncFeature", thresholdMs: 50, context: "feature=\(feature.rawValue)") {
+                Self.bindings[feature]?()
+            }
         }
     }
 

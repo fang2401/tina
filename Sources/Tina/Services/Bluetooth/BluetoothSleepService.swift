@@ -75,7 +75,10 @@ final class BluetoothSleepService {
             isPoweredOn: Self.isPoweredOn,
             restoresOnWake: defaults.bool(forKey: DefaultsKey.bluetoothSleepRestoreOnWake))
         defaults.set(plan.owesRestore, forKey: DefaultsKey.bluetoothSleepRestorePending)
-        if plan.powersOff { Self.setPowered(false) }
+        if plan.powersOff {
+            AppLog.notice(.bluetooth, "bluetooth_power_off_for_sleep owesRestore=\(plan.owesRestore)")
+            Self.setPowered(false)
+        }
     }
 
     private func restoreIfOwed() {
@@ -86,7 +89,10 @@ final class BluetoothSleepService {
         // The debt is settled either way: Bluetooth the user switched on
         // themselves cancels it instead of waiting for the next sleep.
         defaults.set(false, forKey: DefaultsKey.bluetoothSleepRestorePending)
-        if restores { Self.setPowered(true) }
+        if restores {
+            AppLog.notice(.bluetooth, "bluetooth_power_restored_on_wake")
+            Self.setPowered(true)
+        }
     }
 
     // MARK: Controller power
@@ -102,7 +108,10 @@ final class BluetoothSleepService {
         guard let handle = dlopen(path, RTLD_LAZY),
               let getSymbol = dlsym(handle, "IOBluetoothPreferenceGetControllerPowerState"),
               let setSymbol = dlsym(handle, "IOBluetoothPreferenceSetControllerPowerState")
-        else { return nil }
+        else {
+            AppLog.error(.bluetooth, "bluetooth_controller_symbols_unavailable")
+            return nil
+        }
         return (unsafeBitCast(getSymbol, to: PowerGet.self),
                 unsafeBitCast(setSymbol, to: PowerSet.self))
     }()

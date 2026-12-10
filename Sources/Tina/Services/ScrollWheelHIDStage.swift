@@ -81,6 +81,7 @@ final class ScrollWheelHIDStage {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            AppLog.eventTapInstallFailed("scroll-wheel-hid")
             // Without the watch remote scroll counts as local, so a create
             // that failed during the session handoff gets another look once
             // the switch settles.
@@ -111,6 +112,7 @@ final class ScrollWheelHIDStage {
         // Re-armed like the wheel taps, except in a session that was switched
         // away from, where they are about to hand this tap back.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            AppLog.eventTapDisabled("scroll-wheel-hid", type: type)
             if SessionActivity.shared.isActive, let port = lock.withLock({ tap }) {
                 CGEvent.tapEnable(tap: port, enable: true)
             }

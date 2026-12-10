@@ -32,12 +32,12 @@ struct MenuBarOrganizerSettings: View {
             }
             if enabled, organizer.isEnabled {
                 HStack {
-                    Button(text.showAll) { organizer.showAll() }
+                    Button(text.showAll) { organizer.showAll(reason: "user_settings_show_all") }
                         .disabled(organizer.mode == .all)
                     if organizer.mode == .normalHidden {
-                        Button(text.showHidden) { organizer.toggleHidden() }
+                        Button(text.showHidden) { organizer.toggleHidden(reason: "user_settings_toggle") }
                     } else {
-                        Button(text.hideBoth) { organizer.hideBoth() }
+                        Button(text.hideBoth) { organizer.hideBoth(reason: "user_settings_hide_both") }
                     }
                 }
                 Divider()

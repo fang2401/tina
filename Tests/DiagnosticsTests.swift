@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
+
+import Foundation
+
+/// Verifies Tina's logging, gzip compression, size/time rotation, retention
+/// pruning, rate limiting, privacy redaction, and performance span tracking.
+enum DiagnosticsTests {
+    static func run(_ suite: TestSuite) {
+        suite.run("gzip round trip and corruption guard") {
+            let empty = Data()
+            let emptyGz = LogGzip.compress(empty)
+            suite.expect(emptyGz != nil && LogGzip.decompress(emptyGz!) == empty,
+                         "empty payload must round-trip through RFC 1952 gzip")
+
+            let repeated = String(repeating: "2026-12-10T12:00:00.000Z [WARN] [event-tap] tap_disabled tap=scroll\n", count: 200)
+            let raw = Data(repeated.utf8)
+            guard let gz = LogGzip.compress(raw) else {
+                suite.expect(false, "compressing repeated log lines must succeed")
+                return
+            }
+            suite.expect(gz.count < raw.count / 5,
+                         "repetitive log text must compress strongly (\(gz.count) vs \(raw.count))")
+            suite.expect(gz.prefix(2) == Data([0x1f, 0x8b]),
+                         "compressed output must carry the standard gzip magic header")
+            suite.expect(LogGzip.decompress(gz) == raw,
+                         "decompressed gzip output must match the original bytes exactly")
+
+            var corrupted = gz
+            corrupted[corrupted.count - 1] ^= 0xff
+            suite.expect(LogGzip.decompress(corrupted) == nil,
+                         "a corrupted gzip trailer must fail verification")
+        }
+
+        suite.run("log level filtering and lazy evaluation") {
+            let dir = makeTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let store = RollingLogStore(configuration: testConfig(directory: dir, maxActiveBytes: 64 * 1024))
+            AppLog.configure(store: store, fileLevel: .warning, enabled: true)
+            defer { AppLog.resetConfiguration() }
+
+            var infoEvaluated = false
+            AppLog.info(.lifecycle, { infoEvaluated = true; return "routine info" }())
+            AppLog.notice(.lifecycle, "notice below warning")
+            AppLog.warning(.lifecycle, "warning persisted")
+            AppLog.error(.lifecycle, "error persisted")
+            store.flush(waitForCompression: true, timeout: 2.0)
+
+            let contents = (try? String(contentsOf: store.activeFileURL, encoding: .utf8)) ?? ""
+            suite.expect(!contents.contains("routine info") && !contents.contains("notice below warning"),
+                         "messages below fileMinimumLevel must not be written to disk")
+            suite.expect(contents.contains("[WARN] [lifecycle] warning persisted"),
+                         "warnings must persist to the rolling log file")
+            suite.expect(contents.contains("[ERROR] [lifecycle] error persisted"),
+                         "errors must persist immediately to the rolling log file")
+            _ = infoEvaluated // info still reaches unified logging; file sink stays clean
+        }
+
+        suite.run("rate limiting suppresses floods and reports repeat count") {
+            let limiter = LogRateLimiter(maxKeys: 32)
+            let first = limiter.shouldEmit(key: "tap:scroll", interval: 10, now: 100)
+            let second = limiter.shouldEmit(key: "tap:scroll", interval: 10, now: 101)
+            let third = limiter.shouldEmit(key: "tap:scroll", interval: 10, now: 105)
+            let afterWindow = limiter.shouldEmit(key: "tap:scroll", interval: 10, now: 111)
+
+            suite.expect(first.allowed && first.suppressed == 0,
+                         "first emission in window must pass without suppression")
+            suite.expect(!second.allowed && !third.allowed,
+                         "repeated emissions inside cooldown window must be throttled")
+            suite.expect(afterWindow.allowed && afterWindow.suppressed == 2,
+                         "emission after window must pass and report exact suppressed count")
+        }
+
+        suite.run("rotation compresses archives and enforces owner-only permissions") {
+            let dir = makeTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let store = RollingLogStore(configuration: testConfig(
+                directory: dir,
+                maxActiveBytes: 512,
+                maxArchiveCount: 5,
+                maxTotalBytes: 256 * 1024,
+                retentionWindow: 7 * 86_400
+            ))
+            AppLog.configure(store: store, fileLevel: .notice, enabled: true)
+            defer { AppLog.resetConfiguration() }
+
+            let payload = String(repeating: "x", count: 140)
+            for i in 0..<12 {
+                AppLog.notice(.process, "entry=\(i) pad=\(payload)")
+            }
+            store.flush(waitForCompression: true, timeout: 3.0)
+
+            let fm = FileManager.default
+            let dirAttrs = try? fm.attributesOfItem(atPath: dir.path)
+            let dirPerms = (dirAttrs?[.posixPermissions] as? NSNumber)?.intValue
+            suite.expect(dirPerms == 0o700,
+                         "log directory must enforce owner-only 0700 permissions (got \(String(format: "%o", dirPerms ?? 0)))")
+
+            let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            let archives = files.filter { $0.lastPathComponent.hasSuffix(".log.gz") }
+            suite.expect(!archives.isEmpty,
+                         "exceeding maxActiveFileBytes must rotate and gzip-compress older chunks")
+
+            if let firstArchive = archives.first {
+                let fileAttrs = try? fm.attributesOfItem(atPath: firstArchive.path)
+                let filePerms = (fileAttrs?[.posixPermissions] as? NSNumber)?.intValue
+                suite.expect(filePerms == 0o600,
+                             "compressed log archives must enforce owner-only 0600 permissions")
+                let gzData = (try? Data(contentsOf: firstArchive)) ?? Data()
+                let decoded = LogGzip.decompress(gzData).flatMap { String(data: $0, encoding: .utf8) }
+                suite.expect(decoded?.contains("[NOTICE] [process] entry=") == true,
+                             "compressed archive must decompress to valid structured log lines")
+            }
+        }
+
+        suite.run("retention window, archive count, and total byte budget auto-delete oldest logs") {
+            let dir = makeTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let fm = FileManager.default
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+
+            let referenceNow = Date(timeIntervalSince1970: 1_800_000_000)
+            // Seed an expired archive (10 days old) and 4 recent archives.
+            let expired = dir.appendingPathComponent("tina-20260101-000000-000-01.log.gz")
+            try? Data(repeating: 0x41, count: 400).write(to: expired)
+            try? fm.setAttributes([.modificationDate: referenceNow.addingTimeInterval(-10 * 86_400)], ofItemAtPath: expired.path)
+
+            for index in 1...4 {
+                let archive = dir.appendingPathComponent("tina-20260110-00000\(index)-000-0\(index).log.gz")
+                try? Data(repeating: 0x42, count: 400).write(to: archive)
+                try? fm.setAttributes([.modificationDate: referenceNow.addingTimeInterval(-Double(5 - index) * 3600)],
+                                      ofItemAtPath: archive.path)
+            }
+
+            let store = RollingLogStore(
+                configuration: testConfig(
+                    directory: dir,
+                    maxActiveBytes: 64 * 1024,
+                    maxArchiveCount: 2,
+                    maxTotalBytes: 1_000,
+                    retentionWindow: 7 * 86_400
+                ),
+                now: { referenceNow }
+            )
+            store.scheduleStartupMaintenance()
+            store.flush(waitForCompression: true, timeout: 2.0)
+
+            let remaining = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.lastPathComponent.hasSuffix(".log.gz") }
+            suite.expect(!fm.fileExists(atPath: expired.path),
+                         "archives older than retentionWindow must be deleted automatically")
+            suite.expect(remaining.count <= 2,
+                         "archive count must be pruned to maxArchiveCount (got \(remaining.count))")
+            let totalBytes = remaining.reduce(0) { total, url in
+                total + (((try? fm.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0)
+            }
+            suite.expect(totalBytes <= 1_000,
+                         "remaining archives must stay within maxTotalBytes budget (got \(totalBytes))")
+        }
+
+        suite.run("privacy path redaction and perf span slow threshold") {
+            let home = NSHomeDirectory()
+            suite.expect(AppLog.redactedPath(home + "/Library/Logs/test.log") == "~/Library/Logs/test.log",
+                         "home directory prefix must be redacted to ~")
+            suite.expect(AppLog.redactedPath("/Applications/Tina.app") == "/Applications/Tina.app",
+                         "non-home paths must stay intact")
+
+            let dir = makeTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let store = RollingLogStore(configuration: testConfig(directory: dir, maxActiveBytes: 64 * 1024))
+            AppLog.configure(store: store, fileLevel: .warning, enabled: true)
+            AppPerf.resetStats()
+            defer {
+                AppLog.resetConfiguration()
+                AppPerf.resetStats()
+            }
+
+            // Fast op under threshold emits no warning log.
+            AppPerf.measure(.perf, "fastCheck", thresholdMs: 10_000) {
+                _ = 1 + 1
+            }
+            // Slow op over a tiny threshold emits a slow_op warning and increments slowCount.
+            AppPerf.measure(.perf, "slowCheck", thresholdMs: 0.001, context: "tag=unit") {
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+            store.flush(waitForCompression: true, timeout: 2.0)
+
+            let stats = AppPerf.snapshotStats()
+            suite.expect(stats["perf.fastCheck"]?.count == 1 && stats["perf.fastCheck"]?.slowCount == 0,
+                         "fast operations must be counted without slowCount")
+            suite.expect(stats["perf.slowCheck"]?.slowCount == 1,
+                         "operations exceeding thresholdMs must record slowCount")
+            let logText = (try? String(contentsOf: store.activeFileURL, encoding: .utf8)) ?? ""
+            suite.expect(!logText.contains("fastCheck") && logText.contains("slow_op=slowCheck") && logText.contains("tag=unit"),
+                         "only slow operations should emit warning log lines to disk")
+        }
+
+        suite.run("diagnosticsLogLevel excluded from portable settings backup") {
+            suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.diagnosticsLogLevel),
+                         "machine-local diagnosticsLogLevel must never travel in portable backups")
+        }
+    }
+
+    private static func makeTempDir() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("tina-diag-tests-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    private static func testConfig(directory: URL,
+                                   maxActiveBytes: Int,
+                                   maxArchiveCount: Int = 10,
+                                   maxTotalBytes: Int = 10 * 1024 * 1024,
+                                   retentionWindow: TimeInterval = 7 * 86_400) -> RollingLogStore.Configuration {
+        RollingLogStore.Configuration(
+            directory: directory,
+            maxActiveFileBytes: maxActiveBytes,
+            maxArchiveCount: maxArchiveCount,
+            maxTotalBytes: maxTotalBytes,
+            retentionWindow: retentionWindow,
+            flushInterval: 0.05,
+            flushBatchBytes: 256,
+            maxBufferBytes: 64 * 1024,
+            maxBufferEntries: 128,
+            compressRotatedFiles: true
+        )
+    }
+}

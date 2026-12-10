@@ -223,8 +223,15 @@ final class NightWarmthService: ObservableObject {
                     guard let redBase = red.baseAddress,
                           let greenBase = green.baseAddress,
                           let blueBase = blue.baseAddress else { return .failure }
-                    return CGSetDisplayTransferByTable(display, UInt32(ramp.red.count),
-                                                       redBase, greenBase, blueBase)
+                    let status = CGSetDisplayTransferByTable(display, UInt32(ramp.red.count),
+                                                             redBase, greenBase, blueBase)
+                    if status != .success {
+                        AppLog.error(.display,
+                                     "night_warmth_gamma_failed display=\(display) status=\(status.rawValue)",
+                                     rateLimitKey: "nw-gamma:\(display)",
+                                     interval: 60)
+                    }
+                    return status
                 }
             }
         }

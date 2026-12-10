@@ -210,8 +210,6 @@ extension SpacesOrderSystem {
 final class SpacesOrderHold {
     static let shared = SpacesOrderHold(defaults: .standard, system: .live)
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "spaces-order")
     private let defaults: UserDefaults
     private let system: SpacesOrderSystem
     /// Serial, so preference writes and a restart never overlap.
@@ -301,7 +299,7 @@ final class SpacesOrderHold {
             let completed = reconcileOnQueue(wanted: wanted, generation: generation)
             guard generation == currentRequest() else { return }
             if !completed {
-                Self.log.error("Space rearranging did not change (fixed order wanted: \(wanted, privacy: .public))")
+                AppLog.error(.spacesOrder, "Space rearranging did not change (fixed order wanted: \(wanted))")
             }
             // Read again: the toggle may have changed while the work ran. A
             // let-go handed to the main thread settles the watch once the
@@ -497,7 +495,7 @@ final class SpacesOrderHold {
                     watch(isWanted)
                 }
             }
-            Self.log.info("Space rearranging was turned back on outside Tina; fixed order turned off")
+            AppLog.info(.spacesOrder, "Space rearranging was turned back on outside Tina; fixed order turned off")
         }
     }
 

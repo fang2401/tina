@@ -53,9 +53,15 @@ final class InputRemapService {
             return service.handle(type: type, event: event)
         },
                                           userInfo: Unmanaged.passUnretained(self).toOpaque())
-        else { return false }
+        else {
+            AppLog.error(.eventTap, "tap_install_failed tap=input-remap reason=port_creation_refused",
+                         rateLimitKey: "install:input-remap", interval: 30)
+            return false
+        }
         guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
             CFMachPortInvalidate(tap)
+            AppLog.error(.eventTap, "tap_install_failed tap=input-remap reason=runloop_source_failed",
+                         rateLimitKey: "install-src:input-remap", interval: 30)
             return false
         }
         self.tap = tap

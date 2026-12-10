@@ -99,7 +99,10 @@ final class DockClickService {
                 return service.handle(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
+        ) else {
+            AppLog.eventTapInstallFailed("dock-click")
+            return
+        }
 
         self.tap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)

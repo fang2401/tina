@@ -156,9 +156,13 @@ final class MusicLaunchBlocker: ObservableObject {
             eventsOfInterest: CGEventMask(1 << systemDefined.rawValue),
             callback: callback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
+        ) else {
+            AppLog.eventTapInstallFailed("music-launch-blocker")
+            return
+        }
         guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
             CFMachPortInvalidate(tap)
+            AppLog.eventTapInstallFailed("music-launch-blocker", reason: "runloop_source_failed")
             return
         }
         mediaKeyTap = tap
@@ -184,6 +188,7 @@ final class MusicLaunchBlocker: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            AppLog.eventTapDisabled("music-launch-blocker", type: type)
             // A gap in observation invalidates the pending launch decision.
             lastMediaKeyAt = nil
             CGEvent.tapEnable(tap: mediaKeyTap, enable: true)

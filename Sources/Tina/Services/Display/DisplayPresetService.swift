@@ -5,7 +5,6 @@ import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
-import os
 
 /// Named snapshots of the connected displays: their resolution, brightness,
 /// monitor speaker volume and which display owns the menu bar. A preset can be
@@ -19,8 +18,6 @@ import os
 final class DisplayPresetService: ObservableObject {
     static let shared = DisplayPresetService()
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "display-presets")
     /// How long the display server is given to settle after a connection or a
     /// disconnection before an automatic rule is judged.
     private static let topologySettleDelay: TimeInterval = 2
@@ -371,7 +368,7 @@ final class DisplayPresetService: ObservableObject {
         guard currentReportID == report.id else { return }
         lastReport = report
         if report.failed {
-            Self.log.notice("preset \(report.presetName, privacy: .public) had \(report.failures.count) failed item(s)")
+            AppLog.notice(.displayPresets, "preset \(report.presetName) had \(report.failures.count) failed item(s)")
         }
     }
 
@@ -570,7 +567,7 @@ final class DisplayPresetService: ObservableObject {
             }
             if !hotkey.sync(enabled: true, shortcut: shortcut,
                             storageKey: Self.shortcutStorageKey(preset.id)) {
-                Self.log.notice("shortcut for preset \(preset.name, privacy: .public) was refused")
+                AppLog.notice(.displayPresets, "shortcut for preset \(preset.name) was refused")
             }
         }
         for (id, hotkey) in hotkeys where !wanted.contains(id) {

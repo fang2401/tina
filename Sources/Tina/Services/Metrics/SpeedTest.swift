@@ -192,6 +192,7 @@ final class SpeedTest: NSObject, ObservableObject {
     }
 
     private func fail(_ error: Error) {
+        AppLog.warning(.systemMonitor, "speedtest_failed kind=\(String(describing: kind)) err=\(AppLog.errorSummary(error))")
         generation += 1
         finished = true
         cancelTimeBox?(); cancelTimeBox = nil

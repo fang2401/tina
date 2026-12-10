@@ -486,6 +486,7 @@ final class HostsProfilesService: ObservableObject {
                 self.refresh()
                 completion?(true)
             case .failure(let failure):
+                AppLog.error(.hosts, "hosts_profile_apply_failed reason=\(String(describing: failure))")
                 if let previousProfiles {
                     self.profiles = previousProfiles
                     self.persist()

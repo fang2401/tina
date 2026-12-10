@@ -203,7 +203,10 @@ final class RadialMenuService: ObservableObject {
                 return service.handleMouseTap(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
+        ) else {
+            AppLog.eventTapInstallFailed("radial-menu")
+            return
+        }
         mouseTap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         mouseTapSource = source
@@ -227,6 +230,7 @@ final class RadialMenuService: ObservableObject {
 
     private func handleMouseTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            AppLog.eventTapDisabled("radial-menu", type: type)
             // This tap's callback runs on the main run loop, so the session
             // flag is read where it is written. A tap put straight back is a
             // tap put back into whatever session is on screen now, which is

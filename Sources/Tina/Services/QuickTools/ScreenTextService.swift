@@ -127,7 +127,9 @@ final class ScreenTextService: ObservableObject {
         let generation = recognitionGeneration
         let pasteboardChangeCount = NSPasteboard.general.changeCount
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let reading = BarcodeDetector.read(Self.recognitionImage(image))
+            let reading = AppPerf.measure(.quickTools, "recognizeQR", thresholdMs: 1_500) {
+                BarcodeDetector.read(Self.recognitionImage(image))
+            }
             DispatchQueue.main.async { [weak self] in
                 guard self?.recognitionGeneration == generation,
                       AppFeature.screenOCR.isAvailable,

@@ -67,7 +67,10 @@ enum ShortcutRecordingTap {
                     ShortcutRecordingTap.handle(type: type, event: event)
                 },
                 userInfo: nil
-            ) else { return false }
+            ) else {
+                AppLog.eventTapInstallFailed("shortcut-recording")
+                return false
+            }
             tap = created
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0)
             runLoopSource = source

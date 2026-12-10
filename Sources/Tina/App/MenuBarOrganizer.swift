@@ -59,17 +59,23 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     func start() {
         guard !running else { return }
         running = true
-        hotkey.onPress = { [weak self] in self?.toggleHiddenFromControl() }
+        hotkey.onPress = { [weak self] in self?.toggleHiddenFromControl(source: "user_hotkey") }
         let center = NotificationCenter.default
         center.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.syncWithPreferences() }
             .store(in: &observers)
         center.publisher(for: NSApplication.didChangeScreenParametersNotification)
-            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.showAll()
+                self?.showAll(reason: "screen_params_changed")
+                self?.syncWithPreferences()
+            }
+            .store(in: &observers)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.showAll(reason: "system_wake")
                 self?.syncWithPreferences()
             }
             .store(in: &observers)
@@ -100,26 +106,27 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         cancelLayoutWork()
         // Keep the compact items installed until AppKit tears down on quit,
         // so it can preserve their native autosave positions.
-        showAll()
+        showAll(reason: "organizer_stop")
     }
 
-    func toggleHidden() {
-        setHiding(mode.toggled)
+    func toggleHidden(reason: String = "manual") {
+        setHiding(mode.toggled, reason: reason)
     }
 
-    func hideBoth() {
-        setHiding(.normalHidden)
+    func hideBoth(reason: String = "manual") {
+        setHiding(.normalHidden, reason: reason)
     }
 
-    func showAll() {
+    func showAll(reason: String = "manual", detail: String? = nil) {
         closeFloatingBar()
         if let temporaryItem {
             temporaryItem.cancelActivation()
             showAllAfterTemporaryItem = true
+            AppLog.notice(.menubar, "organizer_show_all_deferred reason=\(reason) mode=\(mode.logName)")
             return
         }
         guard mode != .all else { return }
-        apply(.all)
+        apply(.all, reason: reason, detail: detail)
     }
 
     /// Reinstalls the organizer's own status items after Tina's main status
@@ -127,7 +134,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     /// newly created Tina icon instead of stranding Tina in the hidden area.
     func reinstallAfterProtectedItemRecovery(resetPositions: Bool) {
         guard running, isEnabled else { return }
-        showAll()
+        showAll(reason: "reinstall_after_recovery", detail: "resetPositions=\(resetPositions)")
         let items = [alwaysHiddenDivider, hiddenDivider, control].compactMap { $0 }
         alwaysHiddenDivider = nil
         hiddenDivider = nil
@@ -188,7 +195,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             } else {
                 cancelLayoutWork()
                 snapshotBeforeDisablingIfValid()
-                showAll()
+                showAll(reason: "organizer_disable")
                 let items = [alwaysHiddenDivider, hiddenDivider, control].compactMap { $0 }
                 alwaysHiddenDivider = nil
                 hiddenDivider = nil
@@ -213,13 +220,13 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
 
     @objc private func controlClicked() {
         if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
-            showAll()
+            showAll(reason: "user_option_click")
         } else {
-            toggleHiddenFromControl()
+            toggleHiddenFromControl(source: "user_control_click")
         }
     }
 
-    private func toggleHiddenFromControl() {
+    private func toggleHiddenFromControl(source: String = "user_control_click") {
         if temporaryItem != nil { return }
         if floatingRequest != nil {
             closeFloatingBar()
@@ -227,14 +234,14 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         }
         guard mode == .normalHidden, defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar),
               Self.isInteractiveSession, MenuBarOrganizerFloatingItems.allowed, let (screen, request) = makeFloatingRequest() else {
-            toggleHidden()
+            toggleHidden(reason: source)
             return
         }
         floatingRequest = request
         floatingDeadline = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, let self, self.floatingRequest == request else { return }
-            self.toggleHidden()
+            self.toggleHidden(reason: "floating_deadline_timeout")
         }
         let scale = screen.backingScaleFactor
         let capture = Task.detached(priority: .userInitiated) {
@@ -249,7 +256,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             self.floatingDeadline = nil
             guard !previews.isEmpty, self.makeFloatingRequest()?.1 == request,
                   MenuBarOrganizerFloatingItems.allowed else {
-                self.toggleHidden()
+                self.toggleHidden(reason: "floating_empty_or_changed")
                 return
             }
             self.presentFloatingBar(previews, screen: screen, request: request)
@@ -269,14 +276,14 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                              title: text.floatingBar, nativeExpand: text.nativeExpand, onSelect: { [weak self] id in
             guard let window = previews.first(where: { $0.window.id == id })?.window else { return }
             self?.pressFloatingItem(window, request: request)
-        }, onNativeExpand: { [weak self] in self?.toggleHidden() }, onDismiss: { [weak self] in self?.closeFloatingBar() }) {
-            toggleHidden()
+        }, onNativeExpand: { [weak self] in self?.toggleHidden(reason: "user_floating_native_expand") }, onDismiss: { [weak self] in self?.closeFloatingBar() }) {
+            toggleHidden(reason: "floating_show_failed")
         }
     }
 
     private func pressFloatingItem(_ window: MenuBarOrganizerFloatingItems.Window, request: FloatingRequest) {
         closeFloatingBar()
-        guard temporaryItem == nil, makeFloatingRequest()?.1 == request else { toggleHidden(); return }
+        guard temporaryItem == nil, makeFloatingRequest()?.1 == request else { toggleHidden(reason: "floating_press_changed"); return }
         let item = MenuBarOrganizerTemporaryItem()
         temporaryItem = item
         Task { [weak self] in
@@ -295,13 +302,13 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             self.temporaryItem = nil
             self.syncWithPreferences()
             if outcome == .restoreFailed {
-                self.showAll()
+                self.showAll(reason: "temp_item_restore_failed")
                 self.issue = .placement
             } else if self.showAllAfterTemporaryItem {
-                self.showAll()
+                self.showAll(reason: "temp_item_deferred_show_all")
             } else if outcome == .unavailable, self.mode == .normalHidden,
                       self.defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar), self.finishTermination == nil {
-                self.toggleHidden()
+                self.toggleHidden(reason: "temp_item_unavailable_fallback")
             }
             self.showAllAfterTemporaryItem = false
             self.finishDeferredTermination()
@@ -377,22 +384,35 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                                         rightArea: rightArea, displayBounds: display, section: section))
     }
 
-    private func setHiding(_ nextMode: MenuBarOrganizerMode) {
+    private func setHiding(_ nextMode: MenuBarOrganizerMode, reason: String) {
         closeFloatingBar()
         guard running, isEnabled, temporaryItem == nil, mode != nextMode else { return }
-        guard layout()?.canKeep(mode) == true else {
-            restoreForPlacement()
+        let current = layoutWithDiagnostic()
+        guard let currentLayout = current.layout, currentLayout.canKeep(mode) else {
+            let check = current.layout?.failureReason(for: mode) ?? current.nilReason ?? "layout_nil"
+            let geo = current.layout?.diagnosticSummary ?? "screens=\(NSScreen.screens.count)"
+            restoreForPlacement(trigger: "set_hiding_precheck_failed(\(reason))", detail: "check=\(check) \(geo)")
             return
         }
         issue = nil
-        apply(nextMode)
+        apply(nextMode, reason: reason)
     }
 
-    private func apply(_ newMode: MenuBarOrganizerMode) {
+    private func apply(_ newMode: MenuBarOrganizerMode, reason: String, detail: String? = nil) {
+        let previous = mode
         let width = newMode == .all ? 0 : MenuBarOrganizerLayout.hidingWidth(screenWidths: NSScreen.screens.map { $0.frame.width })
         hiddenDivider?.length = newMode == .normalHidden ? width : Self.dividerWidth
         alwaysHiddenDivider?.length = newMode == .alwaysHidden ? width : Self.dividerWidth
         mode = newMode
+        if previous != newMode {
+            let suffix = detail.map { " \($0)" } ?? ""
+            let line = "organizer_mode_changed from=\(previous.logName) to=\(newMode.logName) reason=\(reason) screens=\(NSScreen.screens.count)\(suffix)"
+            if newMode == .all && !reason.hasPrefix("user_") && reason != "organizer_stop" && reason != "organizer_disable" {
+                AppLog.warning(.menubar, line)
+            } else {
+                AppLog.notice(.menubar, line)
+            }
+        }
         updateLabels()
         safetyTimer?.invalidate()
         safetyTimer = nil
@@ -422,14 +442,30 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
 
     private func validateHiding() {
         guard running, mode != .all, temporaryItem == nil else { return }
-        if layout()?.canKeep(mode) != true { restoreForPlacement(); return }
+        let current = layoutWithDiagnostic()
+        if let currentLayout = current.layout {
+            if let failure = currentLayout.failureReason(for: mode) {
+                restoreForPlacement(trigger: "safety_validate_failed",
+                                    detail: "check=\(failure) \(currentLayout.diagnosticSummary)")
+                return
+            }
+        } else {
+            restoreForPlacement(trigger: "safety_validate_failed",
+                                detail: "check=\(current.nilReason ?? "layout_nil")")
+            return
+        }
         if let request = floatingRequest, makeFloatingRequest()?.1 != request || !MenuBarOrganizerFloatingItems.allowed {
             closeFloatingBar()
         }
     }
 
-    private func restoreForPlacement() {
-        showAll()
+    private func restoreForPlacement(trigger: String = "placement", detail: String? = nil) {
+        let wasCollapsed = mode != .all
+        showAll(reason: trigger, detail: detail)
+        if !wasCollapsed, let detail {
+            AppLog.warning(.menubar, "organizer_placement_rejected trigger=\(trigger) \(detail)",
+                           rateLimitKey: "placement-reject", interval: 15)
+        }
         // On macOS 26, a user can disable all of Tina’s status items in
         // System Settings. Placement provides a noninteractive preflight.
         let reason: MenuBarOrganizerIssue
@@ -442,14 +478,27 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     }
 
     private func layout() -> MenuBarOrganizerLayout? {
-        guard let controlFrame = control?.button?.window?.frame,
-              let dividerFrame = hiddenDivider?.button?.window?.frame,
-              let screen = NSScreen.screens.first(where: {
-                  $0.frame.contains(NSPoint(x: controlFrame.midX, y: controlFrame.midY))
-              }) else { return nil }
+        layoutWithDiagnostic().layout
+    }
+
+    private func layoutWithDiagnostic() -> (layout: MenuBarOrganizerLayout?, nilReason: String?) {
+        guard let controlFrame = control?.button?.window?.frame else {
+            return (nil, "control_window_nil")
+        }
+        guard let dividerFrame = hiddenDivider?.button?.window?.frame else {
+            return (nil, "hidden_divider_window_nil")
+        }
+        guard let screen = NSScreen.screens.first(where: {
+            $0.frame.contains(NSPoint(x: controlFrame.midX, y: controlFrame.midY))
+        }) else {
+            let screens = NSScreen.screens.map {
+                "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))"
+            }.joined(separator: ";")
+            return (nil, "control_outside_screens control=\(Int(controlFrame.minX)),\(Int(controlFrame.minY)) \(Int(controlFrame.width))x\(Int(controlFrame.height)) screens=[\(screens)]")
+        }
         let protectedFrame: CGRect?
         if let button = protectedButton?() {
-            guard let window = button.window else { return nil }
+            guard let window = button.window else { return (nil, "protected_button_window_nil") }
             protectedFrame = window.frame
         } else {
             protectedFrame = nil
@@ -459,10 +508,11 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         let area = screen.auxiliaryTopRightArea ?? CGRect(
             x: screen.frame.minX, y: screen.frame.maxY - NSStatusBar.system.thickness - 2,
             width: screen.frame.width, height: NSStatusBar.system.thickness + 2)
-        return MenuBarOrganizerLayout(area: area, displayMinX: screen.frame.minX,
-                                      control: controlFrame, hiddenDivider: dividerFrame,
-                                      alwaysHiddenDivider: alwaysHiddenDivider?.button?.window?.frame,
-                                      protectedItem: protectedFrame)
+        let built = MenuBarOrganizerLayout(area: area, displayMinX: screen.frame.minX,
+                                           control: controlFrame, hiddenDivider: dividerFrame,
+                                           alwaysHiddenDivider: alwaysHiddenDivider?.button?.window?.frame,
+                                           protectedItem: protectedFrame)
+        return (built, nil)
     }
 
     // MARK: - Persistent Layout Configuration
@@ -584,7 +634,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             defer { self.isApplyingLayout = false }
             let previousMode = self.mode
             if previousMode != .all {
-                self.showAll()
+                self.showAll(reason: "apply_saved_layout_expand")
                 try? await Task.sleep(for: .milliseconds(200))
             }
             guard !Task.isCancelled, self.running, self.isEnabled else { return }
@@ -607,9 +657,9 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                 return
             }
             if previousMode != .all {
-                self.setHiding(previousMode)
+                self.setHiding(previousMode, reason: "apply_saved_layout_restore")
             } else if collapseIfHidden, target.hasHiddenItems, self.layout()?.canKeep(.all) == true {
-                self.setHiding(.normalHidden)
+                self.setHiding(.normalHidden, reason: "apply_saved_layout_auto_collapse")
             }
             self.refreshLayoutEditor()
         }

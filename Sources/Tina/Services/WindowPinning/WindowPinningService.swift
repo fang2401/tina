@@ -112,20 +112,22 @@ final class WindowPinningService: ObservableObject {
     /// there would only produce windows that cannot be mirrored.
     func candidates() -> [WindowPinCandidate] {
         guard Permissions.shared.screenRecording else { return [] }
-        let snapshot = WindowServerSnapshot.capture()
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        return snapshot.orderedOnScreen.compactMap { entry -> WindowPinCandidate? in
-            guard WindowPinningSupport.isPinnable(
-                pid: entry.pid, layer: entry.layer, alpha: entry.alpha,
-                frame: entry.frame, ownerName: snapshot.ownerName(for: entry),
-                ownPID: ownPID, activationPolicy: snapshot.activationPolicy(for: entry))
-            else { return nil }
-            return WindowPinCandidate(windowID: entry.windowID,
-                                      pid: entry.pid,
-                                      appName: snapshot.appName(for: entry),
-                                      title: snapshot.windowTitle(for: entry),
-                                      bundleIdentifier: snapshot.bundleIdentifier(for: entry),
-                                      frame: entry.frame)
+        return AppPerf.measure(.windowPinning, "listCandidates", thresholdMs: 150) {
+            let snapshot = WindowServerSnapshot.capture()
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            return snapshot.orderedOnScreen.compactMap { entry -> WindowPinCandidate? in
+                guard WindowPinningSupport.isPinnable(
+                    pid: entry.pid, layer: entry.layer, alpha: entry.alpha,
+                    frame: entry.frame, ownerName: snapshot.ownerName(for: entry),
+                    ownPID: ownPID, activationPolicy: snapshot.activationPolicy(for: entry))
+                else { return nil }
+                return WindowPinCandidate(windowID: entry.windowID,
+                                          pid: entry.pid,
+                                          appName: snapshot.appName(for: entry),
+                                          title: snapshot.windowTitle(for: entry),
+                                          bundleIdentifier: snapshot.bundleIdentifier(for: entry),
+                                          frame: entry.frame)
+            }
         }
     }
 

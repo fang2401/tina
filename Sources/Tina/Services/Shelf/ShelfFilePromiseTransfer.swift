@@ -55,8 +55,17 @@ final class ShelfFilePromiseTransfer {
             receiver.receivePromisedFiles(atDestination: incomingDirectory,
                                           options: [:], operationQueue: queue) { [self] url, error in
                 var copy: URL?
-                if error == nil, isActive {
-                    copy = try? copyReceivedFile(url)
+                if let error {
+                    AppLog.warning(.shelf,
+                                   "shelf_file_promise_failed err=\(AppLog.errorSummary(error))",
+                                   rateLimitKey: "promise-err",
+                                   interval: 15)
+                } else if isActive {
+                    do {
+                        copy = try copyReceivedFile(url)
+                    } catch {
+                        AppLog.error(.shelf, "shelf_file_promise_copy_failed err=\(AppLog.errorSummary(error))")
+                    }
                 }
                 record(copy, receiver: index, failed: error != nil || copy == nil)
             }

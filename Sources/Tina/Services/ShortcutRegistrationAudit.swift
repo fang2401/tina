@@ -29,16 +29,24 @@ final class ShortcutRegistrationAudit: ObservableObject {
     /// Records the outcome of one attempt. `retry` is kept only while the key
     /// is failing; a successful attempt drops it.
     func report(key: String, failed: Bool, retry: (() -> Void)? = nil) {
+        let stateChanged: Bool
         lock.lock()
         if failed {
-            failures.insert(key)
+            stateChanged = failures.insert(key).inserted
             if let retry { retryActions[key] = retry }
         } else {
-            failures.remove(key)
+            stateChanged = failures.remove(key) != nil
             retryActions[key] = nil
         }
         let snapshot = failures
         lock.unlock()
+        if stateChanged {
+            if failed {
+                AppLog.warning(.shortcuts, "shortcut_registration_failed key=\(key)")
+            } else {
+                AppLog.notice(.shortcuts, "shortcut_registration_recovered key=\(key)")
+            }
+        }
         publish(snapshot)
     }
 

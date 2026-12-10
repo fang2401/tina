@@ -74,6 +74,9 @@ final class MacSettingsStore: ObservableObject {
             canUndoLastApply = true
         }
         restart(MacSettingsSupport.components(for: result.changed))
+        if !result.succeeded {
+            AppLog.error(.macSettings, "mac_settings_apply_failed profile=\(profile.name)")
+        }
         return result.succeeded
     }
 
@@ -84,6 +87,9 @@ final class MacSettingsStore: ObservableObject {
         lastApply = result.undo
         canUndoLastApply = !lastApply.isEmpty
         restart(MacSettingsSupport.components(for: result.changed))
+        if !result.succeeded {
+            AppLog.error(.macSettings, "mac_settings_restore_failed")
+        }
         return result.succeeded
     }
 

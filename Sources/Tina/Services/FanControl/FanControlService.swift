@@ -28,8 +28,6 @@ final class FanControlService: ObservableObject {
             .flatMap(FanControlInterruption.init(storedStop:))
     }()
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "FanControl")
     private let probeQueue = DispatchQueue(label: "com.tina.fan-control.probe",
                                            qos: .utility)
     private var probeHardware: FanControlHardware?
@@ -560,14 +558,14 @@ final class FanControlService: ObservableObject {
             interruption = .resumeFailed
             return
         }
-        Self.log.error("Fan control resume attempt \(self.resumeFailures + 1) failed after a retryable refusal")
+        AppLog.error(.fanControl, "Fan control resume attempt \(self.resumeFailures + 1) failed after a retryable refusal")
         scheduleResumeRetry()
     }
 
     private func scheduleResumeRetry() {
         guard let delay = FanControlResumePolicy.retryDelay(afterFailures: resumeFailures) else {
             interruption = .resumeFailed
-            Self.log.error("Fan control resume gave up; the fans stay with the system")
+            AppLog.error(.fanControl, "Fan control resume gave up; the fans stay with the system")
             return
         }
         resumeFailures += 1

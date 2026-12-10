@@ -24,7 +24,12 @@ final class MouseAccelerationService {
 
     static func recoverPendingAtLaunch() {
         guard MouseAccelerationRecovery.hasPendingEntries() else { return }
-        _ = shared.pauseAndRestore()
+        let restored = shared.pauseAndRestore()
+        if restored {
+            AppLog.notice(.mouse, "mouse_acceleration_recovered_at_launch")
+        } else {
+            AppLog.error(.mouse, "mouse_acceleration_recovery_failed_at_launch")
+        }
     }
 
     func syncWithPreferences() {

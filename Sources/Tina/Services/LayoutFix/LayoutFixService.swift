@@ -461,6 +461,7 @@ final class LayoutFixService: ObservableObject {
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
+                AppLog.eventTapInstallFailed("layout-fix")
                 _ = clearEventTapThread()
                 return
             }

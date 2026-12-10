@@ -337,6 +337,7 @@ final class LaunchpadService: NSObject, ObservableObject {
         isScanning = true
         let helperID = LaunchpadDockIcon.bundleIdentifier
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var scanSpan = AppPerf.begin(.launchpad, "refreshApps", thresholdMs: 1_500)
             let found = InstalledApps.installedApplications(includeSystemApplications: true)
                 .filter { $0.bundleID != helperID }
                 .map { app in
@@ -345,6 +346,7 @@ final class LaunchpadService: NSObject, ObservableObject {
                             Bundle(url: app.url)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String),
                         deletable: !app.isSystem && FileManager.default.isDeletableFile(atPath: app.id))
                 }
+            scanSpan.end(extra: "count=\(found.count)")
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isScanning = false
@@ -379,6 +381,7 @@ final class LaunchpadService: NSObject, ObservableObject {
             edit { $0 = $0.reconciled(with: sortedApps.map(\.path).filter { $0 != path }) }
             refreshApps()
         } catch {
+            AppLog.error(.launchpad, "launchpad_delete_failed path=\(AppLog.redactedPath(path)) err=\(AppLog.errorSummary(error))")
             QuickToolHUD.show(icon: "exclamationmark.triangle",
                               message: String(format: FeatureStrings.launchpad(L10n.shared.language).deleteFailedFormat, name))
         }

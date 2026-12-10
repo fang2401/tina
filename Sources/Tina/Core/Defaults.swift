@@ -346,6 +346,9 @@ enum DefaultsKey {
     // healthily for a while, or when it is quit properly. Found still set at
     // the next start, it means the previous one died on the way up.
     static let startupDidNotFinish = "startupDidNotFinish"
+    // Machine-local diagnostic file log threshold override (debug|info|notice|warning|error|fault).
+    // Absent uses build defaults (notice in release, info in developer builds); never backed up.
+    static let diagnosticsLogLevel = "diagnosticsLogLevel"
     static let bluetoothSleepEnabled = "bluetoothSleepEnabled"
     static let bluetoothSleepRestoreOnWake = "bluetoothSleepRestoreOnWake"
     // Set only while Tina owes a Bluetooth restore, so a Mac shut down

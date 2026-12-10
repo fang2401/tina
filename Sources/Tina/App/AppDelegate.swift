@@ -3,7 +3,6 @@
 
 import AppKit
 import Carbon.HIToolbox
-import os.log
 import Combine
 import SwiftUI
 import UserNotifications
@@ -81,6 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        var startupSpan = AppPerf.begin(.lifecycle, "startup", thresholdMs: 600)
+        AppLog.startMaintenance()
+        RuntimeWatchdog.shared.start()
+        let osVersion = ProcessInfo.processInfo.operatingSystemVersion
+        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+        AppLog.notice(.lifecycle,
+                      "app_launch version=\(AppInfo.version) build=\(buildNumber) macOS=\(osVersion.majorVersion).\(osVersion.minorVersion).\(osVersion.patchVersion) dev=\(AppInfo.isDeveloperBuild) fileLevel=\(AppLog.fileMinimumLevel.tag)")
+
         NSApp.setActivationPolicy(.accessory)
         // Before any window exists, so nothing is ever built with the wrong
         // appearance and then repainted.
@@ -300,6 +307,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 self.presentUpdateIntros()
             }
         }
+        startupDurationMs = startupSpan.end(extra: "features=\(FeatureRuntime.shared.availableCount)")
+        AppLog.notice(.lifecycle,
+                      "startup_finished elapsed=\(String(format: "%.1fms", locale: Locale(identifier: "en_US_POSIX"), startupDurationMs ?? 0)) features=\(FeatureRuntime.shared.availableCount) previousIncomplete=\(startupOfPreviousRunDidNotFinish)")
     }
 
     /// Asking another app about its windows waits for that app to answer, and
@@ -322,6 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// quit properly. Finding the mark still set means the previous run died
     /// on the way up, and this one leaves the optional windows out of it.
     private var startupOfPreviousRunDidNotFinish = false
+    private var startupDurationMs: Double?
 
     /// How long a run has to last before its start counts as having worked.
     /// Comfortably past the point where the reported failures happened.
@@ -330,9 +341,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func beginStartupWatch() {
         let defaults = UserDefaults.standard
         startupOfPreviousRunDidNotFinish = defaults.bool(forKey: DefaultsKey.startupDidNotFinish)
+        if startupOfPreviousRunDidNotFinish {
+            AppLog.warning(.lifecycle, "previous_startup_did_not_finish skipping_optional_windows=true")
+        }
         defaults.set(true, forKey: DefaultsKey.startupDidNotFinish)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.healthyStartupSeconds) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.healthyStartupSeconds) { [weak self] in
             UserDefaults.standard.removeObject(forKey: DefaultsKey.startupDidNotFinish)
+            RuntimeWatchdog.shared.logHealthSummary(stage: "healthy_startup", startupMs: self?.startupDurationMs)
         }
     }
 
@@ -438,6 +453,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             ClipboardHistoryService.shared.flushBeforeTermination()
         }
         KeepAwakeManager.shared.deactivate(reason: .quit)
+        RuntimeWatchdog.shared.logHealthSummary(stage: "shutdown", startupMs: startupDurationMs)
+        RuntimeWatchdog.shared.stop()
+        AppLog.shutdown()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -457,7 +475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let requester = ReopenRequestSupport.currentSender()
         guard ReopenRequestSupport.isPersonOpeningApp(requester) else {
-            Self.menuBarLog.log("reopen ignored from \(ReopenRequestSupport.logName(requester), privacy: .public)")
+            AppLog.info(.menubar, "reopen ignored from \(ReopenRequestSupport.logName(requester))")
             return false
         }
         if let window = supportIntroWindow ?? whatsNewWindow {
@@ -468,7 +486,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard !flag else { return true }
         let organizer = MenuBarOrganizer.shared
         if organizer.mode != .all, !iconIsOnScreen() {
-            organizer.showAll()
+            organizer.showAll(reason: "reopen_icon_recovery")
             // Let AppKit place the old item again before replacing it.
             DispatchQueue.main.async { [weak self] in self?.recoverStatusItemOnReopen() }
         } else {
@@ -512,11 +530,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// Whether the menu bar icon is actually visible on a screen, rather than
     /// present in the status bar but clipped or dropped by a crowded/notched menu
     /// bar (in which case the button still has a window, just not an on-screen one).
-    private static let menuBarLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                           category: "menubar")
-    private static let updateLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                          category: "update")
-
     private func iconIsOnScreen() -> Bool {
         // A hidden item is not on screen, whatever frame its window last had.
         guard statusController?.statusItem.isVisible == true,
@@ -545,7 +558,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             .joined(separator: ",")
         let visible = statusController?.statusItem.isVisible ?? false
         let manager = Self.runningMenuBarManagerName() ?? "none"
-        Self.menuBarLog.log("reshow \(stage, privacy: .public) window=\(window != nil) frame=\(placement, privacy: .public) visible=\(visible) screens=\(screens, privacy: .public) organizer=\(manager, privacy: .public)")
+        AppLog.notice(.menubar,
+                      "reshow \(stage) window=\(window != nil) frame=\(placement) visible=\(visible) screens=\(screens) organizer=\(manager)")
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
@@ -1207,7 +1221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popoverIsReopening = reopening
         finishPopoverFadeOut()
         if popoverIsClosing, !popover.isShown, !popoverIsFadingOut {
-            Self.menuBarLog.log("panel open completed a close that never finished")
+            AppLog.warning(.menubar, "panel open completed a close that never finished")
             finishPopoverClose(recoverForeignClose: false)
         }
         popoverIsReopening = wasReopening
@@ -1371,7 +1385,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func logPanelPresentation() {
         guard let watch = panelPresentation else { return }
         let firstUpdate = watch.firstUpdate.map { Self.milliseconds($0) } ?? "none"
-        Self.menuBarLog.log("panel open show=\(Self.milliseconds(watch.showDuration), privacy: .public) firstUpdate=\(firstUpdate, privacy: .public) postShowHeight=\(Int(watch.openingHeight))->\(Int(watch.finalHeight)) postShowResizes=\(watch.resizes) switching=\(watch.switchingAnchor)")
+        let msg = "panel open show=\(Self.milliseconds(watch.showDuration)) firstUpdate=\(firstUpdate) postShowHeight=\(Int(watch.openingHeight))->\(Int(watch.finalHeight)) postShowResizes=\(watch.resizes) switching=\(watch.switchingAnchor)"
+        if watch.showDuration >= 0.15 || (watch.firstUpdate ?? 0) >= 0.25 {
+            AppLog.warning(.menubar, msg)
+        } else {
+            AppLog.info(.menubar, msg)
+        }
         endPanelPresentationWatch()
     }
 
@@ -1408,7 +1427,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let inside = window != nil && frame.contains(location)
         let point = "\(Int(location.x)),\(Int(location.y))"
         let box = "\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))"
-        Self.menuBarLog.log("panel dismiss \(source, privacy: .public) inside=\(inside) point=\(point, privacy: .public) frame=\(box, privacy: .public) eventWindow=\(event?.windowNumber ?? 0) panelWindow=\(window?.windowNumber ?? 0)")
+        if inside {
+            AppLog.notice(.menubar, "panel dismiss \(source) inside=\(inside) point=\(point) frame=\(box) eventWindow=\(event?.windowNumber ?? 0) panelWindow=\(window?.windowNumber ?? 0)")
+        } else {
+            AppLog.info(.menubar, "panel dismiss \(source) inside=\(inside) point=\(point) frame=\(box) eventWindow=\(event?.windowNumber ?? 0) panelWindow=\(window?.windowNumber ?? 0)")
+        }
     }
 
     private func shouldDismissPopover(forLocalEvent event: NSEvent) -> Bool {
@@ -2266,7 +2289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
         case .revealOrganizerThenCheck:
             isReshowingStatusItem = true
-            organizer.showAll()
+            organizer.showAll(reason: "status_item_recovery")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 guard let self else { return }
                 self.isReshowingStatusItem = false
@@ -2869,7 +2892,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             if AppInfo.isDeveloperBuild {
                 // The Developer build never installs; say so instead of
                 // ignoring the click.
-                Self.updateLog.log("release notes skipped; the Developer build does not install updates")
+                AppLog.info(.update, "release notes skipped; the Developer build does not install updates")
             }
             UpdateService.shared.downloadAndInstall()
             return

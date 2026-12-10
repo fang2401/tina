@@ -334,22 +334,25 @@ enum WindowEnumerator {
                                          isCancelled: @escaping () -> Bool = { false }) -> WindowList {
         let appRules = SwitcherAppRule.rules(
             storedValue: UserDefaults.standard.dictionary(forKey: DefaultsKey.switcherAppRules))
-        let result = listWindows(
-            appRules: appRules,
-            groupByApp: groupByApp,
-            preservingGroupedWindows: preservingGroupedWindows,
-            marksHiddenSpaces: true,
-            includesFullscreenAcrossSpaces: true,
-            snapshot: snapshot,
-            windowsOnly: windowsOnly,
-            displayScope: displayScope,
-            scopedToFrontmostPID: scopedToFrontmostPID,
-            sourcePID: sourcePID,
-            sourcePrefetch: sourcePrefetch,
-            windowServerCapture: windowServerCapture,
-            resolveSource: resolveSource,
-            isCancelled: isCancelled
-        )
+        let result = AppPerf.measure(.switcher, "enumerateWindows", thresholdMs: 300,
+                                     context: "group=\(groupByApp)") {
+            listWindows(
+                appRules: appRules,
+                groupByApp: groupByApp,
+                preservingGroupedWindows: preservingGroupedWindows,
+                marksHiddenSpaces: true,
+                includesFullscreenAcrossSpaces: true,
+                snapshot: snapshot,
+                windowsOnly: windowsOnly,
+                displayScope: displayScope,
+                scopedToFrontmostPID: scopedToFrontmostPID,
+                sourcePID: sourcePID,
+                sourcePrefetch: sourcePrefetch,
+                windowServerCapture: windowServerCapture,
+                resolveSource: resolveSource,
+                isCancelled: isCancelled
+            )
+        }
         return result
     }
 

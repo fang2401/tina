@@ -384,6 +384,7 @@ final class DockPreviewService: ObservableObject {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            AppLog.eventTapInstallFailed("dock-preview")
             isRunning = false
             blockedReason = .missingAccessibility
             return
@@ -1033,7 +1034,10 @@ final class DockPreviewService: ObservableObject {
                 return Unmanaged.passUnretained(event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
+        ) else {
+            AppLog.eventTapInstallFailed("dock-preview-hold")
+            return false
+        }
         dockHoldInputTap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         dockHoldInputSource = source

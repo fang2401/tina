@@ -134,6 +134,7 @@ final class PreciseVolumeRollerService: ObservableObject {
             callback: callback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            AppLog.eventTapInstallFailed("precise-volume-roller")
             tapFailed = true
             return
         }
@@ -149,6 +150,7 @@ final class PreciseVolumeRollerService: ObservableObject {
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            AppLog.eventTapDisabled("precise-volume-roller", type: type)
             if drainingNativeKeys {
                 // A release may have passed while the tap was disabled.
                 nativeOutputKeysHeld.removeAll()

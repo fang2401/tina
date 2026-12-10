@@ -127,6 +127,7 @@ final class UpdateService: ObservableObject {
         request.setValue("Tina/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
+        var checkSpan = AppPerf.begin(.update, "checkUpdate", thresholdMs: 5_000, context: "manual=\(manual)")
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return }
             DispatchQueue.main.async {
@@ -135,10 +136,15 @@ final class UpdateService: ObservableObject {
                 // body, so URLSession reports no error. Check the status before
                 // decoding, and never leave the reason as a placeholder.
                 let status = (response as? HTTPURLResponse)?.statusCode
+                checkSpan.end(extra: "status=\(status.map(String.init) ?? "none")")
                 guard error == nil, let data, status == 200 else {
                     self.availableNotes = nil
-                    self.state = .failed(UpdateServiceSupport.checkFailureReason(error: error,
-                                                                                  statusCode: status))
+                    let reason = UpdateServiceSupport.checkFailureReason(error: error, statusCode: status)
+                    self.state = .failed(reason)
+                    AppLog.warning(.update,
+                                   "update_check_failed manual=\(manual) status=\(status.map(String.init) ?? "none") err=\(error.map(AppLog.errorSummary) ?? "http")",
+                                   rateLimitKey: "check-fail",
+                                   interval: 60)
                     return
                 }
 
@@ -435,6 +441,7 @@ final class UpdateService: ObservableObject {
     }
 
     private func failInstall(dmgPath: String, message: String) {
+        AppLog.error(.update, "update_install_failed reason=\(message)")
         try? FileManager.default.removeItem(atPath: dmgPath)
         state = .failed(message)
     }
@@ -481,6 +488,7 @@ final class UpdateService: ObservableObject {
         // again soon so the update offer comes right back instead of
         // looking silently dropped.
         UserDefaults.standard.set(code, forKey: DefaultsKey.updateLastInstallFailure)
+        AppLog.error(.update, "update_post_launch_failure code=\(code)")
         let s = L10n.shared.s
         Notifier.post(title: s.updateNotifyTitle,
                       body: "\(s.updateInstallFailedBody) (\(code))")

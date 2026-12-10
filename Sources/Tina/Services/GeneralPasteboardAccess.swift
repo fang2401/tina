@@ -59,10 +59,18 @@ final class GeneralPasteboardAccess {
                    didFinish: @escaping (T?) -> Void = { _ in }) {
         let deadline = now() + timeout
         let delivery = PasteboardResultDelivery(completion)
-        let cancelDeadline = scheduleDeadline(timeout) { delivery.complete(nil) }
+        let cancelDeadline = scheduleDeadline(timeout) {
+            AppLog.warning(.clipboard,
+                           "pasteboard_access_timed_out timeout=\(AppLog.formatMilliseconds(timeout))",
+                           rateLimitKey: "pb-timeout",
+                           interval: 15)
+            delivery.complete(nil)
+        }
         queue.async {
             let isExpired = { self.now() >= deadline }
-            let value = isExpired() ? nil : work(isExpired)
+            let value = isExpired() ? nil : AppPerf.measure(.clipboard, "pasteboardAccess", thresholdMs: 500) {
+                work(isExpired)
+            }
             DispatchQueue.main.async {
                 cancelDeadline()
                 didFinish(value)

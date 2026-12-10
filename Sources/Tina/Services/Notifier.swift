@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import Foundation
-import os.log
 import UserNotifications
 
 enum Notifier {
@@ -12,8 +11,6 @@ enum Notifier {
         "com.tina.notification.whatsapp-organizer.transaction"
     private static let whatsAppOrganizerCategoryIdentifier =
         "com.tina.notification.whatsapp-organizer"
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "notifications")
 
     static func requestPermission() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
@@ -21,9 +18,9 @@ enum Notifier {
             // notifications silently cannot work at all — leave a trace so
             // that state is diagnosable instead of invisible.
             if let error {
-                log.error("notification authorization failed: \(error.localizedDescription, privacy: .public)")
+                AppLog.error(.notifications, "notification authorization failed: \(AppLog.errorSummary(error))")
             } else if !granted {
-                log.notice("notification authorization not granted")
+                AppLog.notice(.notifications, "notification authorization not granted")
             }
         }
     }
@@ -72,7 +69,10 @@ enum Notifier {
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .authorized
                 || settings.authorizationStatus == .provisional else {
-                log.notice("notification dropped: authorization status \(settings.authorizationStatus.rawValue)")
+                AppLog.notice(.notifications,
+                              "notification dropped: authorization status \(settings.authorizationStatus.rawValue)",
+                              rateLimitKey: "dropped:\(settings.authorizationStatus.rawValue)",
+                              interval: 60)
                 finish(accepted: false)
                 return
             }
@@ -84,7 +84,7 @@ enum Notifier {
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             center.add(request) { error in
                 if let error {
-                    log.error("notification delivery failed: \(error.localizedDescription, privacy: .public)")
+                    AppLog.error(.notifications, "notification delivery failed: \(AppLog.errorSummary(error))")
                 }
                 finish(accepted: error == nil)
             }

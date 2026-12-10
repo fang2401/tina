@@ -123,6 +123,7 @@ final class FinderRenameService {
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
+                AppLog.eventTapInstallFailed("finder-rename")
                 _ = clearEventTapThread()
                 // Without a tap nobody answers a taken-over key, so give it
                 // back rather than leaving the shortcut dead.

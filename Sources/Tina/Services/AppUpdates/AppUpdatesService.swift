@@ -170,6 +170,8 @@ final class AppUpdatesService: ObservableObject {
 
         workQueue.async { [weak self] in
             guard let self else { return }
+            var scanSpan = AppPerf.begin(.appUpdates, "checkAppUpdates", thresholdMs: 8_000, context: "auto=\(automatic)")
+            defer { scanSpan.end() }
             let apps = AppUpdatesSupport.checkedApps(
                 Self.scanInstalledApps(includePublisherFeeds: includeOnlineCatalog), rules: checkedRules)
             let packageResult = includeHomebrewApps || includeOnlineCatalog

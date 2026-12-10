@@ -109,11 +109,11 @@ enum FinderNewFileService {
         let ignored = FinderNewFileExtensionElection.ensureIgnored(identifier: id) { arguments in
             let result = Shell.run("/usr/bin/pluginkit", arguments)
             if result.status != 0 {
-                NSLog("Tina Finder extension reset failed (%d): %@", result.status, result.output)
+                AppLog.error(.finder, "Finder extension reset failed status=\(result.status)")
             }
             return result
         }
-        NSLog("Tina Finder extension reset for %@: %@", id, ignored ? "confirmed" : "unconfirmed")
+        AppLog.notice(.finder, "Finder extension reset id=\(id) result=\(ignored ? "confirmed" : "unconfirmed")")
         return ignored
     }
 
@@ -124,7 +124,7 @@ enum FinderNewFileService {
         let snapshot = FinderNewFileSnapshot(enabled: enabled, language: language.rawValue,
             entries: enabled ? items.filter(\.isEnabled).map { $0.menuItem(strings) } : [])
         do { try FinderNewFileExchange.publish(snapshot) }
-        catch { NSLog("Tina Finder menu preferences could not be shared: %@", error.localizedDescription) }
+        catch { AppLog.error(.finder, "Finder menu preferences could not be shared: \(AppLog.errorSummary(error))") }
     }
 
     /// Reports the system's enablement state, not whether Finder has launched the extension process.
@@ -140,7 +140,7 @@ enum FinderNewFileService {
         let requests = urls.compactMap { FinderNewFileRequest.decode($0) }
         guard !requests.isEmpty else { return }
         guard FinderNewFileSender.isEmbeddedExtension() else {
-            NSLog("Tina Finder New File: rejected unauthenticated Apple event")
+            AppLog.error(.finder, "Finder New File rejected unauthenticated Apple event")
             return
         }
         // Register authenticated requests before a subsequent quit can close
@@ -215,7 +215,7 @@ enum FinderNewFileService {
                     bundledTemplates: Bundle.main.resourceURL?.appendingPathComponent("FinderNewFileTemplates", isDirectory: true))
             } catch {
                 // Do not open a new modal alert while AppKit is quitting.
-                NSLog("Tina Finder New File: creation failed: %@", error.localizedDescription)
+                AppLog.error(.finder, "Finder New File creation failed: \(AppLog.errorSummary(error))")
                 FinderNewFileIO.onMain {
                     guard !quitting, io.isCurrent(ticket), enabled else { return }
                     showCreationError(error, directory: directory)

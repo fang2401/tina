@@ -763,6 +763,9 @@ if (( TEST )); then
         Sources/Tina/Services/InputRemapping/InputRemapSupport.swift
         Sources/Tina/Core/MacSettingsStrings.swift
         Sources/Tina/Services/MacSettings/MacSettingsSupport.swift
+        Sources/Tina/Core/Diagnostics/LogGzip.swift
+        Sources/Tina/Core/Diagnostics/AppLog.swift
+        Sources/Tina/Core/Diagnostics/AppPerf.swift
         Sources/Tina/Services/ShortcutRegistrationAudit.swift
         Sources/Tina/Services/Cleaner/SystemDataSummary.swift
         Sources/Tina/Services/Cleaner/CleanerRunHistory.swift

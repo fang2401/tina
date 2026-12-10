@@ -212,6 +212,7 @@ final class MouseButtonShortcutService: ObservableObject {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            AppLog.eventTapInstallFailed("mouse-button-shortcuts")
             tapIncludesSideWheel = false
             Self.hasActiveSideWheelInterest = false
             MouseAppExceptions.shared.setSourceTracking(false, for: .buttonShortcuts)

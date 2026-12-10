@@ -210,4 +210,18 @@ If you have a build from source, the self test prints a quick health summary tha
 './build/stage.noindex/Tina (Developer).app/Contents/MacOS/TinaDeveloper' --selftest
 ```
 
+### Collecting local diagnostic logs
+
+Tina records operational errors, lifecycle events, and slow-operation warnings locally in macOS Unified Logging and in an owner-only rolling compressed store at `~/Library/Logs/com.tina.utils/` (`com.tina.utils.dev` for Developer builds). Archives are gzip-compressed automatically and pruned after 7 days or 10 MB.
+
+```sh
+# Inspect the active rolling log
+tail -n 100 ~/Library/Logs/com.tina.utils/tina-current.log
+
+# Inspect recent macOS Unified Logging entries (last hour)
+log show --last 1h --predicate 'subsystem == "com.tina.utils" OR subsystem == "com.tina.utils.fan-control"'
+```
+
+To temporarily capture verbose `info` or `debug` entries when reproducing an issue, launch with `TINA_LOG_LEVEL=debug` (or `defaults write com.tina.utils diagnosticsLogLevel debug`, and delete the key afterwards).
+
 Open a report from the [new issue](https://github.com/zbl-jerry/tina/issues/new/choose) page, and see [support](../SUPPORT.md) for every way to get help.

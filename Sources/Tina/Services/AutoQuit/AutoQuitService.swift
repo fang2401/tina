@@ -655,7 +655,10 @@ final class AutoQuitService: ObservableObject {
                 return service.handleCloseRequestEvent(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
+        ) else {
+            AppLog.eventTapInstallFailed("auto-quit")
+            return
+        }
 
         closeRequestTap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)

@@ -271,15 +271,27 @@ enum AppleScriptRunner {
     /// a declined Automation consent (-1743/-1744) apart from a real failure.
     @discardableResult
     static func runDetailed(_ source: String) -> (ok: Bool, errorNumber: Int?, message: String, output: String) {
-        guard let script = NSAppleScript(source: source) else { return (false, nil, "", "") }
+        var span = AppPerf.begin(.process, "applescript", thresholdMs: 1_000)
+        guard let script = NSAppleScript(source: source) else {
+            span.end(extra: "compile_failed=true")
+            AppLog.error(.process, "applescript_init_failed", rateLimitKey: "as-init", interval: 30)
+            return (false, nil, "", "")
+        }
         var error: NSDictionary?
         let result = script.executeAndReturnError(&error)
         if let error {
-            return (false,
-                    error[NSAppleScript.errorNumber] as? Int,
-                    (error[NSAppleScript.errorMessage] as? String) ?? "",
-                    "")
+            let code = error[NSAppleScript.errorNumber] as? Int
+            let message = (error[NSAppleScript.errorMessage] as? String) ?? ""
+            span.end(extra: "err=\(code.map(String.init) ?? "unknown")")
+            // Never log the AppleScript source (may contain user paths or text);
+            // the numeric code (-1743/-1744 = Automation denied) is enough to diagnose.
+            AppLog.warning(.process,
+                           "applescript_failed code=\(code.map(String.init) ?? "unknown")",
+                           rateLimitKey: "as-err:\(code ?? 0)",
+                           interval: 30)
+            return (false, code, message, "")
         }
+        span.end(extra: "ok=true")
         return (true, nil, "", result.stringValue ?? "")
     }
 

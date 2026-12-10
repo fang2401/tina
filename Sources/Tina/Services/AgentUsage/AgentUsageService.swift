@@ -288,6 +288,9 @@ final class AgentUsageService: ObservableObject {
                        claudeProfile: ClaudeAccountProfile = ClaudeAccountProfile()) {
         startTimer()
         queue.async { [self] in
+            var scanSpan = AppPerf.begin(.agentUsage, "initialScan", thresholdMs: 2_500,
+                                         context: "providers=\(providers.count)")
+            defer { scanSpan.end() }
             readerSession = session
             readerCancellation = cancellation
             enabled = providers

@@ -6,7 +6,6 @@ import ApplicationServices
 import Carbon.HIToolbox
 import Combine
 import Foundation
-import os
 
 /// Owns the Carbon global hotkeys for verification-code accounts and pastes
 /// the current live code into the focused app via `TransientPaste` with a
@@ -14,9 +13,6 @@ import os
 /// availability and silences every key while a shortcut recorder is listening.
 final class TOTPAuthenticatorHotkeyService: ObservableObject {
     static let shared = TOTPAuthenticatorHotkeyService()
-
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "totp-hotkeys")
 
     @Published private(set) var refusedAccountIDs: Set<UUID> = []
     /// Cached next available Command + Shift + 0-9 recommendation so 1-second
@@ -203,7 +199,7 @@ final class TOTPAuthenticatorHotkeyService: ObservableObject {
             let storageKey = TOTPAuthenticatorService.shortcutStorageKey(account.id)
             if !hotkey.sync(enabled: true, shortcut: shortcut, storageKey: storageKey) {
                 refused.insert(account.id)
-                Self.log.notice("shortcut for verification code \(account.displayName, privacy: .private) was refused")
+                AppLog.notice(.totpHotkeys, "shortcut for verification code account=\(account.id.uuidString.prefix(8)) was refused")
             }
         }
         let existingIDs = Set(accounts.map(\.id))

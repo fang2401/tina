@@ -161,9 +161,14 @@ final class Permissions: ObservableObject {
         // app is starting up holds back the menu bar icon, so it moves off
         // and reports back.
         DispatchQueue.global(qos: .utility).async {
-            let granted = Self.probeFullDiskAccess()
+            let granted = AppPerf.measure(.permissions, "probeFullDiskAccess", thresholdMs: 250) {
+                Self.probeFullDiskAccess()
+            }
             DispatchQueue.main.async {
-                if self.fullDiskAccess != granted { self.fullDiskAccess = granted }
+                if self.fullDiskAccess != granted {
+                    self.fullDiskAccess = granted
+                    AppLog.notice(.permissions, "permission_changed kind=fullDiskAccess granted=\(granted)")
+                }
             }
         }
     }
@@ -177,7 +182,10 @@ final class Permissions: ObservableObject {
         @unknown default: state = .unknown
         }
         DispatchQueue.main.async {
-            if self.camera != state { self.camera = state }
+            if self.camera != state {
+                self.camera = state
+                AppLog.notice(.permissions, "permission_changed kind=camera state=\(state)")
+            }
         }
     }
 
@@ -190,7 +198,10 @@ final class Permissions: ObservableObject {
         @unknown default: state = .unknown
         }
         DispatchQueue.main.async {
-            if self.microphone != state { self.microphone = state }
+            if self.microphone != state {
+                self.microphone = state
+                AppLog.notice(.permissions, "permission_changed kind=microphone state=\(state)")
+            }
         }
     }
 
@@ -204,7 +215,10 @@ final class Permissions: ObservableObject {
         @unknown default: state = .unknown
         }
         DispatchQueue.main.async {
-            if self.speechRecognition != state { self.speechRecognition = state }
+            if self.speechRecognition != state {
+                self.speechRecognition = state
+                AppLog.notice(.permissions, "permission_changed kind=speechRecognition state=\(state)")
+            }
         }
     }
 
@@ -227,7 +241,10 @@ final class Permissions: ObservableObject {
             @unknown default: state = .unknown
             }
             DispatchQueue.main.async {
-                if self?.notifications != state { self?.notifications = state }
+                if self?.notifications != state {
+                    self?.notifications = state
+                    AppLog.notice(.permissions, "permission_changed kind=notifications state=\(state)")
+                }
             }
         }
     }
@@ -239,9 +256,18 @@ final class Permissions: ObservableObject {
         let sr = CGPreflightScreenCaptureAccess()
         let im = CGPreflightListenEventAccess()
         DispatchQueue.main.async {
-            if self.accessibility != ax { self.accessibility = ax }
-            if self.screenRecording != sr { self.screenRecording = sr }
-            if self.inputMonitoring != im { self.inputMonitoring = im }
+            if self.accessibility != ax {
+                self.accessibility = ax
+                AppLog.notice(.permissions, "permission_changed kind=accessibility granted=\(ax)")
+            }
+            if self.screenRecording != sr {
+                self.screenRecording = sr
+                AppLog.notice(.permissions, "permission_changed kind=screenRecording granted=\(sr)")
+            }
+            if self.inputMonitoring != im {
+                self.inputMonitoring = im
+                AppLog.notice(.permissions, "permission_changed kind=inputMonitoring granted=\(im)")
+            }
             // A flip can change which cadence applies (e.g. the last grant
             // landed while the app was in the background).
             self.scheduleActivePermissionPolling()

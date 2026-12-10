@@ -297,14 +297,20 @@ final class MediaService: ObservableObject {
         publish(.running(progress: 0, message: tool.rawValue), operationID: id)
 
         queue.async { [weak self] in
+            var span = AppPerf.begin(.media, "mediaOperation", thresholdMs: 15_000, context: "tool=\(tool.rawValue)")
             do {
                 try work(id, token)
+                span.end(extra: "tool=\(tool.rawValue) ok=true")
             } catch let failure as MediaFailureBox {
+                span.end(extra: "tool=\(tool.rawValue) failed=true")
+                AppLog.error(.media, "media_operation_failed tool=\(tool.rawValue) reason=\(String(describing: failure.failure))")
                 self?.publish(.failed(failure.failure), operationID: id)
             } catch {
+                span.end(extra: "tool=\(tool.rawValue) cancelled=\(token.isCancelled)")
                 if token.isCancelled {
                     self?.publish(.cancelled, operationID: id)
                 } else {
+                    AppLog.error(.media, "media_operation_error tool=\(tool.rawValue) err=\(AppLog.errorSummary(error))")
                     self?.publish(.failed(.failed(error.localizedDescription)), operationID: id)
                 }
             }

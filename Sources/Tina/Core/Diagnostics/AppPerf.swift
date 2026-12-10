@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
+
+import Darwin
+import Foundation
+import os
+
+/// Lightweight performance tracer combining Apple's `OSSignposter` (visible in
+/// Instruments with near-zero cost when detached) with automatic slow-operation
+/// logging and a tiny, fixed-memory rolling stats table.
+///
+/// Normal fast operations allocate zero heap memory and write nothing to disk.
+/// Only operations exceeding their `thresholdMs` emit a rate-limited `.warning`
+/// (or `.error` at 4× threshold).
+enum AppPerf {
+    struct OperationStats: Sendable {
+        var count: Int = 0
+        var slowCount: Int = 0
+        var lastMs: Double = 0
+        var maxMs: Double = 0
+        var emaMs: Double = 0
+    }
+
+    struct Span {
+        let category: AppLogCategory
+        let name: StaticString
+        let thresholdMs: Double
+        let startedNsec: UInt64
+        let signposter: OSSignposter
+        let signpostState: OSSignpostIntervalState
+        let context: String?
+        fileprivate var ended = false
+
+        @discardableResult
+        mutating func end(extra: String? = nil) -> Double {
+            guard !ended else { return 0 }
+            ended = true
+            let elapsedNsec = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- startedNsec
+            let elapsedMs = Double(elapsedNsec) / 1_000_000.0
+            signposter.endInterval(name, signpostState)
+            let opName = String(describing: name)
+            AppPerf.recordCompletion(category: category,
+                                     operation: opName,
+                                     elapsedMs: elapsedMs,
+                                     thresholdMs: thresholdMs,
+                                     context: extra ?? context)
+            return elapsedMs
+        }
+    }
+
+    private struct State {
+        var signposters: [AppLogCategory: OSSignposter] = [:]
+        var stats: [String: OperationStats] = [:]
+        var activeMainOperation: String?
+    }
+
+    private static let maxTrackedOperations = 128
+    private static let lock = OSAllocatedUnfairLock(initialState: State())
+
+    static func begin(_ category: AppLogCategory,
+                      _ name: StaticString,
+                      thresholdMs: Double,
+                      context: String? = nil) -> Span {
+        let signposter = signposter(for: category)
+        let id = signposter.makeSignpostID()
+        let state = signposter.beginInterval(name, id: id)
+        if Thread.isMainThread {
+            let label = "\(category.rawValue).\(name)"
+            lock.withLock { $0.activeMainOperation = label }
+        }
+        return Span(
+            category: category,
+            name: name,
+            thresholdMs: thresholdMs,
+            startedNsec: clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
+            signposter: signposter,
+            signpostState: state,
+            context: context
+        )
+    }
+
+    @discardableResult
+    static func measure<T>(_ category: AppLogCategory,
+                           _ name: StaticString,
+                           thresholdMs: Double,
+                           context: String? = nil,
+                           _ body: () throws -> T) rethrows -> T {
+        var span = begin(category, name, thresholdMs: thresholdMs, context: context)
+        defer { span.end() }
+        return try body()
+    }
+
+    @discardableResult
+    static func measureAsync<T>(_ category: AppLogCategory,
+                                _ name: StaticString,
+                                thresholdMs: Double,
+                                context: String? = nil,
+                                _ body: () async throws -> T) async rethrows -> T {
+        var span = begin(category, name, thresholdMs: thresholdMs, context: context)
+        defer { span.end() }
+        return try await body()
+    }
+
+    /// Emits a zero-duration signpost event (e.g. lifecycle milestone).
+    static func emitEvent(_ category: AppLogCategory, _ name: StaticString) {
+        signposter(for: category).emitEvent(name)
+    }
+
+    /// Last operation that began on the main thread, used as a breadcrumb when
+    /// the main-thread hitch observer records a slow run-loop turn.
+    static var currentMainOperation: String? {
+        lock.withLock { $0.activeMainOperation }
+    }
+
+    static func snapshotStats() -> [String: OperationStats] {
+        lock.withLock { $0.stats }
+    }
+
+    /// Formats a compact one-line summary of the slowest recorded operations.
+    static func summaryLine(limit: Int = 5) -> String {
+        let snapshot = snapshotStats()
+        let ranked = snapshot
+            .filter { $0.value.slowCount > 0 || $0.value.maxMs >= 50 }
+            .sorted {
+                if $0.value.slowCount != $1.value.slowCount { return $0.value.slowCount > $1.value.slowCount }
+                return $0.value.maxMs > $1.value.maxMs
+            }
+            .prefix(max(1, limit))
+        guard !ranked.isEmpty else { return "none" }
+        return ranked.map { key, s in
+            String(format: "%@(n=%d,slow=%d,max=%.0fms)",
+                   locale: Locale(identifier: "en_US_POSIX"),
+                   key, s.count, s.slowCount, s.maxMs)
+        }.joined(separator: " ")
+    }
+
+    static func resetStats() {
+        lock.withLock {
+            $0.stats.removeAll()
+            $0.activeMainOperation = nil
+        }
+    }
+
+    private static func signposter(for category: AppLogCategory) -> OSSignposter {
+        lock.withLock { state in
+            if let existing = state.signposters[category] {
+                return existing
+            }
+            let created = OSSignposter(subsystem: AppLog.subsystem, category: category.rawValue)
+            state.signposters[category] = created
+            return created
+        }
+    }
+
+    private static func recordCompletion(category: AppLogCategory,
+                                         operation: String,
+                                         elapsedMs: Double,
+                                         thresholdMs: Double,
+                                         context: String?) {
+        let key = "\(category.rawValue).\(operation)"
+        let isSlow = thresholdMs > 0 && elapsedMs >= thresholdMs
+
+        lock.withLock { state in
+            if Thread.isMainThread, state.activeMainOperation == key {
+                state.activeMainOperation = nil
+            }
+            if state.stats[key] == nil, state.stats.count >= maxTrackedOperations {
+                // Keep memory bounded; drop an operation with zero slow hits.
+                if let drop = state.stats.first(where: { $0.value.slowCount == 0 })?.key {
+                    state.stats.removeValue(forKey: drop)
+                }
+            }
+            var entry = state.stats[key] ?? OperationStats()
+            entry.count += 1
+            if isSlow { entry.slowCount += 1 }
+            entry.lastMs = elapsedMs
+            entry.maxMs = max(entry.maxMs, elapsedMs)
+            entry.emaMs = entry.count == 1 ? elapsedMs : (entry.emaMs * 0.8 + elapsedMs * 0.2)
+            state.stats[key] = entry
+        }
+
+        guard isSlow else { return }
+        let suffix = context.map { " \($0)" } ?? ""
+        let message = String(
+            format: "slow_op=%@ elapsed=%.1fms threshold=%.0fms%@",
+            locale: Locale(identifier: "en_US_POSIX"),
+            operation, elapsedMs, thresholdMs, suffix
+        )
+        if elapsedMs >= thresholdMs * 4.0 {
+            AppLog.error(category, message, rateLimitKey: "slow:\(operation)", interval: 10)
+        } else {
+            AppLog.warning(category, message, rateLimitKey: "slow:\(operation)", interval: 15)
+        }
+    }
+}
