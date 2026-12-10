@@ -42,6 +42,11 @@ here before the version in `Resources/Info.plist` is bumped.
 - Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range, and Run Again uses the files shown there. Thanks to @xandev641.
 - A resting Dynamic Island lets menu bar items receive their clicks and drags, including on displays that show a copy of the island. Thanks to @qfmmx.
 
+## [3.17.2] - 2026-12-10
+
+### Added
+- Added local owner-only rolling diagnostic logs (~/Library/Logs/<bundle id>/) with gzip rotation, 7-day / 10 MB auto-pruning, unified performance tracing, zero-idle main-thread hitch monitoring, and Menu Bar Organizer expansion reason logging.
+
 ## [3.17.1] - 2026-12-10
 
 ### Fixed

@@ -52,6 +52,9 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.17.2
+        "Added local owner-only rolling diagnostic logs (~/Library/Logs/<bundle id>/) with gzip rotation, 7-day / 10 MB auto-pruning, unified performance tracing, zero-idle main-thread hitch monitoring, and Menu Bar Organizer expansion reason logging.": "新增仅当前用户可读的本地滚动诊断日志（~/Library/Logs/<bundle id>/），支持分级限频、gzip 自动压缩轮转、7 天 / 10 MB 自动清理、统一性能追踪、零空转主线程卡顿监控以及菜单栏整理器自动展开原因日志。",
+
         // 3.17.1
         "Clicking a card in the clipboard history bottom bar now selects it, and double-clicking pastes it into the previous app; ⌘F expands the search field and focuses it while keeping the current query. Thanks to @fang2401.": "点击剪贴板历史底部栏中的卡片即可选中，双击会将其粘贴回原应用；按 ⌘F 会展开并聚焦搜索框，同时保留当前查询内容。感谢 @fang2401。",
 
@@ -239,6 +242,9 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.17.2
+        "Added local owner-only rolling diagnostic logs (~/Library/Logs/<bundle id>/) with gzip rotation, 7-day / 10 MB auto-pruning, unified performance tracing, zero-idle main-thread hitch monitoring, and Menu Bar Organizer expansion reason logging.": "新增僅目前使用者可讀的本機滾動診斷日誌（~/Library/Logs/<bundle id>/），支援分級限頻、gzip 自動壓縮輪轉、7 天 / 10 MB 自動清理、統一效能追蹤、零空轉主執行緒卡頓監控以及選單列整理器自動展開原因日誌。",
+
         // 3.17.1
         "Clicking a card in the clipboard history bottom bar now selects it, and double-clicking pastes it into the previous app; ⌘F expands the search field and focuses it while keeping the current query. Thanks to @fang2401.": "點按剪貼簿記錄底部列的卡片即可選取，雙擊會將其貼回原應用程式；按 ⌘F 會展開並聚焦搜尋框，同時保留目前查詢內容。感謝 @fang2401。",
 
