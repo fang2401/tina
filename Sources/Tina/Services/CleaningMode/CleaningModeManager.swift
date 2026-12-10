@@ -221,6 +221,7 @@ final class CleaningModeManager: ObservableObject {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            AppLog.eventTapInstallFailed("cleaning-mode")
             return false
         }
         self.tap = tap

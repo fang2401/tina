@@ -266,7 +266,13 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
         operationToken = token
         phase = .organizing
         queue.async { [weak self] in
-            let result = Self.organize(root: root, settings: settings)
+            let result = AppPerf.measure(.managedDownloads, "organizeWhatsApp", thresholdMs: 3_000) {
+                Self.organize(root: root, settings: settings)
+            }
+            if result.failed > 0 {
+                AppLog.warning(.managedDownloads,
+                               "whatsapp_organize_partial_failure moved=\(result.moved) duplicates=\(result.duplicates) failed=\(result.failed)")
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.operationToken == token else { return }
                 Self.saveRecords(result.records)

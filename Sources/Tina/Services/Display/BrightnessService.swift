@@ -71,12 +71,7 @@ final class BrightnessService: ObservableObject {
     private static let sharedKeyboardLightBridge = KeyboardLightBridge()
     static var keyboardLightIsSupported: Bool { sharedKeyboardLightBridge != nil }
 
-    /// Field diagnosis channel: external display trouble is invisible from
-    /// here (issue #301 kind of reports), so the display pipeline narrates
-    /// its decisions to the unified log, where a user can collect them with
-    /// one `log show` command after something goes wrong.
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "display")
+    /// Field diagnosis channel: external display decisions route through `AppLog`.
 
     @Published private(set) var displays: [BrightnessDisplay] = [] {
         didSet {
@@ -742,7 +737,7 @@ final class BrightnessService: ObservableObject {
                     guard let self else { return }
                     self.restoreAllGamma()
                     self.ddcCommandEnds = [:]
-                    Self.log.log("brightness service stopped; displays and gamma restored")
+                    AppLog.notice(.display, "brightness service stopped; displays and gamma restored")
                 }
             }
         }
@@ -1032,7 +1027,7 @@ final class BrightnessService: ObservableObject {
         _ id: CGDirectDisplayID, enabled: Bool
     ) -> BrightnessSupport.DisplayConfigurationResult {
         guard Thread.isMainThread else {
-            log.error("refused to reconfigure display \(id) off the main thread")
+            AppLog.error(.display, "refused to reconfigure display \(id) off the main thread")
             return .failed
         }
         guard let configure = DisplayConfigurationBridge.configureEnabled else { return .failed }
@@ -1111,7 +1106,7 @@ final class BrightnessService: ObservableObject {
             }, Unmanaged.passUnretained(self).toOpaque(), &lidNotification)
         guard result == KERN_SUCCESS else {
             IONotificationPortDestroy(port)
-            Self.log.error("could not observe deferred display restoration: \(result)")
+            AppLog.error(.display, "could not observe deferred display restoration: \(result)")
             return
         }
         lidNotificationPort = port
@@ -1249,7 +1244,7 @@ final class BrightnessService: ObservableObject {
                   Self.displayFingerprint(id) == baseline.fingerprint else { continue }
             CGSetDisplayTransferByTable(id, baseline.count, baseline.red,
                                         baseline.green, baseline.blue)
-            Self.log.log("restored gamma baseline for display \(id)")
+            AppLog.notice(.display, "restored gamma baseline for display \(id)")
         }
         gammaBaselines = [:]
         dimmedDisplays = []
@@ -1768,7 +1763,7 @@ final class BrightnessService: ObservableObject {
                     self.routes[displayID]?.lastDDCValue = nil
                 }
                 self.stateLock.unlock()
-                Self.log.log("ddc reads stopped answering for display \(displayID); future steps will write only")
+                AppLog.notice(.display, "ddc reads stopped answering for display \(displayID); future steps will write only")
             }
             DispatchQueue.main.async {
                 // A dimming choice cancels the old read even before the
@@ -1794,7 +1789,7 @@ final class BrightnessService: ObservableObject {
                         ? BrightnessSupport.extendedDimmingLevel(
                             hardware: hardware, remembered: nil, pictureDimmed: false)
                         : hardware
-                    Self.log.log("display \(displayID) reads \(level) before stepping")
+                    AppLog.info(.display, "display \(displayID) reads \(level) before stepping")
                     current = level
                     if let index = self.displays.firstIndex(where: { $0.id == displayID }) {
                         self.displays[index].brightness = level
@@ -1813,7 +1808,7 @@ final class BrightnessService: ObservableObject {
                             method: BrightnessDisplay.Method,
                             showOSD: Bool) {
         let stepped = BrightnessSupport.steppedBrightness(current, delta: delta)
-        Self.log.log("key step display \(displayID) route \(String(describing: method), privacy: .public) \(current) to \(stepped)")
+        AppLog.info(.display, "key step display \(displayID) route \(String(describing: method)) \(current) to \(stepped)")
         setBrightness(stepped, for: displayID, showOSD: showOSD, smooth: true)
     }
 
@@ -1935,7 +1930,7 @@ final class BrightnessService: ObservableObject {
                 fallback: displays.first(where: { $0.id == displayID })?.brightness
             ) {
                 let stepped = BrightnessSupport.steppedBrightness(current, delta: delta)
-                Self.log.log("key step display \(displayID) route system \(current) to \(stepped)")
+                AppLog.info(.display, "key step display \(displayID) route system \(current) to \(stepped)")
                 setBrightness(stepped, for: displayID, showOSD: showsOverlay, smooth: true)
             }
             // Both halves are replaced so the system never draws a second OSD.
@@ -2003,7 +1998,7 @@ final class BrightnessService: ObservableObject {
                 || topology.mirrorSources != self.knownMirrorSources
             self.stateLock.unlock()
             if changed || reapplied {
-                Self.log.log("topology changed to \(topology.online.sorted().map(String.init).joined(separator: ","), privacy: .public); rebuilding")
+                AppLog.notice(.display, "topology changed to \(topology.online.sorted().map(String.init).joined(separator: ",")); rebuilding")
                 let drawable = Self.drawableDisplayIDs(online: topology.online,
                                                        active: topology.active)
                 // Closing the lid is allowed to leave no drawable displays.
@@ -2095,9 +2090,9 @@ final class BrightnessService: ObservableObject {
             managedDisabledDisplays.removeValue(forKey: restored)
             stateLock.unlock()
             Self.forgetDisplaySwitchedOff(restored)
-            Self.log.log("restored display \(restored) after the active display set became empty")
+            AppLog.notice(.display, "restored display \(restored) after the active display set became empty")
         } else {
-            Self.log.error("could not restore a display after the active display set became empty")
+            AppLog.error(.display, "could not restore a display after the active display set became empty")
         }
         displayControlFailure = restored == nil ? failure : nil
         refresh(force: true)
@@ -2171,7 +2166,7 @@ final class BrightnessService: ObservableObject {
             self.restoreDeferredDisplays(retryFailures: true)
             guard self.running else { return }
             _ = self.reapplyManagedDisplayDisables()
-            Self.log.log("woke from sleep; rebuilding display routes")
+            AppLog.notice(.display, "woke from sleep; rebuilding display routes")
             self.forgetWriteOnlyRechecks()
             self.readSelectedAudioOutput()
             let topology = Self.currentTopology()
@@ -2232,7 +2227,7 @@ final class BrightnessService: ObservableObject {
             }
             let result = Self.configureDisplay(id, enabled: false)
             guard result == .success else {
-                Self.log.error("could not reapply disabled state for display \(id); keeping the saved choice")
+                AppLog.error(.display, "could not reapply disabled state for display \(id); keeping the saved choice")
                 continue
             }
             stateLock.lock()
@@ -2240,7 +2235,7 @@ final class BrightnessService: ObservableObject {
             pendingLevels.removeValue(forKey: id)
             stateLock.unlock()
             reapplied = true
-            Self.log.log("reapplied disabled state for display \(id) after a connection change")
+            AppLog.notice(.display, "reapplied disabled state for display \(id) after a connection change")
         }
         return reapplied
     }
@@ -2451,14 +2446,14 @@ final class BrightnessService: ObservableObject {
                 let probe: DDCProbe
                 if rememberedWriteOnly {
                     probe = .writeOnly
-                    Self.log.log("ddc cached display \(id): writeOnly")
+                    AppLog.info(.display, "ddc cached display \(id): writeOnly")
                 } else {
                     if let pathKey, writeOnlyPaths.contains(pathKey) {
                         recheckedWriteOnlyPaths.insert(pathKey)
                     }
                     probe = ddcProbe(BrightnessSupport.luminanceCode, for: id, service: matched.service,
                                      chip: matched.chipAddress, classifyingChannel: true)
-                    Self.log.log("ddc probe display \(id): \(String(describing: probe), privacy: .public)")
+                    AppLog.notice(.display, "ddc probe display \(id): \(String(describing: probe))")
                 }
                 let keepDim = stateLock.withLock {
                     BrightnessSupport.keepsSoftwareDimOnDiscovery(
@@ -2531,7 +2526,7 @@ final class BrightnessService: ObservableObject {
                             ddcRetryAttempts[pathKey] = attempt
                             recheckedWriteOnlyPaths.remove(pathKey)
                             retryDelay = min(retryDelay ?? delay, delay)
-                            Self.log.log("ddc retry display \(id) attempt \(attempt) in \(delay)s")
+                            AppLog.notice(.display, "ddc retry display \(id) attempt \(attempt) in \(delay)s")
                         }
                     }
                     // Reads fail on some monitors whose writes still work:
@@ -2566,7 +2561,7 @@ final class BrightnessService: ObservableObject {
                 let delay = serviceDiscoveryRetries.missing(id, now: ProcessInfo.processInfo.systemUptime)
                 if let delay { retryDelay = min(retryDelay ?? delay, delay) }
                 let retry = delay.map { "retry in \($0)s" } ?? "no retry left"
-                Self.log.log("ddc no service for display \(id): \(services.count) external service(s) [\(ordinals, privacy: .public)], \(ddcCandidates.count) candidate(s); \(retry, privacy: .public)")
+                AppLog.notice(.display, "ddc no service for display \(id): \(services.count) external service(s) [\(ordinals)], \(ddcCandidates.count) candidate(s); \(retry)")
             }
         }
 
@@ -2602,7 +2597,7 @@ final class BrightnessService: ObservableObject {
             if !previousTopology.contains(id) {
                 let floored = BrightnessSupport.reconnectedDimLevel(value)
                 if floored != value {
-                    Self.log.log("display \(id) returned dimmed to \(value); raising to \(floored)")
+                    AppLog.info(.display, "display \(id) returned dimmed to \(value); raising to \(floored)")
                     value = floored
                 }
             }
@@ -2715,7 +2710,7 @@ final class BrightnessService: ObservableObject {
         guard !stale else { return }
         for display in resolved where display.isActive {
             let route = display.method.map { String(describing: $0) } ?? "none"
-            Self.log.log("display \(display.id) [\(Self.displayFingerprint(display.id), privacy: .public)] route \(route, privacy: .public) level \(display.brightness)")
+            AppLog.info(.display, "display \(display.id) [\(Self.displayFingerprint(display.id))] route \(route) level \(display.brightness)")
         }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.acceptRebuildForPublication(
@@ -2791,7 +2786,7 @@ final class BrightnessService: ObservableObject {
             case .software:
                 writeSucceeded = applySoftwareDim(id, value: value)
             }
-            Self.log.log("wrote display \(id) route \(String(describing: route.method), privacy: .public) level \(value) ok \(writeSucceeded)")
+            AppLog.info(.display, "wrote display \(id) route \(String(describing: route.method)) level \(value) ok \(writeSucceeded)")
             if route.method == .ddc, !writeSucceeded, route.ddcReadable == false,
                let pathKey = route.ddcPathKey, !forcedSoftwarePaths().contains(pathKey) {
                 forgetWriteOnlyDDCPath(pathKey)
@@ -2903,7 +2898,7 @@ final class BrightnessService: ObservableObject {
                                         blue: Array(blue.prefix(count)),
                                         count: UInt32(count),
                                         fingerprint: fingerprint)
-        Self.log.log("captured gamma baseline for display \(id) [\(fingerprint, privacy: .public)], peak \(red[count - 1])")
+        AppLog.info(.display, "captured gamma baseline for display \(id) [\(fingerprint)], peak \(red[count - 1])")
     }
 
     @discardableResult
@@ -3010,7 +3005,7 @@ final class BrightnessService: ObservableObject {
         if updated != stored {
             defaults.set(updated, forKey: DefaultsKey.brightnessExtendedDimmingPaths)
         }
-        Self.log.log("display \(id) extended dimming preferred \(preferred)")
+        AppLog.info(.display, "display \(id) extended dimming preferred \(preferred)")
         guard !preferred else {
             refresh(force: true)
             return
@@ -3045,7 +3040,7 @@ final class BrightnessService: ObservableObject {
             defaults.set(updated, forKey: DefaultsKey.brightnessForcedSoftwarePaths)
         }
         forgetWriteOnlyDDCPath(pathKey)
-        Self.log.log("display \(id) software dimming preferred \(preferred)")
+        AppLog.info(.display, "display \(id) software dimming preferred \(preferred)")
         guard !preferred else {
             refresh(force: true)
             return

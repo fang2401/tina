@@ -32,11 +32,18 @@ enum PrivateFileStore {
     @discardableResult
     static func createDirectory(at url: URL, container: URL? = containerURL) -> Bool {
         let manager = FileManager.default
-        guard (try? manager.createDirectory(
-            at: url,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: directoryPermissions])) != nil
-        else { return false }
+        do {
+            try manager.createDirectory(
+                at: url,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: directoryPermissions])
+        } catch {
+            AppLog.error(.storage,
+                         "private_store_mkdir_failed path=\(AppLog.redactedPath(url)) err=\(AppLog.errorSummary(error))",
+                         rateLimitKey: "mkdir:\(url.lastPathComponent)",
+                         interval: 30)
+            return false
+        }
         for directory in directoriesToTighten(from: url, container: container) {
             try? manager.setAttributes([.posixPermissions: directoryPermissions],
                                        ofItemAtPath: directory.path)
@@ -48,7 +55,15 @@ enum PrivateFileStore {
     /// the mode belongs after every write rather than once at creation.
     @discardableResult
     static func write(_ data: Data, to url: URL) -> Bool {
-        guard (try? data.write(to: url, options: .atomic)) != nil else { return false }
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            AppLog.error(.storage,
+                         "private_store_write_failed path=\(AppLog.redactedPath(url)) bytes=\(data.count) err=\(AppLog.errorSummary(error))",
+                         rateLimitKey: "write:\(url.lastPathComponent)",
+                         interval: 30)
+            return false
+        }
         try? FileManager.default.setAttributes([.posixPermissions: filePermissions],
                                                ofItemAtPath: url.path)
         return true

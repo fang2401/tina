@@ -4,7 +4,6 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
-import OSLog
 import ScreenCaptureKit
 
 /// Scans live menu bar status items (with optional ScreenCaptureKit icon
@@ -41,7 +40,6 @@ final class MenuBarOrganizerLayoutApplier {
         case cancelled
     }
 
-    private static let log = Logger(subsystem: "com.tina.utils", category: "MenuBarOrganizerLayout")
     private var releaseDrag: (() -> Void)?
 
     static var canMoveItems: Bool {
@@ -350,7 +348,7 @@ final class MenuBarOrganizerLayoutApplier {
                 if moved {
                     currentAnchorID = currentItem.id
                 } else {
-                    Self.log.notice("Could not place status item \(currentItem.owner, privacy: .public) into \(section.rawValue, privacy: .public)")
+                    AppLog.notice(.menuBarLayout, "Could not place status item \(currentItem.owner) into \(section.rawValue)")
                     hadFailure = true
                 }
             }

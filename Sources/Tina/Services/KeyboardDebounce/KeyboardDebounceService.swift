@@ -164,6 +164,7 @@ final class KeyboardDebounceService: ObservableObject {
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
+                AppLog.eventTapInstallFailed("keyboard-debounce")
                 _ = clearEventTapThread()
                 publishRunning(false, generation: generation)
                 return

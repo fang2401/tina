@@ -127,8 +127,10 @@ final class HomebrewManager: ObservableObject {
                 self.isLoadingInstalled = false
                 guard status == 0 else {
                     if let tap = HomebrewCommandBuilder.untrustedTapName(fromOutput: output) {
+                        AppLog.notice(.homebrew, "homebrew_untrusted_tap_detected tap=\(tap)")
                         self.presentUntrustedTap(tap) { [weak self] in self?.refreshInstalled() }
                     } else {
+                        AppLog.warning(.homebrew, "homebrew_refresh_failed status=\(status)")
                         self.errorMessage = output.trimmingCharacters(in: .whitespacesAndNewlines)
                     }
                     self.outdatedGeneration += 1
@@ -146,6 +148,7 @@ final class HomebrewManager: ObservableObject {
                     }
                     self.refreshOutdated(brewPath: brewPath)
                 } catch {
+                    AppLog.error(.homebrew, "homebrew_parse_failed err=\(AppLog.errorSummary(error))")
                     self.errorMessage = error.localizedDescription
                     self.outdatedGeneration += 1
                     self.outdatedPackagesByID = [:]
@@ -220,6 +223,7 @@ final class HomebrewManager: ObservableObject {
                         self.selectedPackage = self.packageEnriched(detail)
                     }
                 } catch {
+                    AppLog.error(.homebrew, "homebrew_parse_failed err=\(AppLog.errorSummary(error))")
                     self.errorMessage = error.localizedDescription
                 }
             }

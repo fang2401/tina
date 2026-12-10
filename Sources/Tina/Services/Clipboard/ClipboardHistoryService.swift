@@ -1463,10 +1463,18 @@ final class ClipboardHistoryService: ObservableObject {
             data = legacy
             migrateLegacyBlob = Self.storeURL != nil
         }
-        guard let data,
-              ClipboardHistoryEditing.canLoadEncodedHistory(byteCount: data.count),
-              let decoded = try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: data)
-        else { return }
+        guard let data else { return }
+        guard ClipboardHistoryEditing.canLoadEncodedHistory(byteCount: data.count) else {
+            AppLog.warning(.clipboard, "clipboard_history_load_skipped reason=oversized bytes=\(data.count)")
+            return
+        }
+        let decoded: [ClipboardHistoryEntry]
+        do {
+            decoded = try JSONDecoder().decode([ClipboardHistoryEntry].self, from: data)
+        } catch {
+            AppLog.error(.clipboard, "clipboard_history_decode_failed bytes=\(data.count) err=\(AppLog.errorSummary(error))")
+            return
+        }
         if fileData != nil,
            UserDefaults.standard.object(forKey: DefaultsKey.clipboardHistoryEntries) != nil {
             // The file decoded and is the durable source. A legacy blob still
@@ -1526,7 +1534,13 @@ final class ClipboardHistoryService: ObservableObject {
         let generation = persistenceGeneration
         let retireLegacyBlob = migrateLegacyBlob
         Self.persistQueue.async { [weak self] in
-            guard let encoded = ClipboardHistoryEditing.encodedHistory(snapshot) else { return }
+            var span = AppPerf.begin(.clipboard, "persistHistory", thresholdMs: 200, context: "entries=\(snapshot.count)")
+            defer { span.end() }
+            guard let encoded = ClipboardHistoryEditing.encodedHistory(snapshot) else {
+                AppLog.error(.clipboard, "clipboard_history_encode_failed entries=\(snapshot.count)",
+                             rateLimitKey: "encode-fail", interval: 60)
+                return
+            }
             let data = encoded.data
             // The PNG sweep waits for the JSON to land and runs back on the
             // main thread against the list as it is then. Sweeping first

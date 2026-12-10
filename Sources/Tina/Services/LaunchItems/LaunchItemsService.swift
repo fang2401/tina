@@ -103,14 +103,24 @@ final class LaunchItemsService: ObservableObject {
         process.environment = ProcessInfo.processInfo.environment.merging(["LC_ALL": "C"]) { _, new in new }
         process.standardOutput = output
         process.standardError = output
+        var span = AppPerf.begin(.launchItems, "launchctl", thresholdMs: 1_500, context: "subcmd=\(arguments.first ?? "unknown")")
         do {
             try process.run()
         } catch {
+            span.end(extra: "launch_failed=true")
+            AppLog.error(.launchItems, "launchctl_launch_failed subcmd=\(arguments.first ?? "unknown") err=\(AppLog.errorSummary(error))")
             return LaunchItemsSupport.CommandResult(status: -1, output: Data())
         }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return LaunchItemsSupport.CommandResult(
-            status: process.terminationReason == .exit ? process.terminationStatus : -1, output: data)
+        let status = process.terminationReason == .exit ? process.terminationStatus : -1
+        span.end(extra: "status=\(status)")
+        if status != 0 {
+            AppLog.warning(.launchItems,
+                           "launchctl_failed subcmd=\(arguments.first ?? "unknown") status=\(status)",
+                           rateLimitKey: "lctl:\(arguments.first ?? "unknown"):\(status)",
+                           interval: 30)
+        }
+        return LaunchItemsSupport.CommandResult(status: status, output: data)
     }
 }

@@ -166,11 +166,20 @@ final class AppRepairService: ObservableObject {
         process.environment = environment
         let finished = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in finished.signal() }
-        do { try process.run() } catch { return nil }
-        guard finished.wait(timeout: .now() + 15) == .success else {
-            if process.isRunning { process.terminate() }
+        let cmdName = URL(fileURLWithPath: executable).lastPathComponent
+        var span = AppPerf.begin(.appRepair, "command", thresholdMs: 2_000, context: "cmd=\(cmdName)")
+        do { try process.run() } catch {
+            span.end(extra: "cmd=\(cmdName) launch_failed=true")
+            AppLog.error(.appRepair, "app_repair_launch_failed cmd=\(cmdName) err=\(AppLog.errorSummary(error))")
             return nil
         }
+        guard finished.wait(timeout: .now() + 15) == .success else {
+            if process.isRunning { process.terminate() }
+            span.end(extra: "cmd=\(cmdName) timedOut=true")
+            AppLog.warning(.appRepair, "app_repair_command_timed_out cmd=\(cmdName)")
+            return nil
+        }
+        span.end(extra: "cmd=\(cmdName) status=\(process.terminationStatus)")
         guard process.terminationReason == .exit else { return nil }
         let data = output?.fileHandleForReading.readDataToEndOfFile() ?? Data()
         return CommandResult(status: process.terminationStatus, output: data)

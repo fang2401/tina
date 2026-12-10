@@ -205,7 +205,10 @@ final class MiddleClickService: ObservableObject {
                 return service.handle(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
+        ) else {
+            AppLog.eventTapInstallFailed("middle-click")
+            return
+        }
 
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         tapStateLock.withLock {

@@ -172,6 +172,7 @@ final class AutomationService: ObservableObject {
         guard defaults.bool(forKey: key) == enabled else { return }
         FeatureRuntime.shared.sync([feature])
         let detail = "\(feature.rawValue) = \(enabled ? "on" : "off")"
+        AppLog.notice(.automation, "automation_rule_applied feature=\(feature.rawValue) enabled=\(enabled)")
         let record = RunRecord(date: Date(),
                                ruleName: rule.name.isEmpty ? rule.trigger.triggerDescription : rule.name,
                                detail: detail)

@@ -101,6 +101,7 @@ final class FeedbackService {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
+            AppLog.warning(.feedback, "feedback_submit_network_error err=\(AppLog.errorSummary(error))")
             throw FeedbackError.unavailable
         }
         guard data.count <= 16 * 1_024, let http = response as? HTTPURLResponse else {

@@ -132,11 +132,14 @@ final class UsageStatsStore: ObservableObject {
 
     private func load() {
         guard let fileURL,
-              let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([UsageStatsDay].self, from: data)
-        else { return }
-        let cutoffKey = Self.dayKey(calendar.date(byAdding: .day, value: -retentionDays,
-                                                  to: Date()) ?? Date(), calendar: calendar)
-        days = decoded.filter { $0.day >= cutoffKey }.sorted { $0.day < $1.day }
+              let data = try? Data(contentsOf: fileURL) else { return }
+        do {
+            let decoded = try JSONDecoder().decode([UsageStatsDay].self, from: data)
+            let cutoffKey = Self.dayKey(calendar.date(byAdding: .day, value: -retentionDays,
+                                                      to: Date()) ?? Date(), calendar: calendar)
+            days = decoded.filter { $0.day >= cutoffKey }.sorted { $0.day < $1.day }
+        } catch {
+            AppLog.error(.usageStats, "usage_stats_decode_failed bytes=\(data.count) err=\(AppLog.errorSummary(error))")
+        }
     }
 }

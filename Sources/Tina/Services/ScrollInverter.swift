@@ -169,6 +169,8 @@ final class ScrollInverter: ObservableObject {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            AppLog.error(.eventTap, "tap_install_failed tap=scroll-inverter reason=port_creation_refused",
+                         rateLimitKey: "install:scroll-inverter", interval: 30)
             ScrollWheelTarget.shared.setEnabled(false)
             setSourceTracking(false)
             ScrollWheelHIDStage.shared.setWatching(false, for: .wheelTap)

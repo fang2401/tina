@@ -464,6 +464,7 @@ final class AppUninstaller: ObservableObject {
                     if UninstallerSupport.isConfirmedAbsent(at: item.url) {
                         freed += item.size
                     } else {
+                        AppLog.error(.uninstaller, "uninstall_remove_failed category=\(item.category.rawValue) path=\(AppLog.redactedPath(item.url)) reason=still_present")
                         failed.append(item)
                     }
                     continue
@@ -481,6 +482,7 @@ final class AppUninstaller: ObservableObject {
                         // while Finder is waiting on a Trash cleanup.
                         stubborn.append(item)
                     } else {
+                        AppLog.error(.uninstaller, "uninstall_trash_failed category=\(item.category.rawValue) path=\(AppLog.redactedPath(item.url)) err=\(AppLog.errorSummary(error))")
                         failed.append(item)
                     }
                 }
@@ -506,6 +508,7 @@ final class AppUninstaller: ObservableObject {
                     if UninstallerSupport.isConfirmedAbsent(at: item.url) {
                         freed += item.size
                     } else {
+                        AppLog.error(.uninstaller, "uninstall_finder_trash_failed category=\(item.category.rawValue) path=\(AppLog.redactedPath(item.url)) reason=still_present")
                         failed.append(item)
                     }
                 }

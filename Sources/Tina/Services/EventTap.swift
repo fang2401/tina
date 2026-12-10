@@ -56,6 +56,7 @@ final class EventTap {
         )
     }
 
+    private let label: String
     private let location: CGEventTapLocation
     private let place: CGEventTapPlacement
     private let options: CGEventTapOptions
@@ -72,7 +73,8 @@ final class EventTap {
 
     /// `rearm` is asked on every disabling notice while the tap is owned. It
     /// has to be cheap and thread-safe for the thread serving the tap.
-    init(location: CGEventTapLocation = .cgSessionEventTap,
+    init(label: String = "event-tap",
+         location: CGEventTapLocation = .cgSessionEventTap,
          place: CGEventTapPlacement = .headInsertEventTap,
          options: CGEventTapOptions = .defaultTap,
          mask: CGEventMask,
@@ -80,6 +82,7 @@ final class EventTap {
          onRearmRefused: ((EventTap) -> Void)? = nil,
          handler: @escaping Handler,
          rearm: @escaping () -> Bool) {
+        self.label = label
         self.location = location
         self.place = place
         self.options = options
@@ -107,7 +110,13 @@ final class EventTap {
                 return tap.receive(type: type, event: event)
             },
             Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
+        ) else {
+            AppLog.error(.eventTap,
+                         "tap_install_failed tap=\(label) reason=port_creation_refused mask=0x\(String(mask, radix: 16))",
+                         rateLimitKey: "install-port:\(label)",
+                         interval: 30)
+            return false
+        }
 
         // A port no run loop serves would still be enabled and would make the
         // window server wait for an answer on every event. Nothing can be
@@ -115,6 +124,10 @@ final class EventTap {
         // fails instead of reporting a tap that will never see an event.
         guard let createdSource = creation.source(created) else {
             CFMachPortInvalidate(created)
+            AppLog.error(.eventTap,
+                         "tap_install_failed tap=\(label) reason=runloop_source_failed",
+                         rateLimitKey: "install-source:\(label)",
+                         interval: 30)
             return false
         }
         lock.withLock {
@@ -161,12 +174,23 @@ final class EventTap {
         guard type == .tapDisabledByTimeout || type == .tapDisabledByUserInput else {
             return handler(type, event)
         }
+        let reason = type == .tapDisabledByTimeout ? "timeout" : "user_input"
         switch lifetime.recovery() {
         case .rearm:
             if let port = lock.withLock({ self.port }) {
                 creation.setEnabled(port, true)
             }
+            if type == .tapDisabledByTimeout {
+                AppLog.warning(.eventTap,
+                               "tap_disabled tap=\(label) reason=\(reason) action=rearmed",
+                               rateLimitKey: "timeout:\(label)",
+                               interval: 15)
+            }
         case .tearDown:
+            AppLog.warning(.eventTap,
+                           "tap_disabled tap=\(label) reason=\(reason) action=teardown",
+                           rateLimitKey: "teardown:\(label)",
+                           interval: 15)
             // Invalidating the port from its own callback stack is unsafe;
             // finish this callback fail-open, then let the owner tear down.
             DispatchQueue.main.async { [weak self] in

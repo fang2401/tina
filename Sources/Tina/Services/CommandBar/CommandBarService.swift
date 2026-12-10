@@ -2585,7 +2585,11 @@ final class CommandBarService: ObservableObject {
             NSWorkspace.shared.openApplication(at: url,
                                                configuration: NSWorkspace.OpenConfiguration()) {
                 _, error in
-                if error != nil { DispatchQueue.main.async { NSSound.beep() } }
+                if let error {
+                    AppLog.error(.commandBar,
+                                 "commandbar_restart_open_failed app=\(url.lastPathComponent) err=\(AppLog.errorSummary(error))")
+                    DispatchQueue.main.async { NSSound.beep() }
+                }
             }
         }
     }

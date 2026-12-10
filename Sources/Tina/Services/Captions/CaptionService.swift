@@ -325,6 +325,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     private func fail(_ failure: Failure) {
+        AppLog.error(.audio, "live_captions_failed failure=\(String(describing: failure))")
         startToken += 1
         phase = .stopping
         // Failed recognition must not turn speculative words into a final.

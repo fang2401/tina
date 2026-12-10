@@ -100,6 +100,15 @@ enum SelfTest {
         }
         UserDefaults.standard.removeObject(forKey: "selftest")
 
+        let sampleLog = Data("tina-diagnostics-selftest\n".utf8)
+        if let compressed = LogGzip.compress(sampleLog),
+           let roundTrip = LogGzip.decompress(compressed),
+           roundTrip == sampleLog {
+            // Diagnostics gzip round-trip verified.
+        } else {
+            failures.append("diagnostics gzip")
+        }
+
         for style in KeepAwakeActiveIcon.allCases {
             guard let image = BlackHoleGlyph.activeImage(style: style, tint: .orange) else {
                 failures.append("Keep Awake icon \(style.rawValue)")

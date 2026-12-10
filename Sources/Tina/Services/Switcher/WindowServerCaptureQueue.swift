@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import Foundation
-import os
 
 /// Lets one window capture reach the system at a time, ScreenCaptureKit work
 /// included, and keeps the synchronous window-server calls off Swift's
@@ -47,9 +46,6 @@ final class WindowServerCaptureQueue: @unchecked Sendable {
         let preflight = unsafeBitCast(symbol, to: PermissionPreflight.self)
         return { _ = preflight("kTCCServiceScreenCapture" as CFString, nil) }
     }()
-
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "window-capture")
 
     private let queue = DispatchQueue(label: "com.tina.window-capture", qos: .userInitiated)
     private let lock = NSLock()
@@ -190,7 +186,8 @@ final class WindowServerCaptureQueue: @unchecked Sendable {
         let pause = Self.pause(afterSlowTurns: slowTurns)
         pausedUntil = time + pause
         promptCheckAt = nil
-        Self.log.notice("Window captures paused for \(Int(pause), privacy: .public) s: a \(reason, privacy: .public) took \(Int(took * 1000), privacy: .public) ms")
+        AppLog.notice(.windowCapture,
+                      "Window captures paused for \(Int(pause)) s: a \(reason) took \(Int(took * 1000)) ms")
     }
 
     private final class Request<Value>: @unchecked Sendable {

@@ -38,6 +38,11 @@ enum MenuBarOrganizerTests {
                      "a divider under the notch is too short if some of the display is still uncovered")
         suite.expect(!layout(control: slot(855), hidden: slot(-500, 1470)).canKeep(.normalHidden),
                      "moving the chevron into a folded section opens the bar again")
+        suite.expect(layout().failureReason(for: .all) == nil
+                         && layout(control: slot(0, y: 0)).failureReason(for: .all) == "control_not_in_slot"
+                         && layout().failureReason(for: .normalHidden) == "hidden_divider_not_covering_left"
+                         && layout(tina: slot(900)).failureReason(for: .all) == "hidden_divider_right_of_protected_item",
+                     "layout failureReason identifies the exact rejected placement predicate")
         suite.expect(MenuBarOrganizerLayout.hidingWidth(screenWidths: [1900, .nan, 2400, .infinity]) == 4800
                          && MenuBarOrganizerLayout.hidingWidth(screenWidths: [8000]) == 10_000,
                      "the longest screen controls a bounded finite spacer width")

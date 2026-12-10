@@ -93,6 +93,14 @@ enum MenuBarOrganizerMode: Equatable {
     case alwaysHidden
 
     var toggled: Self { self == .normalHidden ? .alwaysHidden : .normalHidden }
+
+    var logName: String {
+        switch self {
+        case .all: return "all"
+        case .normalHidden: return "normal_hidden"
+        case .alwaysHidden: return "always_hidden"
+        }
+    }
 }
 
 enum MenuBarOrganizerIssue: Equatable {
@@ -118,22 +126,43 @@ struct MenuBarOrganizerLayout {
     var hasVisibleControl: Bool { containsSlot(control) }
 
     func canKeep(_ mode: MenuBarOrganizerMode) -> Bool {
-        guard hasVisibleControl else { return false }
-        guard mode == .normalHidden ? coversLeftOfDisplay(hiddenDivider) : containsSlot(hiddenDivider),
-              hiddenDivider.maxX <= control.minX else { return false }
+        failureReason(for: mode) == nil
+    }
+
+    /// Explains the exact geometry predicate that refused `mode`, or `nil` when valid.
+    func failureReason(for mode: MenuBarOrganizerMode) -> String? {
+        guard hasVisibleControl else { return "control_not_in_slot" }
+        if mode == .normalHidden {
+            guard coversLeftOfDisplay(hiddenDivider) else { return "hidden_divider_not_covering_left" }
+        } else {
+            guard containsSlot(hiddenDivider) else { return "hidden_divider_not_in_slot" }
+        }
+        guard hiddenDivider.maxX <= control.minX else { return "hidden_divider_right_of_control" }
         if let protectedItem {
-            guard containsSlot(protectedItem), hiddenDivider.maxX <= protectedItem.minX else { return false }
+            guard containsSlot(protectedItem) else { return "protected_item_not_in_slot" }
+            guard hiddenDivider.maxX <= protectedItem.minX else { return "hidden_divider_right_of_protected_item" }
         }
         // The long normal divider pushes the second divider out along with
         // its section. Its location is only meaningful when that space opens again.
         if mode == .normalHidden {
-            guard let alwaysHiddenDivider, containsEdge(alwaysHiddenDivider) else { return true }
-            return alwaysHiddenDivider.maxX <= hiddenDivider.maxX
+            guard let alwaysHiddenDivider, containsEdge(alwaysHiddenDivider) else { return nil }
+            return alwaysHiddenDivider.maxX <= hiddenDivider.maxX ? nil : "always_divider_right_of_hidden_divider"
         }
-        guard let alwaysHiddenDivider,
-              mode == .alwaysHidden ? coversLeftOfDisplay(alwaysHiddenDivider) : containsSlot(alwaysHiddenDivider)
-        else { return false }
-        return alwaysHiddenDivider.maxX <= hiddenDivider.minX
+        guard let alwaysHiddenDivider else { return "always_divider_missing" }
+        if mode == .alwaysHidden {
+            guard coversLeftOfDisplay(alwaysHiddenDivider) else { return "always_divider_not_covering_left" }
+        } else {
+            guard containsSlot(alwaysHiddenDivider) else { return "always_divider_not_in_slot" }
+        }
+        return alwaysHiddenDivider.maxX <= hiddenDivider.minX ? nil : "always_divider_right_of_hidden_minX"
+    }
+
+    var diagnosticSummary: String {
+        func box(_ rect: CGRect?) -> String {
+            guard let r = rect else { return "nil" }
+            return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))"
+        }
+        return "displayMinX=\(Int(displayMinX)) area=[\(box(area))] control=[\(box(control))] hidden=[\(box(hiddenDivider))] always=[\(box(alwaysHiddenDivider))] protected=[\(box(protectedItem))]"
     }
 
     static func hidingWidth(screenWidths: [CGFloat]) -> CGFloat {

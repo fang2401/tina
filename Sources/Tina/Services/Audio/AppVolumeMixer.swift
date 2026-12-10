@@ -3856,12 +3856,22 @@ private final class TapGainEngine: GainEngine {
         var tap = AudioObjectID(0)
         guard let uuid = createPrivateAudioTap(deviceUID == nil ? .stereoMixdown : .deviceStream,
                                                processes: objects as [NSNumber], deviceUID: deviceUID,
-                                               name: nil, muteBehavior: .mutedWhenTapped, id: &tap) else { return nil }
+                                               name: nil, muteBehavior: .mutedWhenTapped, id: &tap) else {
+            AppLog.warning(.audio,
+                           "audio_tap_create_failed mode=\(deviceUID == nil ? "stereoMixdown" : "deviceStream") processes=\(objects.count)",
+                           rateLimitKey: "tap-create:\(deviceUID == nil ? "mix" : "dev")",
+                           interval: 30)
+            return nil
+        }
         var asbd = AudioStreamBasicDescription()
         guard AppVolumeMixer.read(tap, kAudioTapPropertyFormat, &asbd),
               let format = MixerTapFormat(asbd),
               source == nil || format == source?.format else {
             AudioHardwareDestroyProcessTap(tap)
+            AppLog.warning(.audio,
+                           "audio_tap_format_rejected mode=\(deviceUID == nil ? "stereoMixdown" : "deviceStream")",
+                           rateLimitKey: "tap-format",
+                           interval: 30)
             return nil
         }
         return Capture(id: tap, uid: uuid.uuidString, format: format, source: source)

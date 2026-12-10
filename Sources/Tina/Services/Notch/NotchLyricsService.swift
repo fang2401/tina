@@ -134,6 +134,9 @@ final class NotchLyricsService: ObservableObject {
 
     private func finish(_ lyrics: NotchLyrics?, for track: NotchMusicIdentity, failed: Bool) {
         guard memory.replace(lyrics, for: track) else { return }
+        if failed {
+            AppLog.warning(.notch, "lyrics_lookup_failed", rateLimitKey: "lyrics-fail", interval: 60)
+        }
         settledAttempt = lyrics == nil ? (track, failed, Date().addingTimeInterval(failed ? 15 : 60)) : nil
         state = lyrics != nil ? .ready : failed ? .failed : .unavailable
     }

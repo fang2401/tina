@@ -307,6 +307,7 @@ final class SuperKeyService: ObservableObject {
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
+                AppLog.eventTapInstallFailed("super-key")
                 _ = clearEventTapThread()
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
@@ -364,6 +365,8 @@ final class SuperKeyService: ObservableObject {
                 mouseSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, mouseTap, 0)
                 CFRunLoopAddSource(runLoop, mouseSource, .commonModes)
                 CGEvent.tapEnable(tap: mouseTap, enable: true)
+            } else {
+                AppLog.eventTapInstallFailed("super-key-mouse")
             }
 
             DispatchQueue.main.async { [weak self] in self?.tapDidStart(tap) }

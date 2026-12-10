@@ -23,7 +23,12 @@ final class PortManagerService: ObservableObject {
         isRefreshing = true
         refreshFailed = false
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Self.snapshot()
+            let result = AppPerf.measure(.portManager, "snapshotPorts", thresholdMs: 1_500) {
+                Self.snapshot()
+            }
+            if result == nil {
+                AppLog.warning(.portManager, "port_snapshot_failed", rateLimitKey: "port-snap-fail", interval: 30)
+            }
             DispatchQueue.main.async {
                 if let result {
                     self.entries = result

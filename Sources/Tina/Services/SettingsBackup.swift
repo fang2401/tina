@@ -83,6 +83,7 @@ enum SettingsBackup {
             try MediaSupport.installStagedOutput(staged, at: target, replacingExisting: exists)
             return true
         } catch {
+            AppLog.error(.backup, "settings_backup_write_failed path=\(AppLog.redactedPath(url)) err=\(AppLog.errorSummary(error))")
             return false
         }
     }

@@ -92,7 +92,11 @@ final class QuitProtectionService: ObservableObject {
             guard !current.isActive else { return }
             stop()
         }
-        guard installTap() else { return }
+        guard installTap() else {
+            AppLog.warning(.quitProtection, "quit_protection_tap_start_failed",
+                           rateLimitKey: "qp-tap-fail", interval: 30)
+            return
+        }
         isRunning = true
         let frontmost = NSWorkspace.shared.frontmostApplication
         frontmostBundleIdentifier = frontmost?.bundleIdentifier
@@ -143,6 +147,7 @@ final class QuitProtectionService: ObservableObject {
             | CGEventMask(1 << CGEventType.keyUp.rawValue)
             | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
         let tap = EventTap(
+            label: "quit-protection",
             mask: mask,
             creation: tapCreation,
             onRearmRefused: { [weak self] in self?.tapWasRefused($0) },

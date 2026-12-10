@@ -777,6 +777,9 @@ final class SystemMonitor: ObservableObject {
         if forcePeripheralSample { peripheralSampleDue = false }
         queue.async { [weak self] in
             guard let self else { return }
+            var sampleSpan = AppPerf.begin(.systemMonitor, "sample", thresholdMs: 400,
+                                           context: "fg=\(foregroundSampling)")
+            defer { sampleSpan.end() }
             self.prepareIfNeeded(needSMC: plan.needSMC,
                                  needTemperature: plan.needTemperature,
                                  needFanSpeed: plan.needFanSpeed)

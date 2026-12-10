@@ -155,6 +155,7 @@ final class MouseClickDebounceService {
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
+                AppLog.eventTapInstallFailed("mouse-click-debounce")
                 finishEventTapThread()
                 return
             }
@@ -239,6 +240,7 @@ final class MouseClickDebounceService {
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            AppLog.eventTapDisabled("mouse-click-debounce", type: type)
             eventLock.withLock {
                 state.reset()
             }

@@ -175,6 +175,8 @@ enum SettingsBackupSupport {
         // When the last check ran and what it found belong to one Mac.
         DefaultsKey.appUpdatesLastCheck,
         DefaultsKey.appUpdatesLastCount,
+        // Diagnostic log verbosity is local troubleshooting state.
+        DefaultsKey.diagnosticsLogLevel,
         DefaultsKey.appUpdatesNotifiedIDs,
         DefaultsKey.cleanerLastAutoFreed,
         DefaultsKey.cleanerLastAutoFailed,

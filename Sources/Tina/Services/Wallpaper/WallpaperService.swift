@@ -297,6 +297,7 @@ final class WallpaperService: ObservableObject {
         do {
             try FileManager.default.startDownloadingUbiquitousItem(at: url)
         } catch {
+            AppLog.error(.wallpaper, "wallpaper_icloud_download_start_failed path=\(AppLog.redactedPath(url)) err=\(AppLog.errorSummary(error))")
             return false
         }
         let deadline = ContinuousClock.now + .seconds(60)

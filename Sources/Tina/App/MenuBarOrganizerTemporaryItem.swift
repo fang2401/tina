@@ -3,7 +3,6 @@
 
 import AppKit
 import ApplicationServices
-import OSLog
 
 /// Keeps a single user-selected status item visible while its native menu is open.
 @MainActor
@@ -11,7 +10,6 @@ final class MenuBarOrganizerTemporaryItem {
     typealias Items = MenuBarOrganizerFloatingItems
     enum Outcome { case completed, unavailable, cancelled, restoreFailed }
 
-    private static let log = Logger(subsystem: "com.tina.utils", category: "MenuBarFloatingBar")
     private var cancelled = false
     private var quitDeadline: ContinuousClock.Instant?
     private var releaseDrag: (() -> Void)?
@@ -55,7 +53,7 @@ final class MenuBarOrganizerTemporaryItem {
                 if pressed == .sent {
                     outcome = .completed
                     guard await waitForInterface(pid: item.pid, near: menuZone, baseline: baseline) else {
-                        Self.log.error("Cannot confirm that the status-item menu has closed")
+                        AppLog.error(.menuBarFloatingBar, "Cannot confirm that the status-item menu has closed")
                         return .restoreFailed
                     }
                 }
@@ -65,7 +63,7 @@ final class MenuBarOrganizerTemporaryItem {
         if await restore(item, section: section, neighbor: originalNeighbor, canRestore: canRestore) {
             return cancelled ? .cancelled : outcome
         }
-        Self.log.error("Could not restore status item from its temporary visible position")
+        AppLog.error(.menuBarFloatingBar, "Could not restore status item from its temporary visible position")
         return .restoreFailed
     }
 

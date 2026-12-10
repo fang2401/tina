@@ -102,9 +102,16 @@ enum ScreenshotCaptureEngine {
     static func captureAllDisplays(includePointer: Bool,
                                    hideTinaWindows: Bool,
                                    protectedWindowIDs: Set<CGWindowID>) async -> [CGDirectDisplayID: CGImage] {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(
-            false, onScreenWindowsOnly: true)
-        else { return [:] }
+        var span = AppPerf.begin(.quickTools, "captureAllDisplays", thresholdMs: 1_000)
+        defer { span.end() }
+        let content: SCShareableContent
+        do {
+            content = try await SCShareableContent.excludingDesktopWindows(
+                false, onScreenWindowsOnly: true)
+        } catch {
+            AppLog.error(.quickTools, "screenshot_shareable_content_failed err=\(AppLog.errorSummary(error))")
+            return [:]
+        }
         let ownWindows = await excludedOwnWindows(in: content,
                                             hideTinaWindows: hideTinaWindows,
                                             protectedWindowIDs: protectedWindowIDs)

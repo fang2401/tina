@@ -1420,6 +1420,7 @@ final class WindowLayoutService: ObservableObject {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ), let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            AppLog.eventTapInstallFailed("window-layout-pointer")
             // Keep an existing gesture alive when its replacement cannot be installed.
             // A disabled feature stops receiving events even if its old mask is broader.
             pointerTapDemand = registeredPointerDemand.intersection(demand)
@@ -1454,6 +1455,7 @@ final class WindowLayoutService: ObservableObject {
                                        type: CGEventType,
                                        event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            AppLog.eventTapDisabled("window-layout-pointer", type: type)
             if SessionActivity.shared.isActive, AXIsProcessTrusted(), let pointerTap {
                 CGEvent.tapEnable(tap: pointerTap, enable: true)
             } else {
@@ -1489,7 +1491,10 @@ final class WindowLayoutService: ObservableObject {
                 return service.observeDirectionalModifierEvent(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
+        ) else {
+            AppLog.eventTapInstallFailed("window-layout-directional-modifier")
+            return false
+        }
 
         directionalModifierTap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
@@ -1616,7 +1621,10 @@ final class WindowLayoutService: ObservableObject {
                 return service.observeDirectionalEvent(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
+        ) else {
+            AppLog.eventTapInstallFailed("window-layout-directional")
+            return false
+        }
 
         directionalTap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)

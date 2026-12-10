@@ -85,7 +85,10 @@ final class TypingSoundEventTap {
             return (port, source)
         }
         DispatchQueue.main.async { self.ready(self, resources == nil ? .unavailable : .started) }
-        guard let (port, source) = resources else { return }
+        guard let (port, source) = resources else {
+            if permitted { AppLog.eventTapInstallFailed("typing-sounds") }
+            return
+        }
         CFRunLoopRun()
         CFRunLoopRemoveSource(loop, source, .commonModes)
         CFMachPortInvalidate(port)

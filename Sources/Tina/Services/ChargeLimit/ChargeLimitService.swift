@@ -3,7 +3,6 @@
 
 import AppKit
 import Foundation
-import os
 import ServiceManagement
 
 /// Holds the user's charge limit while Tina runs. The limit itself lives in
@@ -25,8 +24,6 @@ final class ChargeLimitService: ObservableObject {
     @Published private(set) var error: ChargeLimitErrorCode?
     @Published private(set) var isWorking = false
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "ChargeLimit")
     private static let helperDefaultsKey = DefaultsKey.fanControlHelperVersion
 
     private var connection: NSXPCConnection?
@@ -121,7 +118,7 @@ final class ChargeLimitService: ObservableObject {
         } catch {
             isWorking = false
             refreshAccessState()
-            Self.log.error("Charge limit helper registration failed: \(error.localizedDescription, privacy: .public)")
+            AppLog.error(.chargeLimit, "Charge limit helper registration failed: \(AppLog.errorSummary(error))")
             if accessState == .enabled {
                 applyLimit()
             } else {

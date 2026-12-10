@@ -267,7 +267,7 @@ enum SelfUninstall {
     private static func resetTCC() -> Bool {
         let tcc = Shell.run("/usr/bin/tccutil", ["reset", "All", bundleID])
         if tcc.status != 0 {
-            NSLog("Tina TCC reset failed: %@", tcc.output)
+            AppLog.error(.uninstaller, "tcc_reset_failed status=\(tcc.status)")
         }
         return tcc.status == 0
     }
@@ -281,8 +281,10 @@ enum SelfUninstall {
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Preferences/\(id).plist")
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Saved Application State/\(id).savedState")
         // Clipboard images and any other app-owned data live here.
+        AppLog.shutdown()
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Application Support/\(id)")
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Caches/\(id)")
+        try? FileManager.default.removeItem(atPath: "\(home)/Library/Logs/\(id)")
         // URLSession writes these on our behalf whenever the app talks to the
         // network, so they exist without the app ever choosing the path.
         try? FileManager.default.removeItem(atPath: "\(home)/Library/HTTPStorages/\(id)")

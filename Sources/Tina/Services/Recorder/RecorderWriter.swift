@@ -4,7 +4,6 @@
 import AVFoundation
 import AppKit
 import CoreMedia
-import os.log
 import VideoToolbox
 
 /// Writes the master file a recording produces: the pixels exactly as they
@@ -20,8 +19,6 @@ final class RecorderWriter {
 
     private static let preparationQueue = DispatchQueue(label: "com.tina.recorder.prepare",
                                                          qos: .userInitiated)
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "recorder")
 
     /// Encoder discovery can wait for VideoToolbox. Keep it off the UI thread
     /// and return a fully prepared writer before any capture starts.
@@ -393,7 +390,7 @@ final class RecorderWriter {
     private func reportInvalidAudio(_ kind: RecorderCaptureEngine.Kind) {
         guard !loggedInvalidAudio else { return }
         loggedInvalidAudio = true
-        Self.log.error("Dropping invalid or unsupported recorder audio from \(String(describing: kind), privacy: .public)")
+        AppLog.error(.recorder, "Dropping invalid or unsupported recorder audio from \(String(describing: kind))")
     }
 
     /// Give the encoder consistent Float32 PCM, including integer and mono

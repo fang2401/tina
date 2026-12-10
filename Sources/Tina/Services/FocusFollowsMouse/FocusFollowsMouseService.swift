@@ -106,6 +106,10 @@ final class FocusFollowsMouseService {
     }
 
     private func finishEvaluation(_ evaluation: FocusFollowsMouseEvaluation, succeeded: Bool) {
+        if !succeeded {
+            AppLog.info(.mouse, "focus_follows_mouse_evaluation_failed",
+                        rateLimitKey: "ffm-fail", interval: 30)
+        }
         state.finishEvaluation(evaluation, succeeded: succeeded)
         startEvaluationTimerIfNeeded()
     }

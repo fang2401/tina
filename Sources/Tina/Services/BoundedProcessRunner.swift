@@ -99,7 +99,8 @@ enum BoundedProcessRunner {
         process.standardError = pipe
 
         defer { cancellation?.release(process) }
-        return collect(from: pipe, timeout: timeout, maxOutputBytes: maxOutputBytes) { finished in
+        return collect(commandName: URL(fileURLWithPath: path).lastPathComponent,
+                       from: pipe, timeout: timeout, maxOutputBytes: maxOutputBytes) { finished in
             // The child is watched through its termination handler. A blocking
             // `waitUntilExit()` has to be parked on a thread of its own, and the
             // timeout below makes `run` walk away from it while it still holds one
@@ -130,7 +131,8 @@ enum BoundedProcessRunner {
                                 maxOutputBytes: Int,
                                 environment: [String: String]? = nil) -> Result {
         let pipe = Pipe()
-        return collect(from: pipe, timeout: timeout, maxOutputBytes: maxOutputBytes) { finished in
+        return collect(commandName: URL(fileURLWithPath: path).lastPathComponent,
+                       from: pipe, timeout: timeout, maxOutputBytes: maxOutputBytes) { finished in
             // Only the child keeps the write end, so its exit reaches the reader as EOF.
             defer { try? pipe.fileHandleForWriting.close() }
             let pid = try spawnInNewSession(path, arguments, environment: environment,
@@ -161,10 +163,12 @@ enum BoundedProcessRunner {
 
     private static let exitQueue = DispatchQueue(label: "BoundedProcessRunner.exit")
 
-    private static func collect(from pipe: Pipe,
+    private static func collect(commandName: String,
+                                from pipe: Pipe,
                                 timeout: TimeInterval,
                                 maxOutputBytes: Int,
                                 launch: (DispatchSemaphore) throws -> BoundedChild) -> Result {
+        var span = AppPerf.begin(.process, "subprocess", thresholdMs: 1_500, context: "cmd=\(commandName)")
         let output = BoundedProcessOutput(limit: maxOutputBytes)
         let drained = DispatchSemaphore(value: 0)
         let reader = pipe.fileHandleForReading
@@ -186,15 +190,24 @@ enum BoundedProcessRunner {
         } catch {
             reader.readabilityHandler = nil
             try? reader.close()
+            span.end(extra: "cmd=\(commandName) launch_failed=true")
+            if !(error is CancellationError) {
+                AppLog.error(.process,
+                             "subprocess_launch_failed cmd=\(commandName) err=\(AppLog.errorSummary(error))",
+                             rateLimitKey: "launch:\(commandName)",
+                             interval: 30)
+            }
             return Result(status: -1, output: Data(), timedOut: false)
         }
 
         var didFinish = finished.wait(timeout: .now() + max(0, timeout)) == .success
         let timedOut = !didFinish
+        var killedHard = false
         if timedOut {
             child.terminate()
             didFinish = finished.wait(timeout: .now() + 0.5) == .success
             if !didFinish {
+                killedHard = true
                 kill(child.pid, SIGKILL)
                 _ = finished.wait(timeout: .now() + 0.5)
             }
@@ -207,7 +220,18 @@ enum BoundedProcessRunner {
         reader.readabilityHandler = nil
         try? reader.close()
 
-        return Result(status: timedOut ? -1 : child.status(),
+        let finalStatus = timedOut ? -1 : child.status()
+        let elapsedMs = span.end(extra: "cmd=\(commandName) status=\(finalStatus) timedOut=\(timedOut)")
+        if timedOut {
+            AppLog.warning(
+                .process,
+                "subprocess_timeout cmd=\(commandName) timeout=\(AppLog.formatMilliseconds(timeout)) elapsed=\(String(format: "%.1fms", locale: Locale(identifier: "en_US_POSIX"), elapsedMs)) sigkill=\(killedHard)",
+                rateLimitKey: "timeout:\(commandName)",
+                interval: 15
+            )
+        }
+
+        return Result(status: finalStatus,
                       output: output.value(),
                       timedOut: timedOut)
     }

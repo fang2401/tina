@@ -155,7 +155,12 @@ final class KillProcessService: ObservableObject {
         isRefreshing = true
         let grouped = groupRelated
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let rows = Self.snapshot(grouped: grouped)
+            let rows = AppPerf.measure(.killProcess, "snapshotProcesses", thresholdMs: 1_000) {
+                Self.snapshot(grouped: grouped)
+            }
+            if rows == nil {
+                AppLog.warning(.killProcess, "process_snapshot_failed", rateLimitKey: "ps-fail", interval: 30)
+            }
             DispatchQueue.main.async {
                 guard let self else {
                     completion?()

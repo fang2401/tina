@@ -243,6 +243,7 @@ rm -rf "$HOME/Library/Saved Application State/$BUNDLE.savedState"
 # here; the in-app uninstall takes them, so this path must not keep them.
 rm -rf "$HOME/Library/Application Support/$BUNDLE"
 rm -rf "$HOME/Library/Caches/$BUNDLE"
+rm -rf "$HOME/Library/Logs/$BUNDLE"
 # Written by URLSession on the app's behalf, so they exist without the app ever
 # naming the path; `defaults delete` does not reach them either.
 rm -rf "$HOME/Library/HTTPStorages/$BUNDLE" "$HOME/Library/HTTPStorages/$BUNDLE.binarycookies"

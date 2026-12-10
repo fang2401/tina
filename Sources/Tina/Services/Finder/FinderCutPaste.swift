@@ -217,6 +217,7 @@ final class FinderCutPaste: ObservableObject {
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
+                AppLog.eventTapInstallFailed("finder-cut-paste")
                 _ = clearEventTapThread()
                 return
             }

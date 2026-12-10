@@ -193,9 +193,15 @@ final class NotchMusicService: ObservableObject {
             if data.isEmpty { handle.readabilityHandler = nil }
             else { reader.append(data) }
         }
-        process.terminationHandler = { [weak self] _ in
+        process.terminationHandler = { [weak self] terminated in
+            let status = terminated.terminationStatus
+            let reason = terminated.terminationReason.rawValue
             DispatchQueue.main.async {
                 guard let self, self.generation == requested else { return }
+                AppLog.warning(.notch,
+                               "now_playing_adapter_exited status=\(status) reason=\(reason)",
+                               rateLimitKey: "np-exit",
+                               interval: 15)
                 self.connectionEnded()
             }
         }
@@ -208,6 +214,10 @@ final class NotchMusicService: ObservableObject {
             launchedAt = ProcessInfo.processInfo.systemUptime
             restoreSource()
         } catch {
+            AppLog.error(.notch,
+                         "now_playing_adapter_launch_failed err=\(AppLog.errorSummary(error))",
+                         rateLimitKey: "np-launch",
+                         interval: 30)
             output.fileHandleForReading.readabilityHandler = nil
             connectionEnded()
         }

@@ -469,6 +469,7 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate, @u
     }
 
     func captureEngine(_ engine: RecorderCaptureEngine, didStopWith failure: RecorderFailure) {
+        AppLog.error(.recorder, "recorder_capture_stopped_unexpectedly failure=\(String(describing: failure))")
         onUnexpectedStop?(failure)
     }
 

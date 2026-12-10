@@ -364,8 +364,6 @@ enum RecorderKeystrokeLabel {
 /// so the overlay is cleared the moment a password field takes it, rather
 /// than at the next key press that never arrives.
 final class RecorderKeystrokeSampler {
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "recorder")
     private let pauseClock: RecorderPauseClock
     private let style: RecorderKeystrokeStyle
     private let lock = NSLock()
@@ -394,7 +392,7 @@ final class RecorderKeystrokeSampler {
     func start() -> Bool {
         guard !isRunning else { return true }
         guard CGPreflightListenEventAccess() else {
-            Self.log.notice("Key overlay skipped: Input Monitoring is not granted")
+            AppLog.notice(.recorder, "Key overlay skipped: Input Monitoring is not granted")
             return false
         }
         let mask = CGEventMask(1) << CGEventType.keyDown.rawValue
@@ -419,7 +417,7 @@ final class RecorderKeystrokeSampler {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            Self.log.error("Key overlay skipped: macOS refused the event tap")
+            AppLog.error(.recorder, "Key overlay skipped: macOS refused the event tap")
             return false
         }
 

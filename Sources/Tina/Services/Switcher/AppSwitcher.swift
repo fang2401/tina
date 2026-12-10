@@ -531,6 +531,8 @@ final class AppSwitcher: ObservableObject {
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
+                AppLog.error(.eventTap, "tap_install_failed tap=app-switcher reason=port_creation_refused",
+                             rateLimitKey: "install:app-switcher", interval: 30)
                 finishEventTapThread(creationFailed: true)
                 return
             }

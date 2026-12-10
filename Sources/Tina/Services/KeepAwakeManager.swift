@@ -12,8 +12,6 @@ import os
 /// and the battery protection watchdog.
 final class KeepAwakeManager: ObservableObject {
     static let shared = KeepAwakeManager()
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "tina",
-                                    category: "keep-awake")
 
     enum EndReason { case manual, timer, battery, quit }
     enum SessionTrigger { case manual, launch, automation }
@@ -792,7 +790,7 @@ final class KeepAwakeManager: ObservableObject {
                 systemAssertion = id
                 hasSystemAssertion = true
             } else {
-                Self.log.error("Could not keep the Mac awake (IOKit status \(ok)).")
+                AppLog.error(.keepAwake, "Could not keep the Mac awake (IOKit status \(ok)).")
             }
         }
         let allowDisplaySleep = UserDefaults.standard.bool(
@@ -811,7 +809,7 @@ final class KeepAwakeManager: ObservableObject {
                 displayAssertion = id
                 hasDisplayAssertion = true
             } else {
-                Self.log.error("Could not keep the display awake (IOKit status \(ok)).")
+                AppLog.error(.keepAwake, "Could not keep the display awake (IOKit status \(ok)).")
             }
         }
         guard hasSystemAssertion, allowDisplaySleep || hasDisplayAssertion else {
@@ -1201,7 +1199,7 @@ final class KeepAwakeManager: ObservableObject {
             savedDisplayBrightness = save
             UserDefaults.standard.set(save, forKey: DefaultsKey.dimmedDisplaySavedBrightness)
             LidDisplayDimmer.setBrightness(0)
-            Self.log.log("lid closed: dimmed the built-in display, saved \(save)")
+            AppLog.notice(.keepAwake, "lid closed: dimmed the built-in display, saved \(save)")
         case .restore(let value):
             attemptDisplayRestore(value)
         case .none:
@@ -1220,7 +1218,7 @@ final class KeepAwakeManager: ObservableObject {
     /// finds the next real lid-open event to try again.
     private func attemptDisplayRestore(_ value: Double, attemptsLeft: Int = 6) {
         guard LidDisplayDimmer.setBrightness(value) else {
-            Self.log.log("restoring the built-in display to \(value) found no panel yet, \(attemptsLeft - 1) retries left")
+            AppLog.notice(.keepAwake, "restoring the built-in display to \(value) found no panel yet, \(attemptsLeft - 1) retries left")
             guard attemptsLeft > 1 else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.attemptDisplayRestore(value, attemptsLeft: attemptsLeft - 1)
@@ -1229,7 +1227,7 @@ final class KeepAwakeManager: ObservableObject {
         }
         savedDisplayBrightness = nil
         UserDefaults.standard.removeObject(forKey: DefaultsKey.dimmedDisplaySavedBrightness)
-        Self.log.log("restored the built-in display to \(value)")
+        AppLog.notice(.keepAwake, "restored the built-in display to \(value)")
         syncLidDimmingObserver()
     }
 

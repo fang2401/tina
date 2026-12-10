@@ -424,6 +424,7 @@ final class DiskImageInstallerService {
             alert.informativeText = String(format: strings.installedKeepingDownloadBodyFormat,
                                            candidate.displayName, folder)
         case let .failed(failure):
+            AppLog.error(.diskImageInstaller, "dmg_install_failed app=\(candidate.displayName) reason=\(String(describing: failure))")
             alert.alertStyle = .warning
             alert.messageText = strings.failedTitle
             switch failure {

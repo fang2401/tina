@@ -80,6 +80,7 @@ final class WindowMaximizer: ObservableObject {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            AppLog.eventTapInstallFailed("window-maximizer")
             isRunning = false
             return
         }

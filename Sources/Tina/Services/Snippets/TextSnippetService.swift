@@ -196,6 +196,7 @@ final class TextSnippetService {
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
+                AppLog.eventTapInstallFailed("text-snippets")
                 _ = clearEventTapThread()
                 return
             }

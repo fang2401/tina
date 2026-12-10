@@ -123,6 +123,8 @@ final class SmoothScrollService: ObservableObject {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
+            AppLog.error(.eventTap, "tap_install_failed tap=smooth-scroll reason=port_creation_refused retryUsed=\(tapCreationRetryUsed)",
+                         rateLimitKey: "install:smooth-scroll", interval: 30)
             MouseAppExceptions.shared.setSourceTracking(false, for: .smoothScroll)
             ScrollWheelHIDStage.shared.setWatching(false, for: .smoothScroll)
             isRunning = false

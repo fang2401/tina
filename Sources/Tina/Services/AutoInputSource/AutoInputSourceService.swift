@@ -104,6 +104,10 @@ final class AutoInputSourceService: ObservableObject {
     func refresh() {
         sources = Self.readOptions()
         currentSource = InputSourceSelection.currentReading()
+        if currentSource == nil {
+            AppLog.warning(.autoInputSource, "input_source_current_unavailable",
+                           rateLimitKey: "cur-src-nil", interval: 60)
+        }
         let pruned = AutoInputSourceSupport.pruned(lastSources,
                                                    enabledSourceIDs: Set(sources.map(\.id)))
         if pruned != lastSources {

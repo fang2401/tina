@@ -131,6 +131,8 @@ final class JunkCleaner: ObservableObject {
         let screenshots = attended ? Self.screenshotSearch() : nil
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var scanSpan = AppPerf.begin(.cleaner, "scan", thresholdMs: 5_000, context: "attended=\(attended)")
+            defer { scanSpan.end() }
             guard !cancellation.isCancelled else { return }
             let audioPluginIDs = Self.installedAudioPluginBundleIDs()
             let installedApps = Self.installedBundleIDs()
