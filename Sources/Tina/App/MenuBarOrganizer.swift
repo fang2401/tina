@@ -856,7 +856,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
                 }
             case .layoutUnavailable:
                 self.layoutNotice = .layoutUnavailable
-                AppLog.warning(.menuBarLayout, "organizer_layout_kept_open reason=layout_unavailable")
+                AppLog.warning(.menuBarLayout, "organizer_layout_failed reason=layout_unavailable")
                 if let restoreMode, restoreMode != .all, self.layout()?.canKeep(.all) == true {
                     self.setHiding(restoreMode, reason: "apply_saved_layout_unavailable_restore")
                 }
@@ -874,6 +874,10 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     private func scheduleAutoRestoreSavedLayout() {
         reloadSavedLayoutIfNeeded()
         guard !savedLayout.isEmpty else { return }
+        guard MenuBarOrganizerLayoutApplier.canMoveItems else {
+            AppLog.warning(.menuBarLayout, "organizer_layout_skipped reason=missing_permission trigger=auto_restore")
+            return
+        }
         layoutTask?.cancel()
         layoutTaskGeneration &+= 1
         let generation = layoutTaskGeneration
@@ -883,6 +887,10 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled, let self, self.layoutTaskGeneration == generation,
                   self.running, self.isEnabled, !self.savedLayout.isEmpty else { return }
+            guard MenuBarOrganizerLayoutApplier.canMoveItems else {
+                AppLog.warning(.menuBarLayout, "organizer_layout_skipped reason=missing_permission trigger=auto_restore")
+                return
+            }
             self.applySavedLayout(collapseIfHidden: true)
         }
     }

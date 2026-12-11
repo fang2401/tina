@@ -273,6 +273,11 @@ enum MenuBarOrganizerTests {
             suite.expect(Planner.hasValidDividers(in: dividers, ownerPID: ownerPID, hiddenDivider: 2,
                                                   alwaysHiddenDivider: 1, menuBar: menuBar) == (offset == 3),
                          "divider validation tolerates three points of vertical jitter but rejects four")
+            let blocker = win(99, x: 840, y: offset, pid: 101, owner: "Blocker")
+            suite.expect(Planner.isAlreadyPlaced(windows[4], leftOf: windows[1], in: [blocker],
+                                                  sectionBounds: 700...900, movingAwayIDs: [],
+                                                  requireAdjacent: true) == (offset == 4),
+                         "placement detects an intervening item within three points vertically")
         }
         suite.expect(Planner.verifySectionPlacement(
                          expectedBySection: [.visible: [windows[5], windows[6]], .hidden: [windows[4]], .alwaysHidden: [windows[3]]],
@@ -462,6 +467,9 @@ enum MenuBarOrganizerTests {
         let always = window(2, x: -1016, pid: organizerPID)
         let ordinary = window(3, x: -980)
         let next = window(4, x: -944)
+        suite.expect(section.hidden(in: [hidden, always, window(3, x: -980, y: 103),
+                                         window(4, x: -944, y: 104)]).map(\.id) == [3],
+                     "floating bar accepts three points of vertical jitter but rejects four")
         let excluded = [window(5, x: -1040), window(6, x: 1120, onScreen: true),
                         window(7, x: -980, y: 0), window(8, x: -980, pid: organizerPID),
                         window(9, x: -915), window(10, x: -1008)]
