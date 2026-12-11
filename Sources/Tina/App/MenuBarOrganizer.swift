@@ -43,7 +43,14 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     private let layoutApplier = MenuBarOrganizerLayoutApplier()
     private var layoutTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
+    private var topologyRestoreTask: Task<Void, Never>?
+    private var layoutTaskGeneration: UInt64 = 0
+    private var refreshTaskGeneration: UInt64 = 0
+    private var pendingLayoutRestoreMode: MenuBarOrganizerMode?
+    private var pendingTopologyRestoreMode: MenuBarOrganizerMode?
     private var lastStoredLayoutRaw: String?
+    private var appliedScreenFrames: [CGRect] = []
+    private var consecutiveValidationFailures = 0
 
     private struct FloatingRequest: Equatable {
         let displayID: CGDirectDisplayID
@@ -68,15 +75,13 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         center.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.showAll(reason: "screen_params_changed")
-                self?.syncWithPreferences()
+                self?.handleScreenParametersChanged()
             }
             .store(in: &observers)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.showAll(reason: "system_wake")
-                self?.syncWithPreferences()
+                self?.handleSystemWake()
             }
             .store(in: &observers)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
@@ -84,15 +89,13 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidSleepNotification))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.closeFloatingBar()
-                self?.temporaryItem?.cancelActivation()
+                self?.interruptActiveGestures()
             }
             .store(in: &observers)
         DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsLocked"))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.closeFloatingBar()
-                self?.temporaryItem?.cancelActivation()
+                self?.interruptActiveGestures()
             }
             .store(in: &observers)
         syncWithPreferences()
@@ -118,6 +121,14 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     }
 
     func showAll(reason: String = "manual", detail: String? = nil) {
+        topologyRestoreTask?.cancel()
+        topologyRestoreTask = nil
+        if reason != "screen_topology_changed" && reason != "system_wake" {
+            pendingTopologyRestoreMode = nil
+        }
+        if reason != "apply_saved_layout_expand" {
+            pendingLayoutRestoreMode = nil
+        }
         closeFloatingBar()
         if let temporaryItem {
             temporaryItem.cancelActivation()
@@ -283,7 +294,9 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
 
     private func pressFloatingItem(_ window: MenuBarOrganizerFloatingItems.Window, request: FloatingRequest) {
         closeFloatingBar()
-        guard temporaryItem == nil, makeFloatingRequest()?.1 == request else { toggleHidden(reason: "floating_press_changed"); return }
+        cancelLayoutApply()
+        guard temporaryItem == nil, !MenuBarOrganizerDragCoordinator.shared.isActive,
+              makeFloatingRequest()?.1 == request else { toggleHidden(reason: "floating_press_changed"); return }
         let item = MenuBarOrganizerTemporaryItem()
         temporaryItem = item
         Task { [weak self] in
@@ -302,10 +315,17 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             self.temporaryItem = nil
             self.syncWithPreferences()
             if outcome == .restoreFailed {
+                self.pendingTopologyRestoreMode = nil
                 self.showAll(reason: "temp_item_restore_failed")
                 self.issue = .placement
             } else if self.showAllAfterTemporaryItem {
+                let pendingTopology = self.pendingTopologyRestoreMode
                 self.showAll(reason: "temp_item_deferred_show_all")
+                if let pendingTopology, pendingTopology != .all {
+                    self.pendingTopologyRestoreMode = pendingTopology
+                    self.scheduleRestoreCollapsedMode(pendingTopology, delay: .milliseconds(500),
+                                                      reason: "screen_topology_restore")
+                }
             } else if outcome == .unavailable, self.mode == .normalHidden,
                       self.defaults.bool(forKey: DefaultsKey.menuBarOrganizerFloatingBar), self.finishTermination == nil {
                 self.toggleHidden(reason: "temp_item_unavailable_fallback")
@@ -335,6 +355,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         let completion = finishTermination
         finishTermination = nil
         temporaryItem?.flushPendingMouseUp()
+        MenuBarOrganizerDragCoordinator.shared.flushPendingMouseUp()
         completion?()
     }
 
@@ -358,33 +379,48 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         }
     }
 
+    private static func otherDisplayBounds(excluding displayID: CGDirectDisplayID) -> [CGRect] {
+        NSScreen.screens.compactMap { other in
+            guard let id = (other.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
+                  id != displayID else { return nil }
+            return CGDisplayBounds(id)
+        }
+    }
+
     private func makeFloatingRequest() -> (NSScreen, FloatingRequest)? {
         guard running, isEnabled, mode == .normalHidden, let layout = layout(), layout.canKeep(mode),
-              let controlWindow = control?.button?.window, controlWindow.windowNumber > 0, let anchor = control?.button?.window?.frame,
+              let controlWindow = control?.button?.window,
+              let controlID = MenuBarOrganizerLayout.validWindowID(controlWindow.windowNumber),
+              let anchor = control?.button?.window?.frame,
               let screen = controlWindow.screen ?? NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) }),
               let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
-              let hiddenID = hiddenDivider?.button?.window?.windowNumber, hiddenID > 0,
-              let alwaysID = alwaysHiddenDivider?.button?.window?.windowNumber, alwaysID > 0 else { return nil }
+              let hiddenID = MenuBarOrganizerLayout.validWindowID(hiddenDivider?.button?.window?.windowNumber),
+              let alwaysID = MenuBarOrganizerLayout.validWindowID(alwaysHiddenDivider?.button?.window?.windowNumber) else { return nil }
         let display = CGDisplayBounds(displayID)
         // Quartz can report offscreen status windows from multiple bars on the same
         // row. Without unique ownership, keep the native organizer available.
-        guard !NSScreen.screens.contains(where: { other in
-            guard let id = (other.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
-                  id != displayID else { return false }
-            return abs(CGDisplayBounds(id).minY - display.minY) <= layout.area.height
-        }) else { return nil }
+        guard MenuBarOrganizerLayout.hasUniqueMenuBarRow(
+            for: display, barHeight: layout.area.height,
+            otherDisplayBounds: Self.otherDisplayBounds(excluding: displayID)
+        ) else { return nil }
         let bar = CGRect(x: display.minX, y: display.minY + screen.frame.maxY - anchor.maxY,
                          width: display.width, height: anchor.height)
-        let section = MenuBarOrganizerFloatingItems.Section(hiddenDivider: CGWindowID(hiddenID),
-            alwaysHiddenDivider: CGWindowID(alwaysID), menuBar: bar, ownerPID: getpid())
+        let section = MenuBarOrganizerFloatingItems.Section(hiddenDivider: hiddenID,
+            alwaysHiddenDivider: alwaysID, menuBar: bar, ownerPID: getpid())
         let right = layout.area
         let rightArea = CGRect(x: display.minX + right.minX - screen.frame.minX, y: bar.minY - 2,
                                width: right.width, height: max(bar.height, right.height) + 4)
-        return (screen, FloatingRequest(displayID: displayID, anchor: anchor, controlID: CGWindowID(controlWindow.windowNumber),
+        return (screen, FloatingRequest(displayID: displayID, anchor: anchor, controlID: controlID,
                                         rightArea: rightArea, displayBounds: display, section: section))
     }
 
     private func setHiding(_ nextMode: MenuBarOrganizerMode, reason: String) {
+        topologyRestoreTask?.cancel()
+        topologyRestoreTask = nil
+        pendingTopologyRestoreMode = nil
+        if reason.hasPrefix("user_") {
+            pendingLayoutRestoreMode = nil
+        }
         closeFloatingBar()
         guard running, isEnabled, temporaryItem == nil, mode != nextMode else { return }
         let current = layoutWithDiagnostic()
@@ -400,13 +436,16 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
 
     private func apply(_ newMode: MenuBarOrganizerMode, reason: String, detail: String? = nil) {
         let previous = mode
-        let width = newMode == .all ? 0 : MenuBarOrganizerLayout.hidingWidth(screenWidths: NSScreen.screens.map { $0.frame.width })
+        let screenFrames = NSScreen.screens.map(\.frame)
+        let width = newMode == .all ? 0 : MenuBarOrganizerLayout.hidingWidth(screenWidths: screenFrames.map(\.width))
         hiddenDivider?.length = newMode == .normalHidden ? width : Self.dividerWidth
         alwaysHiddenDivider?.length = newMode == .alwaysHidden ? width : Self.dividerWidth
         mode = newMode
+        appliedScreenFrames = screenFrames
+        consecutiveValidationFailures = 0
         if previous != newMode {
             let suffix = detail.map { " \($0)" } ?? ""
-            let line = "organizer_mode_changed from=\(previous.logName) to=\(newMode.logName) reason=\(reason) screens=\(NSScreen.screens.count)\(suffix)"
+            let line = "organizer_mode_changed from=\(previous.logName) to=\(newMode.logName) reason=\(reason) screens=\(screenFrames.count)\(suffix)"
             if newMode == .all && !reason.hasPrefix("user_") && reason != "organizer_stop" && reason != "organizer_disable" {
                 AppLog.warning(.menubar, line)
             } else {
@@ -423,6 +462,78 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         safetyTimer = timer
+    }
+
+    private func handleScreenParametersChanged() {
+        guard running else { return }
+        let currentFrames = NSScreen.screens.map(\.frame)
+        let topologyChanged = MenuBarOrganizerLayout.screenTopologyChanged(from: appliedScreenFrames, to: currentFrames)
+        guard mode != .all else {
+            appliedScreenFrames = currentFrames
+            if topologyChanged {
+                cancelLayoutApply()
+            }
+            if let pendingMode = pendingTopologyRestoreMode, pendingMode != .all {
+                // Debounce rapid multi-event monitor attach/detach notifications.
+                scheduleRestoreCollapsedMode(pendingMode, delay: .milliseconds(500), reason: "screen_topology_restore")
+            }
+            syncWithPreferences()
+            return
+        }
+        // Only a real display topology change (count, origin, or resolution)
+        // invalidates `hidingWidth`. Dock/visibleFrame changes triggered when
+        // another app launches or quits leave the menu bar intact.
+        guard topologyChanged else {
+            if floatingRequest != nil { closeFloatingBar() }
+            AppLog.info(.menubar,
+                        "organizer_screen_params_ignored reason=topology_unchanged mode=\(mode.logName) screens=\(currentFrames.count)",
+                        rateLimitKey: "screen-params-unchanged",
+                        interval: 30)
+            syncWithPreferences()
+            return
+        }
+        cancelLayoutApply()
+        let previousMode = mode
+        pendingTopologyRestoreMode = previousMode
+        showAll(reason: "screen_topology_changed")
+        appliedScreenFrames = currentFrames
+        syncWithPreferences()
+        if temporaryItem == nil {
+            scheduleRestoreCollapsedMode(previousMode, delay: .milliseconds(500), reason: "screen_topology_restore")
+        }
+    }
+
+    private func handleSystemWake() {
+        guard running else { return }
+        cancelLayoutApply()
+        let previousMode = mode
+        guard previousMode != .all else {
+            if let pendingMode = pendingTopologyRestoreMode, pendingMode != .all {
+                scheduleRestoreCollapsedMode(pendingMode, delay: .milliseconds(800), reason: "system_wake_restore")
+            }
+            syncWithPreferences()
+            return
+        }
+        pendingTopologyRestoreMode = previousMode
+        showAll(reason: "system_wake")
+        syncWithPreferences()
+        if temporaryItem == nil {
+            scheduleRestoreCollapsedMode(previousMode, delay: .milliseconds(800), reason: "system_wake_restore")
+        }
+    }
+
+    private func scheduleRestoreCollapsedMode(_ targetMode: MenuBarOrganizerMode,
+                                              delay: Duration,
+                                              reason: String) {
+        topologyRestoreTask?.cancel()
+        topologyRestoreTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self,
+                  self.running, self.isEnabled, self.temporaryItem == nil,
+                  self.mode == .all, self.layout()?.canKeep(.all) == true else { return }
+            self.pendingTopologyRestoreMode = nil
+            self.setHiding(targetMode, reason: reason)
+        }
     }
 
     private func updateLabels() {
@@ -445,6 +556,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         if let controlFrame = control?.button?.window?.frame,
            MenuBarOrganizerLayout.isMenuBarSlidOffTop(control: controlFrame,
                                                       screens: NSScreen.screens.map(\.frame)) {
+            consecutiveValidationFailures = 0
             if floatingRequest != nil { closeFloatingBar() }
             AppLog.info(.menubar,
                         "organizer_validate_deferred reason=menu_bar_slid_off_top control=\(Int(controlFrame.minX)),\(Int(controlFrame.minY)) \(Int(controlFrame.width))x\(Int(controlFrame.height))",
@@ -453,17 +565,30 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             return
         }
         let current = layoutWithDiagnostic()
+        let failureDetail: String?
         if let currentLayout = current.layout {
             if let failure = currentLayout.failureReason(for: mode) {
-                restoreForPlacement(trigger: "safety_validate_failed",
-                                    detail: "check=\(failure) \(currentLayout.diagnosticSummary)")
-                return
+                failureDetail = "check=\(failure) \(currentLayout.diagnosticSummary)"
+            } else {
+                failureDetail = nil
             }
         } else {
-            restoreForPlacement(trigger: "safety_validate_failed",
-                                detail: "check=\(current.nilReason ?? "layout_nil")")
+            failureDetail = "check=\(current.nilReason ?? "layout_nil")"
+        }
+        if let failureDetail {
+            consecutiveValidationFailures += 1
+            if consecutiveValidationFailures < 2 {
+                AppLog.info(.menubar,
+                            "organizer_validate_transient_failure attempt=\(consecutiveValidationFailures) \(failureDetail)",
+                            rateLimitKey: "validate-transient",
+                            interval: 15)
+                return
+            }
+            consecutiveValidationFailures = 0
+            restoreForPlacement(trigger: "safety_validate_failed", detail: failureDetail)
             return
         }
+        consecutiveValidationFailures = 0
         if let request = floatingRequest, makeFloatingRequest()?.1 != request || !MenuBarOrganizerFloatingItems.allowed {
             closeFloatingBar()
         }
@@ -492,13 +617,14 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     }
 
     private func layoutWithDiagnostic() -> (layout: MenuBarOrganizerLayout?, nilReason: String?) {
-        guard let controlFrame = control?.button?.window?.frame else {
+        guard let controlWindow = control?.button?.window else {
             return (nil, "control_window_nil")
         }
+        let controlFrame = controlWindow.frame
         guard let dividerFrame = hiddenDivider?.button?.window?.frame else {
             return (nil, "hidden_divider_window_nil")
         }
-        guard let screen = NSScreen.screens.first(where: {
+        guard let screen = controlWindow.screen ?? NSScreen.screens.first(where: {
             $0.frame.contains(NSPoint(x: controlFrame.midX, y: controlFrame.midY))
         }) else {
             let screens = NSScreen.screens.map {
@@ -513,11 +639,13 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         } else {
             protectedFrame = nil
         }
-        // The status-item window can extend slightly below the visible strip.
-        // On a notched display, still constrain slots to the right of the notch.
-        let area = screen.auxiliaryTopRightArea ?? CGRect(
+        // The status-item window can extend slightly below or above the visible
+        // strip during AppKit redraws. On a notched display, still constrain
+        // slots to the right of the notch.
+        let baseArea = screen.auxiliaryTopRightArea ?? CGRect(
             x: screen.frame.minX, y: screen.frame.maxY - NSStatusBar.system.thickness - 2,
             width: screen.frame.width, height: NSStatusBar.system.thickness + 2)
+        let area = MenuBarOrganizerLayout.areaWithVerticalTolerance(baseArea, topTolerance: 6)
         let built = MenuBarOrganizerLayout(area: area, displayMinX: screen.frame.minX,
                                            control: controlFrame, hiddenDivider: dividerFrame,
                                            alwaysHiddenDivider: alwaysHiddenDivider?.button?.window?.frame,
@@ -535,15 +663,25 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         }
         reloadSavedLayoutIfNeeded()
         refreshTask?.cancel()
+        refreshTaskGeneration &+= 1
+        let generation = refreshTaskGeneration
+        let startFrames = NSScreen.screens.map(\.frame)
         isRefreshingLayout = true
         refreshTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.isRefreshingLayout = false }
+            defer {
+                if self.refreshTaskGeneration == generation {
+                    self.isRefreshingLayout = false
+                }
+            }
             guard let anchors = self.makeLayoutAnchors(),
                   let capture = await MenuBarOrganizerLayoutApplier.captureLive(anchors: anchors,
                                                                                  captureWindowImages: true),
-                  !Task.isCancelled else {
-                self.populateOfflinePreviews(for: self.savedLayout)
+                  !Task.isCancelled, self.refreshTaskGeneration == generation,
+                  !MenuBarOrganizerLayout.screenTopologyChanged(from: startFrames, to: NSScreen.screens.map(\.frame)) else {
+                if self.refreshTaskGeneration == generation {
+                    self.populateOfflinePreviews(for: self.savedLayout)
+                }
                 return
             }
             let liveIDs = Set(capture.classified.map(\.saved.id))
@@ -568,16 +706,26 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     func syncLayoutFromMenuBar() {
         guard running, isEnabled else { return }
         refreshTask?.cancel()
+        refreshTaskGeneration &+= 1
+        let generation = refreshTaskGeneration
+        let startFrames = NSScreen.screens.map(\.frame)
         isRefreshingLayout = true
         layoutNotice = nil
         refreshTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.isRefreshingLayout = false }
+            defer {
+                if self.refreshTaskGeneration == generation {
+                    self.isRefreshingLayout = false
+                }
+            }
             guard let anchors = self.makeLayoutAnchors(),
                   let capture = await MenuBarOrganizerLayoutApplier.captureLive(anchors: anchors,
                                                                                  captureWindowImages: true),
-                  !Task.isCancelled else {
-                self.layoutNotice = .layoutUnavailable
+                  !Task.isCancelled, self.refreshTaskGeneration == generation,
+                  !MenuBarOrganizerLayout.screenTopologyChanged(from: startFrames, to: NSScreen.screens.map(\.frame)) else {
+                if self.refreshTaskGeneration == generation && !Task.isCancelled {
+                    self.layoutNotice = .layoutUnavailable
+                }
                 return
             }
             let merged = self.savedLayout.mergingLiveSnapshot(capture.snapshot)
@@ -621,9 +769,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     }
 
     func clearSavedLayout() {
-        layoutTask?.cancel()
-        layoutTask = nil
-        isApplyingLayout = false
+        cancelLayoutApply()
         layoutNotice = nil
         persistLayout(MenuBarOrganizerSavedLayout())
         refreshLayoutEditor()
@@ -635,41 +781,77 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             layoutNotice = .missingPermission
             return
         }
+        guard temporaryItem == nil, Self.isInteractiveSession else {
+            layoutNotice = .layoutUnavailable
+            return
+        }
+        // Preserve the user's collapsed mode across rapid consecutive edits so
+        // cancelling an in-flight apply while expanded never leaves the bar open.
+        if pendingLayoutRestoreMode == nil && mode != .all {
+            pendingLayoutRestoreMode = mode
+        }
         layoutTask?.cancel()
+        layoutApplier.flushPendingMouseUp()
+        layoutTaskGeneration &+= 1
+        let generation = layoutTaskGeneration
         isApplyingLayout = true
         layoutNotice = nil
         let target = savedLayout
         layoutTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.isApplyingLayout = false }
-            let previousMode = self.mode
-            if previousMode != .all {
+            defer {
+                if self.layoutTaskGeneration == generation {
+                    self.isApplyingLayout = false
+                }
+            }
+            if self.mode != .all {
                 self.showAll(reason: "apply_saved_layout_expand")
                 try? await Task.sleep(for: .milliseconds(200))
             }
-            guard !Task.isCancelled, self.running, self.isEnabled else { return }
+            guard !Task.isCancelled, self.layoutTaskGeneration == generation,
+                  self.running, self.isEnabled, self.temporaryItem == nil else { return }
             guard let anchors = self.makeLayoutAnchors() else {
                 self.layoutNotice = .layoutUnavailable
+                if let restoreMode = self.pendingLayoutRestoreMode, self.layout()?.canKeep(.all) == true {
+                    self.pendingLayoutRestoreMode = nil
+                    self.setHiding(restoreMode, reason: "apply_saved_layout_unavailable_restore")
+                }
                 return
             }
-            let outcome = await self.layoutApplier.apply(desired: target, anchors: anchors)
-            guard !Task.isCancelled else { return }
+            let outcome = await self.layoutApplier.apply(desired: target, anchors: anchors, isInteractive: { [weak self] in
+                guard let self else { return false }
+                return self.running && self.isEnabled && self.temporaryItem == nil
+                    && self.layoutTaskGeneration == generation
+                    && Self.isInteractiveSession
+                    && Self.displayIsPresent(anchors.displayID)
+            })
+            guard !Task.isCancelled, self.layoutTaskGeneration == generation else { return }
+            let restoreMode = self.pendingLayoutRestoreMode
+            self.pendingLayoutRestoreMode = nil
             switch outcome {
             case .applied:
                 self.layoutNotice = nil
+                if let restoreMode, restoreMode != .all {
+                    self.setHiding(restoreMode, reason: "apply_saved_layout_restore")
+                } else if collapseIfHidden, target.hasHiddenItems, self.layout()?.canKeep(.all) == true {
+                    self.setHiding(.normalHidden, reason: "apply_saved_layout_auto_collapse")
+                }
             case .missingPermission:
                 self.layoutNotice = .missingPermission
+                if let restoreMode, restoreMode != .all, self.layout()?.canKeep(.all) == true {
+                    self.setHiding(restoreMode, reason: "apply_saved_layout_permission_restore")
+                }
             case .layoutUnavailable:
                 self.layoutNotice = .layoutUnavailable
+                if let restoreMode, restoreMode != .all, self.layout()?.canKeep(.all) == true {
+                    self.setHiding(restoreMode, reason: "apply_saved_layout_unavailable_restore")
+                }
             case .partial:
                 self.layoutNotice = .partialApply
+                AppLog.notice(.menuBarLayout,
+                              "organizer_layout_kept_open reason=partial_apply hadRestoreMode=\(restoreMode != nil)")
             case .cancelled:
                 return
-            }
-            if previousMode != .all {
-                self.setHiding(previousMode, reason: "apply_saved_layout_restore")
-            } else if collapseIfHidden, target.hasHiddenItems, self.layout()?.canKeep(.all) == true {
-                self.setHiding(.normalHidden, reason: "apply_saved_layout_auto_collapse")
             }
             self.refreshLayoutEditor()
         }
@@ -679,11 +861,14 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         reloadSavedLayoutIfNeeded()
         guard !savedLayout.isEmpty, MenuBarOrganizerLayoutApplier.canMoveItems else { return }
         layoutTask?.cancel()
+        layoutTaskGeneration &+= 1
+        let generation = layoutTaskGeneration
         layoutTask = Task { [weak self] in
             // Wait for AppKit to settle the freshly installed dividers before
             // moving items relative to them.
             try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled, let self, self.running, self.isEnabled, !self.savedLayout.isEmpty else { return }
+            guard !Task.isCancelled, let self, self.layoutTaskGeneration == generation,
+                  self.running, self.isEnabled, !self.savedLayout.isEmpty else { return }
             self.applySavedLayout(collapseIfHidden: true)
         }
     }
@@ -696,7 +881,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         let classified = MenuBarOrganizerLayoutPlanner.classify(
             windows: windows, bundleIDs: bundles, ownerPID: anchors.ownerPID,
             hiddenDivider: anchors.hiddenDivider, alwaysHiddenDivider: anchors.alwaysHiddenDivider,
-            menuBar: anchors.menuBar
+            menuBar: anchors.menuBar, allowOffscreenLeft: anchors.hasUniqueMenuBarRow
         )
         guard !classified.isEmpty else { return }
         let snapshot = MenuBarOrganizerLayoutPlanner.snapshot(from: classified)
@@ -704,13 +889,30 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         persistLayout(merged)
     }
 
-    private func cancelLayoutWork() {
+    private func interruptActiveGestures() {
+        closeFloatingBar()
+        temporaryItem?.cancelActivation()
+        cancelLayoutApply()
+    }
+
+    private func cancelLayoutApply() {
+        layoutTaskGeneration &+= 1
         layoutTask?.cancel()
         layoutTask = nil
-        refreshTask?.cancel()
-        refreshTask = nil
+        pendingLayoutRestoreMode = nil
         layoutApplier.flushPendingMouseUp()
         isApplyingLayout = false
+    }
+
+    private func cancelLayoutWork() {
+        cancelLayoutApply()
+        refreshTaskGeneration &+= 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        topologyRestoreTask?.cancel()
+        topologyRestoreTask = nil
+        pendingTopologyRestoreMode = nil
+        MenuBarOrganizerDragCoordinator.shared.flushPendingMouseUp()
         isRefreshingLayout = false
     }
 
@@ -748,27 +950,33 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
 
     private func makeLayoutAnchors() -> MenuBarOrganizerLayoutApplier.Anchors? {
         guard running, isEnabled,
-              let controlWindow = control?.button?.window, controlWindow.windowNumber > 0,
+              let controlWindow = control?.button?.window,
+              let controlID = MenuBarOrganizerLayout.validWindowID(controlWindow.windowNumber),
               let anchor = control?.button?.window?.frame,
               let screen = controlWindow.screen ?? NSScreen.screens.first(where: {
                   $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY))
               }),
               let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
-              let hiddenID = hiddenDivider?.button?.window?.windowNumber, hiddenID > 0,
-              let alwaysID = alwaysHiddenDivider?.button?.window?.windowNumber, alwaysID > 0 else {
+              let hiddenID = MenuBarOrganizerLayout.validWindowID(hiddenDivider?.button?.window?.windowNumber),
+              let alwaysID = MenuBarOrganizerLayout.validWindowID(alwaysHiddenDivider?.button?.window?.windowNumber) else {
             return nil
         }
         let display = CGDisplayBounds(displayID)
+        let hasUniqueRow = MenuBarOrganizerLayout.hasUniqueMenuBarRow(
+            for: display, barHeight: anchor.height,
+            otherDisplayBounds: Self.otherDisplayBounds(excluding: displayID)
+        )
         let bar = CGRect(x: display.minX, y: display.minY + screen.frame.maxY - anchor.maxY,
                          width: display.width, height: anchor.height)
         return MenuBarOrganizerLayoutApplier.Anchors(
             displayID: displayID,
-            control: CGWindowID(controlWindow.windowNumber),
-            hiddenDivider: CGWindowID(hiddenID),
-            alwaysHiddenDivider: CGWindowID(alwaysID),
+            control: controlID,
+            hiddenDivider: hiddenID,
+            alwaysHiddenDivider: alwaysID,
             menuBar: bar,
             ownerPID: getpid(),
-            scale: screen.backingScaleFactor
+            scale: screen.backingScaleFactor,
+            hasUniqueMenuBarRow: hasUniqueRow
         )
     }
 }

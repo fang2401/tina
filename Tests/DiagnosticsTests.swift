@@ -193,6 +193,11 @@ enum DiagnosticsTests {
             let logText = (try? String(contentsOf: store.activeFileURL, encoding: .utf8)) ?? ""
             suite.expect(!logText.contains("fastCheck") && logText.contains("slow_op=slowCheck") && logText.contains("tag=unit"),
                          "only slow operations should emit warning log lines to disk")
+
+            var asyncSpan = AppPerf.begin(.update, "asyncCheck", thresholdMs: 5_000, tracksMainOperation: false)
+            suite.expect(AppPerf.currentMainOperation == nil,
+                         "async spans opting out of main-operation tracking must not stamp watchdog breadcrumbs")
+            asyncSpan.end()
         }
 
         suite.run("diagnosticsLogLevel excluded from portable settings backup") {
