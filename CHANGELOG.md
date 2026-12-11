@@ -42,6 +42,12 @@ here before the version in `Resources/Info.plist` is bumped.
 - Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range, and Run Again uses the files shown there. Thanks to @xandev641.
 - A resting Dynamic Island lets menu bar items receive their clicks and drags, including on displays that show a copy of the island. Thanks to @qfmmx.
 
+## [3.17.4] - 2026-12-11
+
+### Fixed
+- Menu Bar Organizer stays collapsed when other apps restart or resize the Dock without changing physical displays, tolerates minor upward status-item jitter, and automatically re-collapses after real display topology changes or system wake.
+- Hardened Menu Bar Organizer safety and layout reliability: guarded window ID conversions against integer overflow, serialized native drag gestures with guaranteed cleanup on lock/sleep/Space changes, prevented multi-item apps like Control Center from colliding or losing offline items, added post-apply placement verification and multi-display scoping, improved slow popover tracking, and stopped async update checks from lingering in main-thread watchdog breadcrumbs.
+
 ## [3.17.3] - 2026-12-11
 
 ### Fixed

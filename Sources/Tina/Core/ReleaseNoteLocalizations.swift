@@ -52,6 +52,10 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.17.4
+        "Menu Bar Organizer stays collapsed when other apps restart or resize the Dock without changing physical displays, tolerates minor upward status-item jitter, and automatically re-collapses after real display topology changes or system wake.": "修复其他应用重启或 Dock 尺寸变化触发屏幕参数通知以及状态栏图标轻微上移抖动导致菜单栏整理器自动展开的问题，并在真实显示器拓扑变更或系统唤醒后自动恢复折叠。",
+        "Hardened Menu Bar Organizer safety and layout reliability: guarded window ID conversions against integer overflow, serialized native drag gestures with guaranteed cleanup on lock/sleep/Space changes, prevented multi-item apps like Control Center from colliding or losing offline items, added post-apply placement verification and multi-display scoping, improved slow popover tracking, and stopped async update checks from lingering in main-thread watchdog breadcrumbs.": "全面加固菜单栏整理器安全性与布局可靠性：防止窗口编号整数溢出崩溃、统一串行化原生拖拽并在锁屏/休眠/切 Space 时自动清理、修复控制中心等多图标应用串项与离线项丢失、补充应用后整体复核与双屏归属隔离、优化慢弹窗识别与回位，并避免异步更新检查残留主线程卡顿归因。",
+
         // 3.17.3
         "Menu Bar Organizer stays collapsed when macOS hides the menu bar in full screen or auto-hide mode instead of misreading the off-top control window as broken placement and unfolding.": "修复全屏或自动隐藏菜单栏时菜单栏整理器将上滑收起的图标误判为布局异常并自动展开的问题。",
         "Eliminated false-positive main-thread hang warnings during native menu, drag, and modal panel tracking, and removed redundant post-launch feature sync passes caused by asynchronous initial permission seeding.": "消除打开原生菜单、拖拽或模态窗口时的主线程卡顿误报，并同步初始化启动权限状态以消除启动后的重复全量功能同步。",
@@ -246,6 +250,10 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.17.4
+        "Menu Bar Organizer stays collapsed when other apps restart or resize the Dock without changing physical displays, tolerates minor upward status-item jitter, and automatically re-collapses after real display topology changes or system wake.": "修復其他應用程式重啟或 Dock 尺寸變化觸發螢幕參數通知以及狀態列圖示輕微上移抖動導致選單列整理器自動展開的問題，並在真實顯示器拓撲變更或系統喚醒後自動恢復收合。",
+        "Hardened Menu Bar Organizer safety and layout reliability: guarded window ID conversions against integer overflow, serialized native drag gestures with guaranteed cleanup on lock/sleep/Space changes, prevented multi-item apps like Control Center from colliding or losing offline items, added post-apply placement verification and multi-display scoping, improved slow popover tracking, and stopped async update checks from lingering in main-thread watchdog breadcrumbs.": "全面強化選單列整理器安全性與版面可靠性：防止視窗編號整數溢位當機、統一序列執行原生拖曳並在鎖定螢幕/休眠/切換 Space 時自動清理、修復控制中心等多圖示應用程式串項與離線項目遺失、補齊套用後整體複核與雙螢幕歸屬隔離、最佳化慢速彈窗辨識與復位，並避免非同步更新檢查殘留主執行緒卡頓歸因。",
+
         // 3.17.3
         "Menu Bar Organizer stays collapsed when macOS hides the menu bar in full screen or auto-hide mode instead of misreading the off-top control window as broken placement and unfolding.": "修復全螢幕或自動隱藏選單列時，選單列整理器將上滑收起的圖示誤判為版面異常並自動展開的問題。",
         "Eliminated false-positive main-thread hang warnings during native menu, drag, and modal panel tracking, and removed redundant post-launch feature sync passes caused by asynchronous initial permission seeding.": "消除開啟原生選單、拖曳或模態視窗時的主執行緒卡頓誤報，並同步初始化啟動權限狀態以消除啟動後的重複全量功能同步。",
