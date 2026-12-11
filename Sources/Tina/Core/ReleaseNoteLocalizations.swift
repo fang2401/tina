@@ -52,6 +52,10 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.17.3
+        "Menu Bar Organizer stays collapsed when macOS hides the menu bar in full screen or auto-hide mode instead of misreading the off-top control window as broken placement and unfolding.": "修复全屏或自动隐藏菜单栏时菜单栏整理器将上滑收起的图标误判为布局异常并自动展开的问题。",
+        "Eliminated false-positive main-thread hang warnings during native menu, drag, and modal panel tracking, and removed redundant post-launch feature sync passes caused by asynchronous initial permission seeding.": "消除打开原生菜单、拖拽或模态窗口时的主线程卡顿误报，并同步初始化启动权限状态以消除启动后的重复全量功能同步。",
+
         // 3.17.2
         "Added local owner-only rolling diagnostic logs (~/Library/Logs/<bundle id>/) with gzip rotation, 7-day / 10 MB auto-pruning, unified performance tracing, zero-idle main-thread hitch monitoring, and Menu Bar Organizer expansion reason logging.": "新增仅当前用户可读的本地滚动诊断日志（~/Library/Logs/<bundle id>/），支持分级限频、gzip 自动压缩轮转、7 天 / 10 MB 自动清理、统一性能追踪、零空转主线程卡顿监控以及菜单栏整理器自动展开原因日志。",
 
@@ -242,6 +246,10 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.17.3
+        "Menu Bar Organizer stays collapsed when macOS hides the menu bar in full screen or auto-hide mode instead of misreading the off-top control window as broken placement and unfolding.": "修復全螢幕或自動隱藏選單列時，選單列整理器將上滑收起的圖示誤判為版面異常並自動展開的問題。",
+        "Eliminated false-positive main-thread hang warnings during native menu, drag, and modal panel tracking, and removed redundant post-launch feature sync passes caused by asynchronous initial permission seeding.": "消除開啟原生選單、拖曳或模態視窗時的主執行緒卡頓誤報，並同步初始化啟動權限狀態以消除啟動後的重複全量功能同步。",
+
         // 3.17.2
         "Added local owner-only rolling diagnostic logs (~/Library/Logs/<bundle id>/) with gzip rotation, 7-day / 10 MB auto-pruning, unified performance tracing, zero-idle main-thread hitch monitoring, and Menu Bar Organizer expansion reason logging.": "新增僅目前使用者可讀的本機滾動診斷日誌（~/Library/Logs/<bundle id>/），支援分級限頻、gzip 自動壓縮輪轉、7 天 / 10 MB 自動清理、統一效能追蹤、零空轉主執行緒卡頓監控以及選單列整理器自動展開原因日誌。",
 
