@@ -1146,7 +1146,7 @@ struct PermissionRow: View {
         }
         .onAppear {
             if monitorsActivePermission {
-                permissions.setActivePermissionSurface(pollingDemandID, visible: true)
+                permissions.setActivePermissionSurface(pollingDemandID, visible: true, inSettings: true)
             }
         }
         .onDisappear {

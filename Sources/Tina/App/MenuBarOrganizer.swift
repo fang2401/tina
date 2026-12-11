@@ -43,6 +43,8 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     private let layoutApplier = MenuBarOrganizerLayoutApplier()
     private var layoutTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
+    private var isSyncingLayout = false
+    private var previewGeneration: UInt64 = 0
     private var topologyRestoreTask: Task<Void, Never>?
     private var layoutTaskGeneration: UInt64 = 0
     private var refreshTaskGeneration: UInt64 = 0
@@ -659,6 +661,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     // MARK: - Persistent Layout Configuration
 
     func refreshLayoutEditor() {
+        guard !isSyncingLayout else { return }
         guard running, isEnabled else {
             reloadSavedLayoutIfNeeded()
             populateOfflinePreviews(for: savedLayout)
@@ -707,10 +710,13 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     }
 
     func discardLayoutEditorPreviews() {
-        refreshTaskGeneration &+= 1
-        refreshTask?.cancel()
-        refreshTask = nil
-        isRefreshingLayout = false
+        previewGeneration &+= 1
+        if !isSyncingLayout {
+            refreshTaskGeneration &+= 1
+            refreshTask?.cancel()
+            refreshTask = nil
+            isRefreshingLayout = false
+        }
         itemPreviews.removeAll()
         layoutBackdrop = nil
         layoutGlyphLuminance = nil
@@ -721,14 +727,17 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         refreshTask?.cancel()
         refreshTaskGeneration &+= 1
         let generation = refreshTaskGeneration
+        let previewGeneration = self.previewGeneration
         let startFrames = NSScreen.screens.map(\.frame)
         isRefreshingLayout = true
+        isSyncingLayout = true
         layoutNotice = nil
         refreshTask = Task { [weak self] in
             guard let self else { return }
             defer {
                 if self.refreshTaskGeneration == generation {
                     self.isRefreshingLayout = false
+                    self.isSyncingLayout = false
                 }
             }
             guard let anchors = self.makeLayoutAnchors(),
@@ -743,6 +752,14 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             }
             let merged = self.savedLayout.mergingLiveSnapshot(capture.snapshot)
             self.liveItemIDs = Set(capture.classified.map(\.saved.id))
+            self.persistLayout(merged)
+            guard previewGeneration == self.previewGeneration else {
+                if SettingsWindowVisibility.shared.isOpen {
+                    self.isSyncingLayout = false
+                    self.refreshLayoutEditor()
+                }
+                return
+            }
             var mergedPreviews = self.itemPreviews
             for (id, image) in capture.previews {
                 mergedPreviews[id] = image
@@ -751,7 +768,6 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             if let backdrop = capture.backdrop { self.layoutBackdrop = backdrop }
             if let glyphLuminance = capture.glyphLuminance { self.layoutGlyphLuminance = glyphLuminance }
             self.populateOfflinePreviews(for: merged)
-            self.persistLayout(merged)
         }
     }
 
@@ -877,7 +893,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             case .cancelled:
                 return
             }
-            if SettingsWindowVisibility.shared.isVisible {
+            if SettingsWindowVisibility.shared.isOpen {
                 self.refreshLayoutEditor()
             }
         }
@@ -943,6 +959,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         refreshTaskGeneration &+= 1
         refreshTask?.cancel()
         refreshTask = nil
+        isSyncingLayout = false
         topologyRestoreTask?.cancel()
         topologyRestoreTask = nil
         pendingTopologyRestoreMode = nil

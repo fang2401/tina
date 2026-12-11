@@ -42,6 +42,10 @@ enum UpdateIntroFlowTests {
         static let shared = MenuBarOrganizer()
         func discardLayoutEditorPreviews() {}
     }
+    final class Permissions {
+        static let shared = Permissions()
+        func clearSettingsPermissionSurfaces() {}
+    }
     class Fixture {
         var settingsWindow: NSWindow?
         var settingsKeepsAppRegular = false
@@ -254,7 +258,7 @@ enum UpdateIntroFlowTests {
         suite.expect(WindowActivationPolicy.retention.count == 1
                         && closingSettings.level == .normal
                         && closingSettings.contentViewController == nil
-                        && withSettings.settingsWindow == nil,
+                        && withSettings.settingsWindow === closingSettings,
                      "closing Settings releases its content without removing the tour from Command Tab")
         withSettings.isTerminating = true
         close(withSettings.whatsNewWindow, withSettings)

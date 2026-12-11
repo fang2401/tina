@@ -950,7 +950,7 @@ struct PermissionsPortalSections: View {
             permissions.refresh()
             if visiblePermissions.contains(.accessibility)
                 || visiblePermissions.contains(.screenRecording) {
-                permissions.setActivePermissionSurface(pollingDemandID, visible: true)
+                permissions.setActivePermissionSurface(pollingDemandID, visible: true, inSettings: true)
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 let finder = Permissions.automationStatus(for: .finder)
