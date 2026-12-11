@@ -1214,6 +1214,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                              animate: Bool = true,
                              activate: Bool = true,
                              restoring savedAnchor: PanelAnchor? = nil) {
+        var span = AppPerf.begin(.menubar, "openPopover", thresholdMs: 100)
+        defer { span.end() }
         // An interrupted or unfinished close continues the same presentation.
         // Keep the requested metric and activation source through its cleanup.
         let wasReopening = popoverIsReopening
@@ -2057,13 +2059,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Windows
 
     func openSettingsWindow() {
+        let createdWindow = settingsWindow == nil
+        var span = AppPerf.begin(.lifecycle, "openSettingsWindow", thresholdMs: 100)
+        defer { span.end(extra: "created=\(createdWindow)") }
         // Intentionally does NOT close the panel: the panel uses applicationDefined
         // dismissal, so it stays open beside Settings for a live preview.
         // Capture the destination before activation changes the key window.
         let targetScreen = (popover.isShown
             ? popoverAnchor?.screen ?? popover.contentViewController?.view.window?.screen
             : nil) ?? NSScreen.withMouse
-        let createdWindow = settingsWindow == nil
         if settingsWindow == nil {
             let host = NSHostingController(rootView: SettingsView())
             // Empty on purpose: any automatic option here (.intrinsicContentSize,
@@ -2111,9 +2115,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
-        // Reopening on the very page that was showing at close never runs
-        // that page's own onAppear, since its view was never removed from
-        // the hierarchy; the window itself is the only reliable signal here.
         SecureInputMonitor.shared.setSettingsWindowOpen(true)
         SettingsWindowVisibility.shared.set(true)
         NotificationCenter.default.post(name: LaunchAtLoginSupport.settingsRefreshRequested, object: nil)
@@ -2990,13 +2991,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 settingsKeepsAppRegular = false
                 WindowActivationPolicy.release()
             }
-            // Whatever page was showing, its own onDisappear does not always
-            // run before the window finishes closing; stop the poll from
-            // here too rather than let it run until the app quits. The
-            // page's own demand is left alone, so it resumes on its own the
-            // moment the window reopens, on this page or any other.
             SecureInputMonitor.shared.setSettingsWindowOpen(false)
             SettingsWindowVisibility.shared.set(false)
+            MenuBarOrganizer.shared.discardLayoutEditorPreviews()
+            window.contentViewController = nil
+            settingsWindow = nil
             return
         }
         if window === onboardingWindow {

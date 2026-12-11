@@ -38,6 +38,10 @@ enum UpdateIntroFlowTests {
         static let shared = SecureInputMonitor()
         func setSettingsWindowOpen(_ open: Bool) {}
     }
+    final class MenuBarOrganizer {
+        static let shared = MenuBarOrganizer()
+        func discardLayoutEditorPreviews() {}
+    }
     class Fixture {
         var settingsWindow: NSWindow?
         var settingsKeepsAppRegular = false
@@ -244,10 +248,14 @@ enum UpdateIntroFlowTests {
         WindowActivationPolicy.retain()
         withSettings.settingsWindow!.level = .floating
         withSettings.settingsFloatsForWhatsNew = true
-        close(withSettings.settingsWindow, withSettings)
+        let closingSettings = withSettings.settingsWindow!
+        closingSettings.contentViewController = NSViewController()
+        close(closingSettings, withSettings)
         suite.expect(WindowActivationPolicy.retention.count == 1
-                        && withSettings.settingsWindow?.level == .normal,
-                     "closing Settings restores its level without removing the tour from Command Tab")
+                        && closingSettings.level == .normal
+                        && closingSettings.contentViewController == nil
+                        && withSettings.settingsWindow == nil,
+                     "closing Settings releases its content without removing the tour from Command Tab")
         withSettings.isTerminating = true
         close(withSettings.whatsNewWindow, withSettings)
         suite.expect(WindowActivationPolicy.retention.count == 0 && withSettings.supportIntroWindow == nil,

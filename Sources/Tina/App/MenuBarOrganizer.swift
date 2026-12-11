@@ -706,6 +706,16 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         }
     }
 
+    func discardLayoutEditorPreviews() {
+        refreshTaskGeneration &+= 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        isRefreshingLayout = false
+        itemPreviews.removeAll()
+        layoutBackdrop = nil
+        layoutGlyphLuminance = nil
+    }
+
     func syncLayoutFromMenuBar() {
         guard running, isEnabled else { return }
         refreshTask?.cancel()
@@ -867,7 +877,9 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
             case .cancelled:
                 return
             }
-            self.refreshLayoutEditor()
+            if SettingsWindowVisibility.shared.isVisible {
+                self.refreshLayoutEditor()
+            }
         }
     }
 
@@ -955,10 +967,18 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
     }
 
     private func populateOfflinePreviews(for layout: MenuBarOrganizerSavedLayout) {
+        var span = AppPerf.begin(.menuBarLayout, "populateOfflinePreviews", thresholdMs: 50)
+        defer { span.end() }
         var updated = itemPreviews
         var changed = false
+        var icons: [String: NSImage] = [:]
+        var attempted = Set<String>()
         for item in layout.visible + layout.hidden + layout.alwaysHidden where updated[item.id] == nil {
-            if let icon = MenuBarOrganizerLayoutApplier.appIcon(bundleID: item.identity.bundleID, pid: nil) {
+            let bundleID = item.identity.bundleID
+            if attempted.insert(bundleID).inserted {
+                icons[bundleID] = MenuBarOrganizerLayoutApplier.appIcon(bundleID: bundleID, pid: nil)
+            }
+            if let icon = icons[bundleID] {
                 updated[item.id] = MenuBarOrganizerItemPreview(
                     image: icon,
                     isMenuBarCapture: false,
