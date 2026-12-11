@@ -23,6 +23,7 @@ final class RuntimeWatchdog {
     static let severeHitchMs: Double = 1_000
 
     private var runLoopObserver: CFRunLoopObserver?
+    private var nestedModeObserver: CFRunLoopObserver?
     private var memoryPressureSource: DispatchSourceMemoryPressure?
     private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
@@ -49,8 +50,12 @@ final class RuntimeWatchdog {
         guard started else { return }
         started = false
         if let observer = runLoopObserver {
-            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .defaultMode)
             runLoopObserver = nil
+        }
+        if let observer = nestedModeObserver {
+            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+            nestedModeObserver = nil
         }
         if let source = memoryPressureSource {
             source.cancel()
@@ -111,9 +116,29 @@ final class RuntimeWatchdog {
         ) { [weak self] _, activity in
             self?.handleRunLoopActivity(activity)
         }
-        guard let observer else { return }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-        runLoopObserver = observer
+        if let observer {
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .defaultMode)
+            runLoopObserver = observer
+        }
+
+        // Entering a nested AppKit tracking/modal mode (e.g. open NSMenu,
+        // window drag, NSOpenPanel) runs interactively inside a default-mode
+        // event callback; discard the outer turn start so user menu/drag time
+        // is never misreported as a main-thread hang.
+        let modeObserver = CFRunLoopObserverCreateWithHandler(
+            kCFAllocatorDefault,
+            CFRunLoopActivity.entry.rawValue,
+            true,
+            0
+        ) { [weak self] _, _ in
+            guard let mode = CFRunLoopCopyCurrentMode(CFRunLoopGetMain()),
+                  mode != CFRunLoopMode.defaultMode else { return }
+            self?.turnStartedNsec = 0
+        }
+        if let modeObserver {
+            CFRunLoopAddObserver(CFRunLoopGetMain(), modeObserver, .commonModes)
+            nestedModeObserver = modeObserver
+        }
     }
 
     private func handleRunLoopActivity(_ activity: CFRunLoopActivity) {
@@ -138,12 +163,12 @@ final class RuntimeWatchdog {
         let formatted = String(format: "%.1fms", locale: Locale(identifier: "en_US_POSIX"), elapsedMs)
         if elapsedMs >= Self.severeHitchMs {
             AppLog.error(.watchdog,
-                         "main_thread_hang elapsed=\(formatted) op=\(op) count=\(hitchCount)",
+                         "main_thread_hang elapsed=\(formatted) mode=default op=\(op) count=\(hitchCount)",
                          rateLimitKey: "hang:\(op)",
                          interval: 10)
         } else {
             AppLog.warning(.watchdog,
-                           "main_thread_hitch elapsed=\(formatted) op=\(op) count=\(hitchCount)",
+                           "main_thread_hitch elapsed=\(formatted) mode=default op=\(op) count=\(hitchCount)",
                            rateLimitKey: "hitch:\(op)",
                            interval: 15)
         }

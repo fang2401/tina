@@ -73,6 +73,14 @@ final class Permissions: ObservableObject {
     private var currentPollInterval: TimeInterval?
 
     private init() {
+        // Seed cheap, side-effect-free TCC flags synchronously so `syncAtLaunch()`
+        // sees real initial grants immediately instead of syncing every feature
+        // once as `false` and a second time on the next main-queue turn.
+        accessibility = AXIsProcessTrusted()
+        screenRecording = CGPreflightScreenCaptureAccess()
+        inputMonitoring = CGPreflightListenEventAccess()
+        AppLog.notice(.permissions,
+                      "permissions_initial accessibility=\(accessibility) screenRecording=\(screenRecording) inputMonitoring=\(inputMonitoring)")
         refresh()
         // Watch Accessibility and Screen Recording only while a running
         // feature or visible permission surface can use the result. One-shot

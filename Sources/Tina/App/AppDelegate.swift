@@ -223,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // If Accessibility is granted while the app is running (e.g. during
         // onboarding), bring the input features up without a relaunch.
         Permissions.shared.$accessibility
+            .dropFirst()
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { _ in
@@ -244,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             .store(in: &cancellables)
 
         Permissions.shared.$screenRecording
+            .dropFirst()
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { _ in

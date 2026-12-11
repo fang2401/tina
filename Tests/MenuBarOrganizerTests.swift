@@ -43,6 +43,27 @@ enum MenuBarOrganizerTests {
                          && layout().failureReason(for: .normalHidden) == "hidden_divider_not_covering_left"
                          && layout(tina: slot(900)).failureReason(for: .all) == "hidden_divider_right_of_protected_item",
                      "layout failureReason identifies the exact rejected placement predicate")
+        let fullHD = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        suite.expect(MenuBarOrganizerLayout.isMenuBarSlidOffTop(
+                         control: CGRect(x: 1206, y: 1079, width: 38, height: 24),
+                         screens: [fullHD]),
+                     "menu bar slid above top edge in full screen or auto-hide is recognized as transient hiding")
+        suite.expect(MenuBarOrganizerLayout.isMenuBarSlidOffTop(
+                         control: CGRect(x: 1206, y: 1068, width: 38, height: 24),
+                         screens: [fullHD]),
+                     "menu bar mid-slide above top edge is recognized as transient hiding")
+        suite.expect(!MenuBarOrganizerLayout.isMenuBarSlidOffTop(
+                         control: CGRect(x: 1206, y: 1056, width: 38, height: 24),
+                         screens: [fullHD]),
+                     "normal visible menu bar is never treated as slid off top")
+        suite.expect(!MenuBarOrganizerLayout.isMenuBarSlidOffTop(
+                         control: CGRect(x: 0, y: 0, width: 38, height: 24),
+                         screens: [fullHD]),
+                     "unplaced control at screen origin is never treated as slid off top")
+        suite.expect(!MenuBarOrganizerLayout.isMenuBarSlidOffTop(
+                         control: CGRect(x: 2100, y: 1079, width: 38, height: 24),
+                         screens: [fullHD]),
+                     "control horizontally outside all screens is never treated as slid off top")
         suite.expect(MenuBarOrganizerLayout.hidingWidth(screenWidths: [1900, .nan, 2400, .infinity]) == 4800
                          && MenuBarOrganizerLayout.hidingWidth(screenWidths: [8000]) == 10_000,
                      "the longest screen controls a bounded finite spacer width")
