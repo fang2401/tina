@@ -852,7 +852,7 @@ enum MenuBarOrganizerLayoutPlanner {
 
     private static func matchesMenuBar(_ frame: CGRect, menuBar: CGRect) -> Bool {
         !frame.isEmpty && frame.minX.isFinite && frame.maxX.isFinite
-            && abs(frame.minY - menuBar.minY) <= 2
+            && abs(frame.minY - menuBar.minY) <= 3
             && abs(frame.height - menuBar.height) <= 3
     }
 }
