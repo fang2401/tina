@@ -803,7 +803,7 @@ enum MenuBarOrganizerLayoutPlanner {
             other.id != item.id && other.id != anchor.id
                 && !movingAwayIDs.contains(other.id)
                 && other.frame.width >= 2
-                && abs(other.frame.minY - anchor.frame.minY) <= 2
+                && abs(other.frame.minY - anchor.frame.minY) <= verticalTolerance
                 && other.frame.midX > item.frame.maxX - 1
                 && other.frame.midX < anchor.frame.minX + 1
         }
@@ -850,9 +850,11 @@ enum MenuBarOrganizerLayoutPlanner {
         return bundleID.components(separatedBy: ".").last ?? bundleID
     }
 
-    private static func matchesMenuBar(_ frame: CGRect, menuBar: CGRect) -> Bool {
+    private static let verticalTolerance: CGFloat = 3
+
+    static func matchesMenuBar(_ frame: CGRect, menuBar: CGRect) -> Bool {
         !frame.isEmpty && frame.minX.isFinite && frame.maxX.isFinite
-            && abs(frame.minY - menuBar.minY) <= 2
+            && abs(frame.minY - menuBar.minY) <= verticalTolerance
             && abs(frame.height - menuBar.height) <= 3
     }
 }

@@ -91,9 +91,7 @@ struct MenuBarOrganizerFloatingItems {
         }
 
         private func matchesMenuBar(_ frame: CGRect) -> Bool {
-            !frame.isEmpty && frame.minX.isFinite && frame.maxX.isFinite
-                && abs(frame.minY - menuBar.minY) <= 2
-                && abs(frame.height - menuBar.height) <= 3
+            MenuBarOrganizerLayoutPlanner.matchesMenuBar(frame, menuBar: menuBar)
         }
     }
 
