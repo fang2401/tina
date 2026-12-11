@@ -48,6 +48,20 @@ body:
       required: true
 
   - type: dropdown
+    id: issue_type
+    attributes:
+      label: 问题类型
+      description: 选择最符合本次异常表现的类别。
+      options:
+        - 功能异常 / 无响应（Functional bug）
+        - 性能卡顿 / 高 CPU 或内存占用（Performance / hitch）
+        - 菜单栏或窗口布局错乱 / 自动展开（Menu bar / window layout）
+        - 崩溃 / 闪退（Crash）
+        - 其他（Other）
+    validations:
+      required: true
+
+  - type: dropdown
     id: feature_area
     attributes:
       label: 功能区域
@@ -65,6 +79,32 @@ body:
         - 其他（Other）
     validations:
       required: true
+
+  - type: textarea
+    id: diagnostic_logs
+    attributes:
+      label: 诊断日志 / 性能与崩溃信息（建议填写）
+      description: |
+        提交前请先检查并脱敏个人路径、剪贴板内容、TOTP 密钥或隐私窗口标题。常用采集命令（zsh 下请使用 `/usr/bin/log`）：
+        - 本地滚动日志：`tail -n 100 ~/Library/Logs/com.tina.utils/tina-current.log`（或 `zgrep` 检索同目录 `tina-*.log.gz`）
+        - 系统统一日志：`/usr/bin/log show --last 1h --info --predicate 'subsystem == "com.tina.utils" OR subsystem == "com.tina.utils.fan-control"'`
+        - 崩溃报告：`~/Library/Logs/DiagnosticReports/Tina*`
+        - 如为性能卡顿/异常，请保留 `main_thread_hitch`、`main_thread_hang`、`slow_op=`、`memory_pressure`、`tap_disabled` 或 `organizer_mode_changed` 相关行，以及 `--selftest` 输出。
+      placeholder: |
+        粘贴脱敏后的关键日志摘录或崩溃堆栈……
+      render: text
+
+  - type: checkboxes
+    id: permissions
+    attributes:
+      label: 已授予的相关权限（如适用）
+      description: 勾选当前「系统设置 → 隐私与安全性」中已为 Tina 开启的权限，可跳过与权限无关的问题。
+      options:
+        - label: 辅助功能（Accessibility）
+        - label: 屏幕录制（Screen Recording）
+        - label: 输入监控（Input Monitoring）
+        - label: 系统录音（System Audio Recording）
+        - label: 自动化（Automation）
 
   - type: textarea
     id: screenshots
