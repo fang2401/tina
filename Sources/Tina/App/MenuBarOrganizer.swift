@@ -442,6 +442,16 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
 
     private func validateHiding() {
         guard running, mode != .all, temporaryItem == nil else { return }
+        if let controlFrame = control?.button?.window?.frame,
+           MenuBarOrganizerLayout.isMenuBarSlidOffTop(control: controlFrame,
+                                                      screens: NSScreen.screens.map(\.frame)) {
+            if floatingRequest != nil { closeFloatingBar() }
+            AppLog.info(.menubar,
+                        "organizer_validate_deferred reason=menu_bar_slid_off_top control=\(Int(controlFrame.minX)),\(Int(controlFrame.minY)) \(Int(controlFrame.width))x\(Int(controlFrame.height))",
+                        rateLimitKey: "validate-slid-off-top",
+                        interval: 60)
+            return
+        }
         let current = layoutWithDiagnostic()
         if let currentLayout = current.layout {
             if let failure = currentLayout.failureReason(for: mode) {

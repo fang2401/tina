@@ -172,6 +172,24 @@ struct MenuBarOrganizerLayout {
         return min(10_000, max(1, widest * 2))
     }
 
+    /// True while macOS has slid the menu bar off the top edge of its display
+    /// (for example, in full screen or with auto-hide enabled). The control
+    /// window stays horizontally on its screen while its vertical frame moves
+    /// above `screen.maxY`. This is transient hiding, not broken placement:
+    /// unplaced items park near `(0, 0)` or below the menu bar band instead.
+    static func isMenuBarSlidOffTop(control: CGRect, screens: [CGRect]) -> Bool {
+        guard !control.isEmpty,
+              control.minX.isFinite, control.minY.isFinite,
+              control.maxX.isFinite, control.maxY.isFinite else { return false }
+        let band = max(control.height, 24)
+        return screens.contains { screen in
+            control.midX >= screen.minX && control.midX <= screen.maxX
+                && control.maxY > screen.maxY
+                && control.minY >= screen.maxY - band
+                && control.minY <= screen.maxY + band + 12
+        }
+    }
+
     private func coversLeftOfDisplay(_ frame: CGRect) -> Bool {
         containsEdge(frame) && frame.minX <= displayMinX
     }
