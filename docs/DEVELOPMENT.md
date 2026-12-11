@@ -26,6 +26,7 @@ Build output under `build/` belongs to the checkout you build from. The Develope
 | Settings screens, menu bar panel, and panel layout | [`UI/Settings`](../Sources/Tina/UI/Settings), [`UI/MenuPanel`](../Sources/Tina/UI/MenuPanel), and [`PanelLayout.swift`](../Sources/Tina/UI/MenuPanel/PanelLayout.swift) |
 | Labels and localization | [`Localization.swift`](../Sources/Tina/Core/Localization.swift), [`Core/Localizations`](../Sources/Tina/Core/Localizations), and feature-specific string catalogs under [`Core`](../Sources/Tina/Core) |
 | Health checks, sensor dumps, probes, and uninstall | [`Support`](../Sources/Tina/Support) |
+| Diagnostics, rolling logs, perf spans, and main-thread watchdog | [`Core/Diagnostics`](../Sources/Tina/Core/Diagnostics), [`RuntimeWatchdog.swift`](../Sources/Tina/Services/Diagnostics/RuntimeWatchdog.swift), and the [agent diagnostics guide](AGENT-DIAGNOSTICS.md) |
 | Privileged SMC helper (Fan Control & Charge Limit) | [`Sources/FanControlHelper`](../Sources/FanControlHelper) |
 | Sandboxed Finder New File extension | [`Sources/FinderNewFileExtension`](../Sources/FinderNewFileExtension) |
 | Native adapters, codecs, and C shims | [`Sources/NowPlayingAdapter`](../Sources/NowPlayingAdapter), [`Sources/RecorderGIFCodec`](../Sources/RecorderGIFCodec), [`Sources/CoreAudioTapCompat`](../Sources/CoreAudioTapCompat), [`Sources/HIDEventSystem`](../Sources/HIDEventSystem), and [`Sources/VMStatisticsCompat`](../Sources/VMStatisticsCompat) |

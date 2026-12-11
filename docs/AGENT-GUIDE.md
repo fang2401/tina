@@ -25,6 +25,15 @@ appropriate checks. Do not treat local results as a replacement for a CI run
 that has not finished. Builds are local and there is no automated release
 pipeline.
 
+## Diagnostics and bug triage
+
+When investigating unknown runtime bugs, unexpected behavior, or performance
+hitches, follow the [agent diagnostics guide](AGENT-DIAGNOSTICS.md) (or invoke
+the `tina-diagnose-logs` skill) to inspect `~/Library/Logs/com.tina.utils/`,
+`/usr/bin/log show`, and `DiagnosticReports`, redact private data, deduplicate
+existing issues, and file reports matching
+[bug_report.yml](../.github/ISSUE_TEMPLATE/bug_report.yml).
+
 ## Screenshots
 
 - Do not delegate screenshots to subagents. An agent driving windows or

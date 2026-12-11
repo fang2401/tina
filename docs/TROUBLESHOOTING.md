@@ -218,8 +218,8 @@ Tina records operational errors, lifecycle events, and slow-operation warnings l
 # Inspect the active rolling log
 tail -n 100 ~/Library/Logs/com.tina.utils/tina-current.log
 
-# Inspect recent macOS Unified Logging entries (last hour)
-log show --last 1h --predicate 'subsystem == "com.tina.utils" OR subsystem == "com.tina.utils.fan-control"'
+# Inspect recent macOS Unified Logging entries (last hour; use /usr/bin/log in zsh)
+/usr/bin/log show --last 1h --info --predicate 'subsystem == "com.tina.utils" OR subsystem == "com.tina.utils.fan-control"'
 ```
 
 To temporarily capture verbose `info` or `debug` entries when reproducing an issue, launch with `TINA_LOG_LEVEL=debug` (or `defaults write com.tina.utils diagnosticsLogLevel debug`, and delete the key afterwards).
