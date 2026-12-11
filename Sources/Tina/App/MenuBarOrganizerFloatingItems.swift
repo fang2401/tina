@@ -36,15 +36,35 @@ struct MenuBarOrganizerFloatingItems {
         }
 
         func restoreAnchor(for item: Window, in windows: [Window]) -> Window? {
+            restoreAnchors(for: item, in: windows).first
+        }
+
+        /// Returns up to two immediate right neighbors inside the hidden section
+        /// (plus the verified hidden divider as final fallback) so temporary
+        /// item restoration survives a single neighbor quitting.
+        func restoreAnchors(for item: Window, in windows: [Window]) -> [Window] {
             let items = hidden(in: windows)
-            guard let index = items.firstIndex(of: item) else { return nil }
-            return items.dropFirst(index + 1).first ?? windows.first {
-                $0.id == hiddenDivider && $0.pid == ownerPID
+            guard let index = items.firstIndex(of: item) else { return [] }
+            var anchors = Array(items.dropFirst(index + 1).prefix(2))
+            if let divider = windows.first(where: { $0.id == hiddenDivider && $0.pid == ownerPID }) {
+                anchors.append(divider)
             }
+            return anchors
         }
 
         func liveReturnAnchor(_ original: Window, in windows: [Window]) -> Window? {
-            if let same = hidden(in: windows).first(where: { original.identifies($0) }) { return same }
+            liveReturnAnchor(from: [original], in: windows)
+        }
+
+        func liveReturnAnchor(from candidates: [Window], in windows: [Window]) -> Window? {
+            let currentHidden = hidden(in: windows)
+            for candidate in candidates {
+                if candidate.id == hiddenDivider && candidate.pid == ownerPID {
+                    if let divider = dividers(in: windows)?.0 { return divider }
+                } else if let same = currentHidden.first(where: { candidate.identifies($0) }) {
+                    return same
+                }
+            }
             return dividers(in: windows)?.0
         }
 
@@ -101,9 +121,10 @@ struct MenuBarOrganizerFloatingItems {
             guard !Task.isCancelled else { return [] }
             guard let window = byID[candidate.id], window.owningApplication?.processID == candidate.pid,
                   let (item, label) = target(for: candidate), advertisesPress(item) else { continue }
+            let clampedScale = max(1, scale)
             let config = SCStreamConfiguration()
-            config.width = Int(ceil(candidate.frame.width * scale))
-            config.height = Int(ceil(candidate.frame.height * scale))
+            config.width = max(1, Int(ceil(candidate.frame.width * clampedScale)))
+            config.height = max(1, Int(ceil(candidate.frame.height * clampedScale)))
             config.showsCursor = false
             config.ignoreShadowsSingleWindow = true
             let filter = SCContentFilter(desktopIndependentWindow: window)
@@ -136,7 +157,8 @@ struct MenuBarOrganizerFloatingItems {
         guard let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else { return nil }
         return windows.compactMap { entry in
             guard entry[kCGWindowLayer as String] as? Int == level,
-                  let id = entry[kCGWindowNumber as String] as? CGWindowID,
+                  let rawID = (entry[kCGWindowNumber as String] as? NSNumber)?.intValue,
+                  let id = MenuBarOrganizerLayout.validWindowID(rawID),
                   let pid = entry[kCGWindowOwnerPID as String] as? pid_t,
                   let bounds = entry[kCGWindowBounds as String] as? [String: CGFloat],
                   let x = bounds["X"], let y = bounds["Y"],
@@ -146,6 +168,27 @@ struct MenuBarOrganizerFloatingItems {
                           frame: CGRect(x: x, y: y, width: width, height: height),
                           onScreen: entry[kCGWindowIsOnscreen as String] as? Bool ?? false)
         }
+    }
+
+    /// Identifies on-screen popup menus and status popovers belonging to a
+    /// temporarily revealed status item. Covers native menus (`.popUpMenuWindow`),
+    /// status popovers (`.statusWindow`), and floating/modal tray popovers
+    /// (e.g. SwiftUI `MenuBarExtra(.window)` and Electron tray panels) anchored
+    /// near `menuZone`, while ignoring regular document windows at normal layer.
+    static func isPopupInterfaceWindow(layer: Int, rect: CGRect, menuZone: CGRect) -> Bool {
+        guard rect.width > 0, rect.height > 0 else { return false }
+        let popupLevel = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        let floatingLevel = Int(CGWindowLevelForKey(.floatingWindow))
+        let horizontallyNearBar = rect.maxX > menuZone.minX && rect.minX < menuZone.maxX
+        if layer == popupLevel {
+            return horizontallyNearBar
+        }
+        guard layer >= floatingLevel, layer < popupLevel, horizontallyNearBar else {
+            return false
+        }
+        // Status/popover panels open directly below (or overlapping) the menu
+        // bar band rather than sitting in the middle of the desktop.
+        return rect.minY >= menuZone.minY + 5 && rect.minY <= menuZone.maxY + 24
     }
 
     private static func target(for window: Window) -> (AXUIElement, String)? {

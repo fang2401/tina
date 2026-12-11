@@ -60,11 +60,12 @@ enum AppPerf {
     static func begin(_ category: AppLogCategory,
                       _ name: StaticString,
                       thresholdMs: Double,
-                      context: String? = nil) -> Span {
+                      context: String? = nil,
+                      tracksMainOperation: Bool = true) -> Span {
         let signposter = signposter(for: category)
         let id = signposter.makeSignpostID()
         let state = signposter.beginInterval(name, id: id)
-        if Thread.isMainThread {
+        if tracksMainOperation && Thread.isMainThread {
             let label = "\(category.rawValue).\(name)"
             lock.withLock { $0.activeMainOperation = label }
         }

@@ -64,6 +64,47 @@ enum MenuBarOrganizerTests {
                          control: CGRect(x: 2100, y: 1079, width: 38, height: 24),
                          screens: [fullHD]),
                      "control horizontally outside all screens is never treated as slid off top")
+        let externalDisplay = CGRect(x: 1920, y: 0, width: 2560, height: 1440)
+        suite.expect(!MenuBarOrganizerLayout.screenTopologyChanged(from: [fullHD], to: [fullHD]),
+                     "Dock or visibleFrame-only updates without display frame changes keep topology unchanged")
+        suite.expect(!MenuBarOrganizerLayout.screenTopologyChanged(from: [fullHD, externalDisplay],
+                                                                   to: [externalDisplay, fullHD]),
+                     "display topology comparison ignores NSScreen ordering differences")
+        suite.expect(MenuBarOrganizerLayout.screenTopologyChanged(from: [fullHD], to: [externalDisplay])
+                         && MenuBarOrganizerLayout.screenTopologyChanged(from: [fullHD], to: [fullHD, externalDisplay]),
+                     "resolution changes or added displays are detected as topology changes")
+        let jitteredArea = MenuBarOrganizerLayout.areaWithVerticalTolerance(
+            CGRect(x: 0, y: 1056, width: 1920, height: 24), topTolerance: 6)
+        let jitteredLayout = MenuBarOrganizerLayout(
+            area: jitteredArea, displayMinX: 0,
+            control: CGRect(x: 1177, y: 1056, width: 38, height: 24),
+            hiddenDivider: CGRect(x: -2679, y: 1056, width: 3856, height: 24),
+            alwaysHiddenDivider: CGRect(x: -3009, y: 1056, width: 40, height: 24),
+            protectedItem: CGRect(x: 1606, y: 1059, width: 121, height: 24))
+        suite.expect(jitteredLayout.canKeep(.normalHidden) && jitteredLayout.failureReason(for: .normalHidden) == nil,
+                     "minor upward status-item jitter stays within menu bar slot tolerance")
+        let displacedProtected = MenuBarOrganizerLayout(
+            area: jitteredArea, displayMinX: 0,
+            control: CGRect(x: 1177, y: 1056, width: 38, height: 24),
+            hiddenDivider: CGRect(x: -2679, y: 1056, width: 3856, height: 24),
+            alwaysHiddenDivider: CGRect(x: -3009, y: 1056, width: 40, height: 24),
+            protectedItem: CGRect(x: 1606, y: 1000, width: 121, height: 24))
+        suite.expect(!displacedProtected.canKeep(.normalHidden),
+                     "vertical top tolerance must not loosen lower menu bar boundary checks")
+        suite.expect(MenuBarOrganizerLayout.validWindowID(nil) == nil
+                         && MenuBarOrganizerLayout.validWindowID(-1) == nil
+                         && MenuBarOrganizerLayout.validWindowID(0) == nil
+                         && MenuBarOrganizerLayout.validWindowID(4_294_967_296) == nil
+                         && MenuBarOrganizerLayout.validWindowID(Int.max) == nil
+                         && MenuBarOrganizerLayout.validWindowID(1) == 1
+                         && MenuBarOrganizerLayout.validWindowID(Int(UInt32.max)) == UInt32.max,
+                     "window ID conversion rejects negative, zero, and >UInt32.max values without trapping")
+        let sideBySideRight = CGRect(x: 1920, y: 0, width: 2560, height: 1440)
+        let stackedBelow = CGRect(x: 0, y: 1080, width: 1920, height: 1080)
+        suite.expect(MenuBarOrganizerLayout.hasUniqueMenuBarRow(for: fullHD, barHeight: 24, otherDisplayBounds: [])
+                         && MenuBarOrganizerLayout.hasUniqueMenuBarRow(for: fullHD, barHeight: 24, otherDisplayBounds: [stackedBelow])
+                         && !MenuBarOrganizerLayout.hasUniqueMenuBarRow(for: fullHD, barHeight: 24, otherDisplayBounds: [sideBySideRight]),
+                     "unique menu bar row check detects side-by-side top-aligned displays while allowing stacked displays")
         suite.expect(MenuBarOrganizerLayout.hidingWidth(screenWidths: [1900, .nan, 2400, .infinity]) == 4800
                          && MenuBarOrganizerLayout.hidingWidth(screenWidths: [8000]) == 10_000,
                      "the longest screen controls a bounded finite spacer width")
@@ -155,6 +196,88 @@ enum MenuBarOrganizerTests {
         let matched = Planner.matchLiveWindows(desired: savedWithoutName, classified: classified)
         suite.expect(matched[.visible]?.map(\.id) == [6],
                      "live matching falls back to bundleID and occurrence when window title availability changes")
+
+        // Multi-item apps (e.g. Control Center WiFi/Bluetooth/Sound all at occurrence=0)
+        // must never steal each other's slots or drop offline siblings.
+        let ccWifi = SavedItem(identity: ItemID(bundleID: "com.apple.controlcenter", itemName: "WiFi", occurrence: 0), displayName: "WiFi")
+        let ccBluetooth = SavedItem(identity: ItemID(bundleID: "com.apple.controlcenter", itemName: "Bluetooth", occurrence: 0), displayName: "Bluetooth")
+        let ccSound = SavedItem(identity: ItemID(bundleID: "com.apple.controlcenter", itemName: "Sound", occurrence: 0), displayName: "Sound")
+        let ccSaved = SavedLayout(visible: [ccWifi], hidden: [ccBluetooth], alwaysHidden: [])
+        let ccLiveOnlyBluetooth = SavedLayout(visible: [ccSound], hidden: [ccBluetooth], alwaysHidden: [])
+        let ccMerged = ccSaved.mergingLiveSnapshot(ccLiveOnlyBluetooth)
+        suite.expect(ccMerged.visible.contains(ccWifi) && ccMerged.visible.contains(ccSound) && ccMerged.hidden == [ccBluetooth],
+                     "merging a live snapshot preserves offline multi-item siblings sharing occurrence 0")
+        let ccReconciled = ccSaved.reconcilingWithLive(ccLiveOnlyBluetooth)
+        suite.expect(ccReconciled.visible == [ccWifi, ccSound] && ccReconciled.hidden == [ccBluetooth],
+                     "reconciling keeps offline Control Center WiFi separate from live Bluetooth and Sound")
+
+        // Two-phase matching gives global exact matches priority over fallback and refuses ambiguous fallbacks.
+        let oneDrivePersonal = win(20, x: 1020, pid: 201, owner: "OneDrive", name: "Personal")
+        let oneDriveWork = win(21, x: 1060, pid: 201, owner: "OneDrive", name: "Work")
+        let oneDriveWindows = [
+            win(1, x: 700, w: 24, pid: ownerPID, owner: "Tina"),
+            win(2, x: 900, w: 24, pid: ownerPID, owner: "Tina"),
+            oneDrivePersonal,
+            oneDriveWork,
+        ]
+        let oneDriveClassified = Planner.classify(
+            windows: oneDriveWindows, bundleIDs: [201: "com.microsoft.OneDrive"],
+            ownerPID: ownerPID, hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar
+        )
+        let ambiguousSaved = SavedLayout(
+            visible: [SavedItem(identity: ItemID(bundleID: "com.microsoft.OneDrive", itemName: "", occurrence: 0), displayName: "OneDrive")],
+            hidden: [], alwaysHidden: []
+        )
+        let ambiguousMatch = Planner.matchLiveWindowsDetailed(desired: ambiguousSaved, classified: oneDriveClassified)
+        suite.expect((ambiguousMatch.matchedBySection[.visible]?.isEmpty == true) && ambiguousMatch.ambiguousCount == 1,
+                     "ambiguous unnamed fallback across multiple live items from the same app is skipped instead of guessed")
+
+        let prioritySaved = SavedLayout(
+            visible: [SavedItem(identity: ItemID(bundleID: "com.microsoft.OneDrive", itemName: "", occurrence: 0), displayName: "OneDrive")],
+            hidden: [SavedItem(identity: ItemID(bundleID: "com.microsoft.OneDrive", itemName: "Personal", occurrence: 0), displayName: "OneDrive")],
+            alwaysHidden: []
+        )
+        let priorityMatch = Planner.matchLiveWindowsDetailed(desired: prioritySaved, classified: oneDriveClassified)
+        suite.expect(priorityMatch.matchedBySection[.hidden]?.map(\.id) == [20]
+                         && priorityMatch.matchedBySection[.visible]?.map(\.id) == [21]
+                         && priorityMatch.ambiguousCount == 0,
+                     "global exact match runs before unique fallback so later sections cannot have exact matches stolen")
+
+        // Side-by-side display filtering excludes onscreen items outside this display's menuBar
+        // and blocks ambiguous offscreen-left items when allowOffscreenLeft is false.
+        let dualDisplayWindows = windows + [
+            win(30, x: 2000, pid: 301, owner: "RightMonitorApp", onScreen: true),
+            win(31, x: -300, pid: 302, owner: "LeftMonitorApp", onScreen: true),
+            win(32, x: -400, pid: 303, owner: "OffscreenLeftApp", onScreen: false),
+        ]
+        let dualBundles = bundles.merging([301: "com.Right", 302: "com.Left", 303: "com.OffscreenLeft"]) { a, _ in a }
+        let singleRowClassified = Planner.classify(
+            windows: dualDisplayWindows, bundleIDs: dualBundles, ownerPID: ownerPID,
+            hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar, allowOffscreenLeft: true
+        )
+        let sharedRowClassified = Planner.classify(
+            windows: dualDisplayWindows, bundleIDs: dualBundles, ownerPID: ownerPID,
+            hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar, allowOffscreenLeft: false
+        )
+        suite.expect(!singleRowClassified.contains(where: { $0.window.id == 30 || $0.window.id == 31 })
+                         && singleRowClassified.contains(where: { $0.window.id == 32 })
+                         && !sharedRowClassified.contains(where: { $0.window.id == 32 }),
+                     "classification filters out onscreen items on neighboring monitors and gates offscreen-left items on row uniqueness")
+
+        // Divider health and post-apply whole-bar placement verification.
+        suite.expect(Planner.hasValidDividers(in: windows, ownerPID: ownerPID, hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar)
+                         && !Planner.hasValidDividers(in: [windows[0]], ownerPID: ownerPID, hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar),
+                     "hasValidDividers distinguishes healthy dividers from missing or incomplete anchors")
+        suite.expect(Planner.verifySectionPlacement(
+                         expectedBySection: [.visible: [windows[5], windows[6]], .hidden: [windows[4]], .alwaysHidden: [windows[3]]],
+                         in: windows, ownerPID: ownerPID, hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar)
+                         && !Planner.verifySectionPlacement(
+                             expectedBySection: [.visible: [windows[6], windows[5]]],
+                             in: windows, ownerPID: ownerPID, hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar)
+                         && !Planner.verifySectionPlacement(
+                             expectedBySection: [.hidden: [windows[5]]],
+                             in: windows, ownerPID: ownerPID, hiddenDivider: 2, alwaysHiddenDivider: 1, menuBar: menuBar),
+                     "post-apply verification confirms both target section membership and left-to-right ordering")
 
         // Visible items already to the right of hiddenDivider in correct order need zero moves even when sitting right of control.
         let wifi = windows[6]
@@ -363,6 +486,23 @@ enum MenuBarOrganizerTests {
                      "returning anywhere in the hidden section is insufficient to verify order")
         suite.expect(section.liveReturnAnchor(next, in: [hidden, always, ordinary]) == hidden,
                      "when the original neighbor exits, fall back only to the verified hidden divider")
+        let third = window(12, x: -920, width: 20)
+        let hiddenThree = [ordinary, next, third, always, hidden]
+        let multiAnchors = section.restoreAnchors(for: ordinary, in: hiddenThree)
+        suite.expect(multiAnchors.map(\.id) == [4, 12, 1]
+                         && section.liveReturnAnchor(from: multiAnchors, in: [ordinary, third, always, hidden]) == third,
+                     "temporary restoration keeps two neighbors and falls back to the second neighbor when the first quits")
+        let popupZone = CGRect(x: 0, y: 0, width: 1920, height: 42)
+        let popupLevel = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        let statusLevel = Int(CGWindowLevelForKey(.statusWindow))
+        let floatingLevel = Int(CGWindowLevelForKey(.floatingWindow))
+        let normalLevel = Int(CGWindowLevelForKey(.normalWindow))
+        suite.expect(Items.isPopupInterfaceWindow(layer: popupLevel, rect: CGRect(x: 1000, y: 24, width: 220, height: 300), menuZone: popupZone)
+                         && Items.isPopupInterfaceWindow(layer: statusLevel, rect: CGRect(x: 1000, y: 24, width: 280, height: 320), menuZone: popupZone)
+                         && Items.isPopupInterfaceWindow(layer: floatingLevel, rect: CGRect(x: 1000, y: 26, width: 320, height: 400), menuZone: popupZone)
+                         && !Items.isPopupInterfaceWindow(layer: normalLevel, rect: CGRect(x: 1000, y: 26, width: 800, height: 600), menuZone: popupZone)
+                         && !Items.isPopupInterfaceWindow(layer: floatingLevel, rect: CGRect(x: 1000, y: 300, width: 320, height: 400), menuZone: popupZone),
+                     "popup interface detection recognizes native menus and bar-anchored floating popovers while ignoring regular windows")
         let rightArea = CGRect(x: 900, y: 98, width: 300, height: 28)
         suite.expect(section.hasSafeSlot(for: ordinary, before: window(11, x: 1000, onScreen: true), in: rightArea),
                      "a temporary move can open a menu when the item fits to the right of the notch")

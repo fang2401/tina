@@ -127,7 +127,7 @@ final class UpdateService: ObservableObject {
         request.setValue("Tina/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
-        var checkSpan = AppPerf.begin(.update, "checkUpdate", thresholdMs: 5_000, context: "manual=\(manual)")
+        var checkSpan = AppPerf.begin(.update, "checkUpdate", thresholdMs: 5_000, context: "manual=\(manual)", tracksMainOperation: false)
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return }
             DispatchQueue.main.async {

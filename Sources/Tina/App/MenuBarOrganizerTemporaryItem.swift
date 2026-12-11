@@ -4,20 +4,90 @@
 import AppKit
 import ApplicationServices
 
+/// Serializes all synthetic WindowServer Command-drag gestures across both
+/// persistent layout application and floating-bar temporary item reveals so
+/// two paths never interleave `leftMouseDown`/`leftMouseUp` events.
+@MainActor
+final class MenuBarOrganizerDragCoordinator {
+    static let shared = MenuBarOrganizerDragCoordinator()
+
+    private var isDragging = false
+    private var releaseDrag: (() -> Void)?
+
+    var isActive: Bool { isDragging || releaseDrag != nil }
+
+    func flushPendingMouseUp() {
+        let release = releaseDrag
+        releaseDrag = nil
+        release?()
+    }
+
+    /// Posts WindowServer's Command-drag event sequence to move `item` directly
+    /// to the left of `anchor`. Guaranteed to flush `mouseUp` on completion or
+    /// cancellation and refuses overlapping gestures.
+    func drag(_ item: MenuBarOrganizerFloatingItems.Window,
+              before anchor: MenuBarOrganizerFloatingItems.Window,
+              holdDuration: Duration = .milliseconds(55),
+              canProceed: () -> Bool = { true }) async -> Bool {
+        guard !isDragging, !Task.isCancelled, canProceed(),
+              AXIsProcessTrusted(), CGPreflightPostEventAccess(),
+              NSEvent.pressedMouseButtons == 0,
+              let windowField = CGEventField(rawValue: 0x33),
+              let source = CGEventSource(stateID: .hidSystemState) else {
+            return false
+        }
+        let point = CGPoint(x: anchor.frame.minX, y: anchor.frame.midY)
+        guard let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
+                                 mouseCursorPosition: point, mouseButton: .left),
+              let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
+                               mouseCursorPosition: point, mouseButton: .left) else {
+            return false
+        }
+        source.localEventsSuppressionInterval = 0
+        down.flags = [.maskCommand]
+        up.flags = []
+        for (event, window) in [(down, item.id), (up, anchor.id)] {
+            let value = Int64(window)
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: value)
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: value)
+            event.setIntegerValueField(windowField, value: value)
+        }
+
+        isDragging = true
+        releaseDrag = {
+            up.post(tap: .cghidEventTap)
+            up.postToPid(item.pid)
+        }
+        defer {
+            flushPendingMouseUp()
+            isDragging = false
+        }
+        down.post(tap: .cghidEventTap)
+        down.postToPid(item.pid)
+        try? await Task.sleep(for: holdDuration)
+        return true
+    }
+}
+
 /// Keeps a single user-selected status item visible while its native menu is open.
 @MainActor
 final class MenuBarOrganizerTemporaryItem {
     typealias Items = MenuBarOrganizerFloatingItems
     enum Outcome { case completed, unavailable, cancelled, restoreFailed }
 
+    private let dragCoordinator: MenuBarOrganizerDragCoordinator
     private var cancelled = false
     private var quitDeadline: ContinuousClock.Instant?
-    private var releaseDrag: (() -> Void)?
     private var press: Task<Items.Activation, Never>?
+
+    init(dragCoordinator: MenuBarOrganizerDragCoordinator? = nil) {
+        self.dragCoordinator = dragCoordinator ?? .shared
+    }
 
     func cancelActivation() {
         cancelled = true
         press?.cancel()
+        dragCoordinator.flushPendingMouseUp()
     }
 
     func prepareForTermination() {
@@ -26,22 +96,22 @@ final class MenuBarOrganizerTemporaryItem {
     }
 
     func flushPendingMouseUp() {
-        let release = releaseDrag
-        releaseDrag = nil
-        release?()
+        dragCoordinator.flushPendingMouseUp()
     }
 
     func run(item: Items.Window, section: Items.Section, control: CGWindowID, rightArea: CGRect, display: CGRect,
              isCurrent: () -> Bool, canRestore: () -> Bool) async -> Outcome {
         guard !cancelled, isCurrent() else { return .cancelled }
         guard Items.allowed, let before = Items.windows(),
-              let originalNeighbor = section.restoreAnchor(for: item, in: before),
+              let liveItem = before.first(where: { item.identifies($0) }),
+              case let originalAnchors = section.restoreAnchors(for: liveItem, in: before),
+              !originalAnchors.isEmpty,
               let anchor = before.first(where: { $0.id == control && $0.pid == section.ownerPID }),
-              section.hasSafeSlot(for: item, before: anchor, in: rightArea),
-              await drag(item, before: anchor) else { return .unavailable }
+              section.hasSafeSlot(for: liveItem, before: anchor, in: rightArea),
+              await drag(liveItem, before: anchor) else { return .unavailable }
 
         var outcome: Outcome = .unavailable
-        if let visible = await waitForItem(item, satisfying: { item, _ in item.onScreen && rightArea.contains(item.frame) }),
+        if let visible = await waitForItem(liveItem, satisfying: { item, _ in item.onScreen && rightArea.contains(item.frame) }),
            !cancelled, isCurrent() {
             let menuZone = CGRect(x: display.minX, y: display.minY, width: display.width,
                                   height: min(display.height, rightArea.height + 18))
@@ -52,7 +122,7 @@ final class MenuBarOrganizerTemporaryItem {
                 press = nil
                 if pressed == .sent {
                     outcome = .completed
-                    guard await waitForInterface(pid: item.pid, near: menuZone, baseline: baseline) else {
+                    guard await waitForInterface(pid: liveItem.pid, near: menuZone, baseline: baseline) else {
                         AppLog.error(.menuBarFloatingBar, "Cannot confirm that the status-item menu has closed")
                         return .restoreFailed
                     }
@@ -60,14 +130,14 @@ final class MenuBarOrganizerTemporaryItem {
             }
         }
 
-        if await restore(item, section: section, neighbor: originalNeighbor, canRestore: canRestore) {
+        if await restore(liveItem, section: section, anchors: originalAnchors, canRestore: canRestore) {
             return cancelled ? .cancelled : outcome
         }
         AppLog.error(.menuBarFloatingBar, "Could not restore status item from its temporary visible position")
         return .restoreFailed
     }
 
-    private func restore(_ item: Items.Window, section: Items.Section, neighbor: Items.Window,
+    private func restore(_ item: Items.Window, section: Items.Section, anchors: [Items.Window],
                          canRestore: () -> Bool) async -> Bool {
         for _ in 0..<3 {
             for _ in 0..<20 where NSEvent.pressedMouseButtons != 0 || !canRestore() {
@@ -80,11 +150,11 @@ final class MenuBarOrganizerTemporaryItem {
             }
             if NSRunningApplication(processIdentifier: item.pid) == nil { return true }
             guard let current = windows.first(where: { item.identifies($0) }),
-                  let anchor = section.liveReturnAnchor(neighbor, in: windows) else { return false }
+                  let anchor = section.liveReturnAnchor(from: anchors, in: windows) else { return false }
             if section.hasReturned(current, before: anchor, in: windows) { return true }
             guard await drag(current, before: anchor) else { return false }
-            if await waitForItem(item, satisfying: { _, windows in
-                section.hasReturned(item, before: anchor, in: windows)
+            if await waitForItem(current, satisfying: { resolved, windows in
+                section.hasReturned(resolved, before: anchor, in: windows)
             }) != nil { return true }
         }
         return NSRunningApplication(processIdentifier: item.pid) == nil
@@ -104,7 +174,9 @@ final class MenuBarOrganizerTemporaryItem {
 
     private func waitForInterface(pid: pid_t, near menuZone: CGRect, baseline: Set<CGWindowID>) async -> Bool {
         let deadline = ContinuousClock.now + .seconds(120)
-        var openingPolls = 12
+        // Give slower popovers (Electron, SwiftUI MenuBarExtra, VPN clients)
+        // ~2.1s to materialize before concluding that no interface opened.
+        var openingPolls = 30
         var closedPolls = 0
         while ContinuousClock.now < min(deadline, quitDeadline ?? deadline), NSRunningApplication(processIdentifier: pid) != nil {
             try? await Task.sleep(for: .milliseconds(70))
@@ -124,52 +196,22 @@ final class MenuBarOrganizerTemporaryItem {
 
     private static func interfaceWindows(pid: pid_t, near menuZone: CGRect) -> Set<CGWindowID>? {
         guard let entries = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else { return nil }
-        let popupLevel = Int(CGWindowLevelForKey(.popUpMenuWindow))
-        let statusLevel = Int(CGWindowLevelForKey(.statusWindow))
         return Set(entries.compactMap { entry in
             guard entry[kCGWindowOwnerPID as String] as? pid_t == pid,
-                  let id = entry[kCGWindowNumber as String] as? CGWindowID,
+                  let rawID = (entry[kCGWindowNumber as String] as? NSNumber)?.intValue,
+                  let id = MenuBarOrganizerLayout.validWindowID(rawID),
                   let layer = entry[kCGWindowLayer as String] as? Int,
                   let frame = entry[kCGWindowBounds as String] as? [String: CGFloat],
                   let x = frame["X"], let y = frame["Y"], let width = frame["Width"], let height = frame["Height"],
                   width > 0, height > 0 else { return nil }
             let rect = CGRect(x: x, y: y, width: width, height: height)
-            // A layer used for native menus may have submenus farther down.
-            let isMenu = layer == popupLevel && rect.maxX > menuZone.minX && rect.minX < menuZone.maxX
-            let isStatusPopover = layer == statusLevel && y >= menuZone.minY + 5 && rect.intersects(menuZone)
-            return isMenu || isStatusPopover ? id : nil
+            return Items.isPopupInterfaceWindow(layer: layer, rect: rect, menuZone: menuZone) ? id : nil
         })
     }
 
-    /// WindowServer's status-item Command-drag uses an additional window ID field
-    /// beyond the two public mouse-window fields. Keep it isolated to this gesture.
     private func drag(_ item: Items.Window, before anchor: Items.Window) async -> Bool {
-        guard quitDeadline.map({ .now < $0 }) ?? true,
-              AXIsProcessTrusted(), CGPreflightPostEventAccess(), NSEvent.pressedMouseButtons == 0,
-              let windowField = CGEventField(rawValue: 0x33),
-              let source = CGEventSource(stateID: .hidSystemState) else { return false }
-        let point = CGPoint(x: anchor.frame.minX, y: anchor.frame.midY)
-        guard let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
-                                 mouseCursorPosition: point, mouseButton: .left),
-              let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
-                               mouseCursorPosition: point, mouseButton: .left) else { return false }
-        source.localEventsSuppressionInterval = 0
-        down.flags = [.maskCommand]
-        up.flags = []
-        for (event, window) in [(down, item.id), (up, anchor.id)] {
-            let value = Int64(window)
-            event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: value)
-            event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: value)
-            event.setIntegerValueField(windowField, value: value)
-        }
-        releaseDrag = {
-            up.post(tap: .cghidEventTap)
-            up.postToPid(item.pid)
-        }
-        down.post(tap: .cghidEventTap)
-        down.postToPid(item.pid)
-        try? await Task.sleep(for: .milliseconds(50))
-        flushPendingMouseUp()
-        return true
+        await dragCoordinator.drag(item, before: anchor, holdDuration: .milliseconds(50), canProceed: {
+            quitDeadline.map { .now < $0 } ?? true
+        })
     }
 }

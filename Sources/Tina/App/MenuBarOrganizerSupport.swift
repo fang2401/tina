@@ -190,6 +190,65 @@ struct MenuBarOrganizerLayout {
         }
     }
 
+    /// True when the physical display arrangement (count, origins, or sizes)
+    /// changed. macOS also posts `didChangeScreenParametersNotification` when
+    /// only `visibleFrame` changes (for example when another app launches or
+    /// quits and resizes the Dock); those notifications must not unfold the
+    /// menu bar.
+    static func screenTopologyChanged(from previous: [CGRect], to current: [CGRect]) -> Bool {
+        guard previous.count == current.count else { return true }
+        let sort: ([CGRect]) -> [CGRect] = { rects in
+            rects.sorted { lhs, rhs in
+                if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
+                if lhs.minY != rhs.minY { return lhs.minY < rhs.minY }
+                if lhs.width != rhs.width { return lhs.width < rhs.width }
+                return lhs.height < rhs.height
+            }
+        }
+        let lhs = sort(previous)
+        let rhs = sort(current)
+        for (a, b) in zip(lhs, rhs) {
+            if abs(a.minX - b.minX) > 1
+                || abs(a.minY - b.minY) > 1
+                || abs(a.width - b.width) > 1
+                || abs(a.height - b.height) > 1 {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Allows minor AppKit upward status-window jitter (a few points above
+    /// `screen.maxY` during redraws or metric updates) without relaxing the
+    /// bottom or horizontal bounds that reject unplaced or notch-overlapping items.
+    static func areaWithVerticalTolerance(_ area: CGRect, topTolerance: CGFloat = 6) -> CGRect {
+        CGRect(x: area.minX,
+               y: area.minY,
+               width: area.width,
+               height: area.height + max(0, topTolerance))
+    }
+
+    /// Safely converts an `NSWindow.windowNumber` (`Int`) into a non-zero
+    /// `CGWindowID` (`UInt32`), rejecting `-1`, `0`, and values above
+    /// `UInt32.max` instead of trapping at runtime.
+    static func validWindowID(_ windowNumber: Int?) -> CGWindowID? {
+        guard let windowNumber, windowNumber > 0, let id = CGWindowID(exactly: windowNumber) else {
+            return nil
+        }
+        return id
+    }
+
+    /// True when no other display shares the same Quartz top menu-bar band,
+    /// so offscreen status items pushed left of this display belong uniquely to it.
+    static func hasUniqueMenuBarRow(for displayBounds: CGRect,
+                                    barHeight: CGFloat,
+                                    otherDisplayBounds: [CGRect]) -> Bool {
+        let tolerance = max(1, barHeight)
+        return !otherDisplayBounds.contains { other in
+            abs(other.minY - displayBounds.minY) <= tolerance
+        }
+    }
+
     private func coversLeftOfDisplay(_ frame: CGRect) -> Bool {
         containsEdge(frame) && frame.minX <= displayMinX
     }
@@ -222,6 +281,16 @@ struct MenuBarOrganizerItemID: Codable, Hashable, Sendable {
     let occurrence: Int
 
     var storageID: String { "\(bundleID)|\(itemName)|\(occurrence)" }
+
+    /// Allows fallback matching only across a Screen Recording title toggle
+    /// (where at least one side has an empty `itemName`). Two items with
+    /// non-empty differing titles (such as Control Center `WiFi` vs
+    /// `Bluetooth`, both at `occurrence == 0`) are distinct and never match.
+    func canFallbackMatch(_ other: Self) -> Bool {
+        guard bundleID == other.bundleID, occurrence == other.occurrence else { return false }
+        if itemName == other.itemName { return true }
+        return itemName.isEmpty || other.itemName.isEmpty
+    }
 }
 
 struct MenuBarOrganizerSavedItem: Codable, Equatable, Identifiable, Sendable {
@@ -378,51 +447,48 @@ struct MenuBarOrganizerSavedLayout: Codable, Equatable, Sendable {
     /// snapshot while preserving offline items from the prior saved layout.
     func mergingLiveSnapshot(_ live: Self) -> Self {
         var result = live
-        let liveIDs = Set((live.visible + live.hidden + live.alwaysHidden).map(\.id))
-        let liveLooseKeys = Set((live.visible + live.hidden + live.alwaysHidden).map {
-            "\($0.identity.bundleID)|\($0.identity.occurrence)"
-        })
-        for section in MenuBarOrganizerSection.allCases {
-            var merged = result.items(in: section)
-            for saved in items(in: section) {
-                let looseKey = "\(saved.identity.bundleID)|\(saved.identity.occurrence)"
-                if !liveIDs.contains(saved.id) && !liveLooseKeys.contains(looseKey) {
-                    merged.append(saved)
-                }
+        let savedEntries = MenuBarOrganizerSection.allCases.flatMap { section in
+            items(in: section).map { (section: section, item: $0) }
+        }
+        let liveItems = live.visible + live.hidden + live.alwaysHidden
+        let matchedSavedIndices = Self.matchIndices(saved: savedEntries.map(\.item.identity),
+                                                    live: liveItems.map(\.identity))
+        for (savedIdx, entry) in savedEntries.enumerated() where matchedSavedIndices[savedIdx] == nil {
+            var merged = result.items(in: entry.section)
+            if !merged.contains(where: { $0.id == entry.item.id }) {
+                merged.append(entry.item)
+                result.setItems(merged, in: entry.section)
             }
-            result.setItems(merged, in: section)
         }
         return result
     }
 
     /// Keeps every saved item in its configured section and order, updates
     /// matching live display names/identities, and appends newly seen live
-    /// items into their current live section.
+    /// items into their current live section. Uses two-phase global exact
+    /// matching followed by unique unambiguous fallback so multi-item apps
+    /// (like Control Center) never steal another item's slot.
     func reconcilingWithLive(_ live: Self) -> Self {
         let allLive = MenuBarOrganizerSection.allCases.flatMap { section in
             live.items(in: section).map { (item: $0, section: section) }
         }
-        var consumedLive = Set<Int>()
-        var result = Self()
-
-        func matchLiveIndex(for saved: MenuBarOrganizerSavedItem) -> Int? {
-            if let exact = allLive.indices.first(where: { !consumedLive.contains($0) && allLive[$0].item.identity == saved.identity }) {
-                return exact
-            }
-            return allLive.indices.first(where: {
-                !consumedLive.contains($0)
-                    && allLive[$0].item.identity.bundleID == saved.identity.bundleID
-                    && allLive[$0].item.identity.occurrence == saved.identity.occurrence
-            })
+        let savedEntries = MenuBarOrganizerSection.allCases.flatMap { section in
+            items(in: section).map { (item: $0, section: section) }
         }
+        let matchedLiveBySaved = Self.matchIndices(saved: savedEntries.map(\.item.identity),
+                                                   live: allLive.map(\.item.identity))
+        let consumedLive = Set(matchedLiveBySaved.values)
 
+        var result = Self()
+        var seen = Set<String>()
+        var offset = 0
         for section in MenuBarOrganizerSection.allCases {
             var kept: [MenuBarOrganizerSavedItem] = []
-            var seen = Set<String>()
             for saved in items(in: section) {
-                if let idx = matchLiveIndex(for: saved) {
-                    consumedLive.insert(idx)
-                    let liveItem = allLive[idx].item
+                let currentIndex = offset
+                offset += 1
+                if let liveIdx = matchedLiveBySaved[currentIndex] {
+                    let liveItem = allLive[liveIdx].item
                     if seen.insert(liveItem.id).inserted {
                         kept.append(liveItem)
                     }
@@ -435,13 +501,54 @@ struct MenuBarOrganizerSavedLayout: Codable, Equatable, Sendable {
 
         for idx in allLive.indices where !consumedLive.contains(idx) {
             let entry = allLive[idx]
-            var target = result.items(in: entry.section)
-            if !target.contains(where: { $0.id == entry.item.id }) {
+            if seen.insert(entry.item.id).inserted {
+                var target = result.items(in: entry.section)
                 target.append(entry.item)
                 result.setItems(target, in: entry.section)
             }
         }
         return result
+    }
+
+    /// Two-phase identity matching:
+    /// 1. Global exact `(bundleID, itemName, occurrence)` match across all slots.
+    /// 2. Unique, uncontested fallback match via `canFallbackMatch` for remaining
+    ///    slots (handles Screen Recording permission toggling without ever
+    ///    swapping distinct named items or guessing among ambiguous candidates).
+    static func matchIndices(saved: [MenuBarOrganizerItemID],
+                             live: [MenuBarOrganizerItemID]) -> [Int: Int] {
+        var matched: [Int: Int] = [:]
+        var usedLive = Set<Int>()
+
+        // Pass 1: Global exact matches.
+        for sIdx in saved.indices {
+            if let lIdx = live.indices.first(where: { !usedLive.contains($0) && live[$0] == saved[sIdx] }) {
+                matched[sIdx] = lIdx
+                usedLive.insert(lIdx)
+            }
+        }
+
+        // Pass 2: Unique, uncontested fallback matches.
+        let unmatchedSaved = saved.indices.filter { matched[$0] == nil }
+        guard !unmatchedSaved.isEmpty else { return matched }
+
+        var candidatesBySaved: [Int: [Int]] = [:]
+        var claimantsByLive: [Int: Int] = [:]
+        for sIdx in unmatchedSaved {
+            let hits = live.indices.filter { !usedLive.contains($0) && saved[sIdx].canFallbackMatch(live[$0]) }
+            candidatesBySaved[sIdx] = hits
+            for lIdx in hits {
+                claimantsByLive[lIdx, default: 0] += 1
+            }
+        }
+        for sIdx in unmatchedSaved {
+            guard let hits = candidatesBySaved[sIdx], hits.count == 1,
+                  let onlyLive = hits.first, claimantsByLive[onlyLive] == 1,
+                  !usedLive.contains(onlyLive) else { continue }
+            matched[sIdx] = onlyLive
+            usedLive.insert(onlyLive)
+        }
+        return matched
     }
 
     func encode() -> String {
@@ -483,20 +590,50 @@ enum MenuBarOrganizerLayoutPlanner {
         let section: MenuBarOrganizerSection
     }
 
+    struct MatchResult: Equatable, Sendable {
+        let matchedBySection: [MenuBarOrganizerSection: [MenuBarOrganizerFloatingItems.Window]]
+        let ambiguousCount: Int
+        let offlineCount: Int
+    }
+
     private static let controlCenterBundleID = "com.apple.controlcenter"
     private static let immovableControlCenterNames: Set<String> = ["Clock", "BentoBox", "BentoBox-0"]
+
+    static func hasValidDividers(in windows: [MenuBarOrganizerFloatingItems.Window],
+                                 ownerPID: pid_t,
+                                 hiddenDivider: CGWindowID,
+                                 alwaysHiddenDivider: CGWindowID,
+                                 menuBar: CGRect) -> Bool {
+        guard let hidden = windows.first(where: { $0.id == hiddenDivider && $0.pid == ownerPID }),
+              let always = windows.first(where: { $0.id == alwaysHiddenDivider && $0.pid == ownerPID }),
+              matchesMenuBar(hidden.frame, menuBar: menuBar),
+              matchesMenuBar(always.frame, menuBar: menuBar),
+              hidden.frame.maxX > menuBar.minX,
+              hidden.frame.maxX <= menuBar.maxX + 2,
+              always.frame.maxX <= hidden.frame.minX + 1 else {
+            return false
+        }
+        if always.onScreen {
+            guard always.frame.midX >= menuBar.minX - 1, always.frame.midX <= menuBar.maxX + 1 else {
+                return false
+            }
+        }
+        return true
+    }
 
     static func classify(windows: [MenuBarOrganizerFloatingItems.Window],
                          bundleIDs: [pid_t: String],
                          ownerPID: pid_t,
                          hiddenDivider: CGWindowID,
                          alwaysHiddenDivider: CGWindowID,
-                         menuBar: CGRect) -> [ClassifiedItem] {
-        guard let hidden = windows.first(where: { $0.id == hiddenDivider && $0.pid == ownerPID }),
-              let always = windows.first(where: { $0.id == alwaysHiddenDivider && $0.pid == ownerPID }),
-              matchesMenuBar(hidden.frame, menuBar: menuBar),
-              matchesMenuBar(always.frame, menuBar: menuBar),
-              always.frame.maxX <= hidden.frame.minX + 1 else {
+                         menuBar: CGRect,
+                         allowOffscreenLeft: Bool = true) -> [ClassifiedItem] {
+        guard hasValidDividers(in: windows, ownerPID: ownerPID,
+                               hiddenDivider: hiddenDivider,
+                               alwaysHiddenDivider: alwaysHiddenDivider,
+                               menuBar: menuBar),
+              let hidden = windows.first(where: { $0.id == hiddenDivider && $0.pid == ownerPID }),
+              let always = windows.first(where: { $0.id == alwaysHiddenDivider && $0.pid == ownerPID }) else {
             return []
         }
 
@@ -504,9 +641,17 @@ enum MenuBarOrganizerLayoutPlanner {
             guard item.pid > 0, item.pid != ownerPID,
                   item.frame.width >= 2, item.frame.width <= 512,
                   matchesMenuBar(item.frame, menuBar: menuBar) else { return false }
+            if item.onScreen {
+                // Reject onscreen items belonging to a side-by-side display on
+                // the same Quartz menu bar row.
+                guard item.frame.midX >= menuBar.minX - 1,
+                      item.frame.midX <= menuBar.maxX + 1 else { return false }
+                return true
+            }
             // Ghost status items parked off-screen at x >= menuBar.minX are not
-            // placed in any organizer section.
-            if !item.onScreen && item.frame.minX >= menuBar.minX - 1 { return false }
+            // placed in any organizer section. Offscreen items to the left are
+            // only unambiguous when no other display shares this Quartz row.
+            guard allowOffscreenLeft, item.frame.minX < menuBar.minX - 1 else { return false }
             return true
         }.sorted { $0.frame.minX < $1.frame.minX }
 
@@ -552,34 +697,90 @@ enum MenuBarOrganizerLayoutPlanner {
         return layout
     }
 
-    /// Matches each item in `desired` to a currently live classified item,
-    /// preferring exact `(bundleID, itemName, occurrence)` matches and falling
-    /// back to `(bundleID, occurrence)` when Screen Recording toggles.
+    /// Matches each item in `desired` to a currently live classified item using
+    /// two-phase global exact matching followed by unique unambiguous fallback.
     static func matchLiveWindows(desired: MenuBarOrganizerSavedLayout,
                                  classified: [ClassifiedItem]) -> [MenuBarOrganizerSection: [MenuBarOrganizerFloatingItems.Window]] {
-        var used = Set<CGWindowID>()
+        matchLiveWindowsDetailed(desired: desired, classified: classified).matchedBySection
+    }
+
+    static func matchLiveWindowsDetailed(desired: MenuBarOrganizerSavedLayout,
+                                         classified: [ClassifiedItem]) -> MatchResult {
         var matched: [MenuBarOrganizerSection: [MenuBarOrganizerFloatingItems.Window]] = [
             .visible: [], .hidden: [], .alwaysHidden: []
         ]
-        for section in MenuBarOrganizerSection.allCases {
-            var windows: [MenuBarOrganizerFloatingItems.Window] = []
-            for saved in desired.items(in: section) {
-                let exact = classified.first {
-                    !used.contains($0.window.id) && $0.saved.identity == saved.identity
+        let savedEntries = MenuBarOrganizerSection.allCases.flatMap { section in
+            desired.items(in: section).map { (section: section, item: $0) }
+        }
+        let savedIdentities = savedEntries.map(\.item.identity)
+        let liveIdentities = classified.map(\.saved.identity)
+        let matchedBySavedIndex = MenuBarOrganizerSavedLayout.matchIndices(saved: savedIdentities,
+                                                                           live: liveIdentities)
+        let usedLive = Set(matchedBySavedIndex.values)
+        var ambiguousCount = 0
+        var offlineCount = 0
+
+        for (savedIdx, entry) in savedEntries.enumerated() {
+            if let liveIdx = matchedBySavedIndex[savedIdx] {
+                matched[entry.section, default: []].append(classified[liveIdx].window)
+            } else {
+                let remainingFallbackCandidates = liveIdentities.indices.filter {
+                    !usedLive.contains($0) && entry.item.identity.canFallbackMatch(liveIdentities[$0])
                 }
-                let fallback = exact ?? classified.first {
-                    !used.contains($0.window.id)
-                        && $0.saved.identity.bundleID == saved.identity.bundleID
-                        && $0.saved.identity.occurrence == saved.identity.occurrence
-                }
-                if let hit = fallback {
-                    used.insert(hit.window.id)
-                    windows.append(hit.window)
+                if remainingFallbackCandidates.isEmpty {
+                    offlineCount += 1
+                } else {
+                    ambiguousCount += 1
                 }
             }
-            matched[section] = windows
         }
-        return matched
+        return MatchResult(matchedBySection: matched, ambiguousCount: ambiguousCount, offlineCount: offlineCount)
+    }
+
+    /// Verifies after applying a layout that all dividers are intact and every
+    /// matched item sits inside its target section bounds in left-to-right order.
+    static func verifySectionPlacement(expectedBySection: [MenuBarOrganizerSection: [MenuBarOrganizerFloatingItems.Window]],
+                                       in windows: [MenuBarOrganizerFloatingItems.Window],
+                                       ownerPID: pid_t,
+                                       hiddenDivider: CGWindowID,
+                                       alwaysHiddenDivider: CGWindowID,
+                                       menuBar: CGRect) -> Bool {
+        guard hasValidDividers(in: windows, ownerPID: ownerPID,
+                               hiddenDivider: hiddenDivider,
+                               alwaysHiddenDivider: alwaysHiddenDivider,
+                               menuBar: menuBar),
+              let hidden = windows.first(where: { $0.id == hiddenDivider && $0.pid == ownerPID }),
+              let always = windows.first(where: { $0.id == alwaysHiddenDivider && $0.pid == ownerPID }) else {
+            return false
+        }
+        for section in MenuBarOrganizerSection.allCases {
+            let expected = expectedBySection[section] ?? []
+            guard !expected.isEmpty else { continue }
+            let bounds: ClosedRange<CGFloat>
+            switch section {
+            case .visible:
+                bounds = hidden.frame.maxX...CGFloat.greatestFiniteMagnitude
+            case .hidden:
+                bounds = always.frame.maxX...max(always.frame.maxX, hidden.frame.minX)
+            case .alwaysHidden:
+                bounds = -CGFloat.greatestFiniteMagnitude...always.frame.minX
+            }
+            var previousMaxX: CGFloat?
+            for target in expected {
+                guard let live = windows.first(where: { target.identifies($0) }) else {
+                    return false
+                }
+                guard live.frame.minX >= bounds.lowerBound - 2,
+                      live.frame.maxX <= bounds.upperBound + 2 else {
+                    return false
+                }
+                if let previousMaxX, live.frame.minX < previousMaxX - 2 {
+                    return false
+                }
+                previousMaxX = live.frame.maxX
+            }
+        }
+        return true
     }
 
     /// Checks whether `item` is already in `sectionBounds` and positioned to

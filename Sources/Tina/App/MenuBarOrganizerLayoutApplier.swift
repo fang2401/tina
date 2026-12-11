@@ -30,6 +30,7 @@ final class MenuBarOrganizerLayoutApplier {
         let menuBar: CGRect
         let ownerPID: pid_t
         let scale: CGFloat
+        let hasUniqueMenuBarRow: Bool
     }
 
     enum ApplyOutcome: Equatable {
@@ -40,16 +41,18 @@ final class MenuBarOrganizerLayoutApplier {
         case cancelled
     }
 
-    private var releaseDrag: (() -> Void)?
+    private let dragCoordinator: MenuBarOrganizerDragCoordinator
+
+    init(dragCoordinator: MenuBarOrganizerDragCoordinator? = nil) {
+        self.dragCoordinator = dragCoordinator ?? .shared
+    }
 
     static var canMoveItems: Bool {
         AXIsProcessTrusted() && CGPreflightPostEventAccess()
     }
 
     func flushPendingMouseUp() {
-        let release = releaseDrag
-        releaseDrag = nil
-        release?()
+        dragCoordinator.flushPendingMouseUp()
     }
 
     static func bundleIDMap(for windows: [Items.Window]) -> [pid_t: String] {
@@ -73,15 +76,24 @@ final class MenuBarOrganizerLayoutApplier {
     }
 
     static func captureLive(anchors: Anchors, captureWindowImages: Bool) async -> LiveCapture? {
-        guard let windows = Items.windows() else { return nil }
+        guard let windows = Items.windows(),
+              Planner.hasValidDividers(in: windows, ownerPID: anchors.ownerPID,
+                                       hiddenDivider: anchors.hiddenDivider,
+                                       alwaysHiddenDivider: anchors.alwaysHiddenDivider,
+                                       menuBar: anchors.menuBar) else { return nil }
+        // On side-by-side displays sharing the same Quartz top band, offscreen
+        // hidden items cannot be unambiguously attributed while collapsed.
+        if !anchors.hasUniqueMenuBarRow,
+           let hidden = windows.first(where: { $0.id == anchors.hiddenDivider && $0.pid == anchors.ownerPID }),
+           hidden.frame.width >= anchors.menuBar.width {
+            return nil
+        }
         let bundles = bundleIDMap(for: windows)
         let classified = Planner.classify(windows: windows, bundleIDs: bundles, ownerPID: anchors.ownerPID,
                                           hiddenDivider: anchors.hiddenDivider,
                                           alwaysHiddenDivider: anchors.alwaysHiddenDivider,
-                                          menuBar: anchors.menuBar)
-        guard !classified.isEmpty || windows.contains(where: { $0.id == anchors.hiddenDivider && $0.pid == anchors.ownerPID }) else {
-            return nil
-        }
+                                          menuBar: anchors.menuBar,
+                                          allowOffscreenLeft: anchors.hasUniqueMenuBarRow)
 
         var previews: [String: MenuBarOrganizerItemPreview] = [:]
         var capturedByWindow: [CGWindowID: MenuBarOrganizerItemPreview] = [:]
@@ -208,7 +220,8 @@ final class MenuBarOrganizerLayoutApplier {
         }
 
         // Tier 3: Display composite fallback excluding status/menu windows.
-        guard let display = shareable.displays.first(where: { $0.displayID == displayID }) ?? shareable.displays.first else {
+        // Never fall back to another display when `displayID` is absent.
+        guard let display = shareable.displays.first(where: { $0.displayID == displayID }) else {
             return nil
         }
         let excluded = shareable.windows.filter { $0.windowLayer >= mainMenuLayer }
@@ -256,19 +269,29 @@ final class MenuBarOrganizerLayoutApplier {
     /// Rearranges live menu bar items to match `desired` across the three
     /// organizer sections. Caller must ensure the organizer is expanded (`.all`)
     /// so all dividers are compact and on-screen.
-    func apply(desired: MenuBarOrganizerSavedLayout, anchors: Anchors) async -> ApplyOutcome {
+    func apply(desired: MenuBarOrganizerSavedLayout,
+               anchors: Anchors,
+               isInteractive: () -> Bool = { true }) async -> ApplyOutcome {
         guard !desired.isEmpty else { return .applied }
         guard Self.canMoveItems else { return .missingPermission }
-        guard let initialWindows = Items.windows() else { return .layoutUnavailable }
+        guard isInteractive(), let initialWindows = Items.windows(),
+              Planner.hasValidDividers(in: initialWindows, ownerPID: anchors.ownerPID,
+                                       hiddenDivider: anchors.hiddenDivider,
+                                       alwaysHiddenDivider: anchors.alwaysHiddenDivider,
+                                       menuBar: anchors.menuBar) else {
+            return .layoutUnavailable
+        }
 
         let bundles = Self.bundleIDMap(for: initialWindows)
         let classified = Planner.classify(windows: initialWindows, bundleIDs: bundles, ownerPID: anchors.ownerPID,
                                           hiddenDivider: anchors.hiddenDivider,
                                           alwaysHiddenDivider: anchors.alwaysHiddenDivider,
-                                          menuBar: anchors.menuBar)
+                                          menuBar: anchors.menuBar,
+                                          allowOffscreenLeft: anchors.hasUniqueMenuBarRow)
         guard !classified.isEmpty else { return .applied }
 
-        let matchedBySection = Planner.matchLiveWindows(desired: desired, classified: classified)
+        let matchResult = Planner.matchLiveWindowsDetailed(desired: desired, classified: classified)
+        let matchedBySection = matchResult.matchedBySection
         let targetSectionByID: [CGWindowID: MenuBarOrganizerSection] = {
             var map: [CGWindowID: MenuBarOrganizerSection] = [:]
             for (section, list) in matchedBySection {
@@ -277,13 +300,19 @@ final class MenuBarOrganizerLayoutApplier {
             return map
         }()
 
-        var hadFailure = false
+        var hadFailure = matchResult.ambiguousCount > 0
+        if matchResult.ambiguousCount > 0 {
+            AppLog.notice(.menuBarLayout,
+                          "Skipped \(matchResult.ambiguousCount) ambiguous menu bar item(s) during layout apply")
+        }
 
         // Process sections right-to-left: visible -> hidden -> alwaysHidden.
         // Within each section, anchor items right-to-left using drag(leftOf:).
         let sectionOrder: [MenuBarOrganizerSection] = [.visible, .hidden, .alwaysHidden]
         for section in sectionOrder {
             guard !Task.isCancelled else { return .cancelled }
+            guard Self.canMoveItems else { return .missingPermission }
+            guard isInteractive() else { return .cancelled }
             let sectionTargets = matchedBySection[section] ?? []
             guard !sectionTargets.isEmpty else { continue }
 
@@ -294,66 +323,105 @@ final class MenuBarOrganizerLayoutApplier {
                 return .layoutUnavailable
             }
 
-            var currentAnchorID: CGWindowID?
-            let fallbackAnchorID: CGWindowID
+            var currentOrderAnchor: Items.Window?
+            let fallbackAnchor: Items.Window
             switch section {
             case .visible:
-                currentAnchorID = nil
-                fallbackAnchorID = controlWin.id
+                currentOrderAnchor = nil
+                fallbackAnchor = controlWin
             case .hidden:
-                currentAnchorID = hiddenWin.id
-                fallbackAnchorID = hiddenWin.id
+                currentOrderAnchor = hiddenWin
+                fallbackAnchor = hiddenWin
             case .alwaysHidden:
-                currentAnchorID = alwaysWin.id
-                fallbackAnchorID = alwaysWin.id
+                currentOrderAnchor = alwaysWin
+                fallbackAnchor = alwaysWin
             }
 
             let movingAwayIDs = Set(targetSectionByID.compactMap { id, dest in dest != section ? id : nil })
+            let requireAdjacent = section != .visible
 
             for target in sectionTargets.reversed() {
                 guard !Task.isCancelled else { return .cancelled }
-                guard await waitForMouseRelease() else { return .cancelled }
-                guard let live = Items.windows(),
-                      let currentItem = live.first(where: { target.identifies($0) }),
-                      let liveHidden = live.first(where: { $0.id == anchors.hiddenDivider && $0.pid == anchors.ownerPID }),
-                      let liveAlways = live.first(where: { $0.id == anchors.alwaysHiddenDivider && $0.pid == anchors.ownerPID }),
-                      let liveFallback = live.first(where: { $0.id == fallbackAnchorID }) else {
-                    hadFailure = true
-                    continue
-                }
-                let orderAnchor = currentAnchorID.flatMap { id in live.first(where: { $0.id == id }) }
-                let dragAnchor = orderAnchor ?? liveFallback
-
-                let bounds = Self.sectionBounds(for: section, hidden: liveHidden, always: liveAlways)
-                let requireAdjacent = section != .visible
-
-                if Planner.isAlreadyPlaced(currentItem, leftOf: orderAnchor, in: live,
-                                           sectionBounds: bounds, movingAwayIDs: movingAwayIDs,
-                                           requireAdjacent: requireAdjacent) {
-                    currentAnchorID = currentItem.id
-                    continue
-                }
+                guard Self.canMoveItems else { return .missingPermission }
+                guard isInteractive() else { return .cancelled }
+                guard await waitForMouseRelease(isInteractive: isInteractive) else { return .cancelled }
 
                 var moved = false
+                var placedWindow: Items.Window?
+
                 for _ in 0..<2 {
                     guard !Task.isCancelled else { return .cancelled }
-                    guard await drag(currentItem, before: dragAnchor) else { break }
-                    if await waitForPlacement(item: currentItem, orderAnchorID: orderAnchor?.id ?? dragAnchor.id,
-                                              section: section, anchors: anchors,
-                                              movingAwayIDs: movingAwayIDs, requireAdjacent: requireAdjacent) {
+                    guard Self.canMoveItems else { return .missingPermission }
+                    guard isInteractive() else { return .cancelled }
+
+                    // Re-read fresh window frames on every attempt so retries
+                    // never drag against stale anchor or target coordinates.
+                    guard let live = Items.windows(),
+                          let currentItem = live.first(where: { target.identifies($0) }),
+                          let liveHidden = live.first(where: { $0.id == anchors.hiddenDivider && $0.pid == anchors.ownerPID }),
+                          let liveAlways = live.first(where: { $0.id == anchors.alwaysHiddenDivider && $0.pid == anchors.ownerPID }),
+                          let liveFallback = live.first(where: { $0.id == fallbackAnchor.id && $0.pid == anchors.ownerPID }) else {
+                        break
+                    }
+                    let orderAnchor = currentOrderAnchor.flatMap { savedAnchor in
+                        live.first(where: { savedAnchor.identifies($0) })
+                    }
+                    let dragAnchor = orderAnchor ?? liveFallback
+                    let bounds = Self.sectionBounds(for: section, hidden: liveHidden, always: liveAlways)
+
+                    if Planner.isAlreadyPlaced(currentItem, leftOf: orderAnchor, in: live,
+                                               sectionBounds: bounds, movingAwayIDs: movingAwayIDs,
+                                               requireAdjacent: requireAdjacent) {
                         moved = true
+                        placedWindow = currentItem
+                        break
+                    }
+
+                    guard await dragCoordinator.drag(currentItem, before: dragAnchor,
+                                                     holdDuration: .milliseconds(55),
+                                                     canProceed: isInteractive) else {
+                        if !Self.canMoveItems { return .missingPermission }
+                        if Task.isCancelled || !isInteractive() { return .cancelled }
+                        break
+                    }
+                    if let confirmed = await waitForPlacement(item: currentItem,
+                                                              orderAnchor: orderAnchor ?? dragAnchor,
+                                                              section: section, anchors: anchors,
+                                                              movingAwayIDs: movingAwayIDs,
+                                                              requireAdjacent: requireAdjacent) {
+                        moved = true
+                        placedWindow = confirmed
                         break
                     }
                 }
-                if moved {
-                    currentAnchorID = currentItem.id
+                if moved, let placedWindow {
+                    currentOrderAnchor = placedWindow
                 } else {
-                    AppLog.notice(.menuBarLayout, "Could not place status item \(currentItem.owner) into \(section.rawValue)")
+                    AppLog.notice(.menuBarLayout, "Could not place status item \(target.owner) into \(section.rawValue)")
                     hadFailure = true
                 }
             }
         }
 
+        // Post-apply whole-bar verification: ensure dividers remain intact and
+        // earlier sections were not disturbed by subsequent drags.
+        guard !Task.isCancelled else { return .cancelled }
+        guard let verifiedWindows = Items.windows(),
+              Planner.hasValidDividers(in: verifiedWindows, ownerPID: anchors.ownerPID,
+                                       hiddenDivider: anchors.hiddenDivider,
+                                       alwaysHiddenDivider: anchors.alwaysHiddenDivider,
+                                       menuBar: anchors.menuBar) else {
+            return .layoutUnavailable
+        }
+        if !hadFailure && !Planner.verifySectionPlacement(expectedBySection: matchedBySection,
+                                                          in: verifiedWindows,
+                                                          ownerPID: anchors.ownerPID,
+                                                          hiddenDivider: anchors.hiddenDivider,
+                                                          alwaysHiddenDivider: anchors.alwaysHiddenDivider,
+                                                          menuBar: anchors.menuBar) {
+            AppLog.notice(.menuBarLayout, "Post-apply menu bar layout verification detected section or order mismatch")
+            hadFailure = true
+        }
         return hadFailure ? .partial : .applied
     }
 
@@ -370,24 +438,24 @@ final class MenuBarOrganizerLayoutApplier {
         }
     }
 
-    private func waitForMouseRelease() async -> Bool {
+    private func waitForMouseRelease(isInteractive: () -> Bool) async -> Bool {
         for _ in 0..<40 {
-            if Task.isCancelled { return false }
+            if Task.isCancelled || !isInteractive() { return false }
             if NSEvent.pressedMouseButtons == 0 { return true }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        return NSEvent.pressedMouseButtons == 0
+        return !Task.isCancelled && isInteractive() && NSEvent.pressedMouseButtons == 0
     }
 
-    private func waitForPlacement(item: Items.Window, orderAnchorID: CGWindowID,
+    private func waitForPlacement(item: Items.Window, orderAnchor: Items.Window,
                                   section: MenuBarOrganizerSection, anchors: Anchors,
-                                  movingAwayIDs: Set<CGWindowID>, requireAdjacent: Bool) async -> Bool {
+                                  movingAwayIDs: Set<CGWindowID>, requireAdjacent: Bool) async -> Items.Window? {
         for _ in 0..<8 {
             try? await Task.sleep(for: .milliseconds(45))
-            if Task.isCancelled { return false }
+            if Task.isCancelled { return nil }
             guard let live = Items.windows(),
                   let currentItem = live.first(where: { item.identifies($0) }),
-                  let anchor = live.first(where: { $0.id == orderAnchorID }),
+                  let anchor = live.first(where: { orderAnchor.identifies($0) }),
                   let liveHidden = live.first(where: { $0.id == anchors.hiddenDivider && $0.pid == anchors.ownerPID }),
                   let liveAlways = live.first(where: { $0.id == anchors.alwaysHiddenDivider && $0.pid == anchors.ownerPID }) else {
                 continue
@@ -396,40 +464,9 @@ final class MenuBarOrganizerLayoutApplier {
             if Planner.isAlreadyPlaced(currentItem, leftOf: anchor, in: live,
                                        sectionBounds: bounds, movingAwayIDs: movingAwayIDs,
                                        requireAdjacent: requireAdjacent) {
-                return true
+                return currentItem
             }
         }
-        return false
-    }
-
-    /// Posts WindowServer's Command-drag event sequence to move `item` directly
-    /// to the left of `anchor`. Mirrors MenuBarOrganizerTemporaryItem.drag.
-    private func drag(_ item: Items.Window, before anchor: Items.Window) async -> Bool {
-        guard !Task.isCancelled, Self.canMoveItems, NSEvent.pressedMouseButtons == 0,
-              let windowField = CGEventField(rawValue: 0x33),
-              let source = CGEventSource(stateID: .hidSystemState) else { return false }
-        let point = CGPoint(x: anchor.frame.minX, y: anchor.frame.midY)
-        guard let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
-                                 mouseCursorPosition: point, mouseButton: .left),
-              let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
-                               mouseCursorPosition: point, mouseButton: .left) else { return false }
-        source.localEventsSuppressionInterval = 0
-        down.flags = [.maskCommand]
-        up.flags = []
-        for (event, window) in [(down, item.id), (up, anchor.id)] {
-            let value = Int64(window)
-            event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: value)
-            event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: value)
-            event.setIntegerValueField(windowField, value: value)
-        }
-        releaseDrag = {
-            up.post(tap: .cghidEventTap)
-            up.postToPid(item.pid)
-        }
-        down.post(tap: .cghidEventTap)
-        down.postToPid(item.pid)
-        try? await Task.sleep(for: .milliseconds(55))
-        flushPendingMouseUp()
-        return true
+        return nil
     }
 }
