@@ -685,6 +685,19 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         return objects
     }
 
+    @available(macOS 14.4, *)
+    static func playingApplicationPIDs() -> Set<pid_t> {
+        var result = Set<pid_t>()
+        for object in AppVolumeMixer.audioProcessObjects() {
+            var pid: pid_t = -1
+            var playing: UInt32 = 0
+            guard read(object, kAudioProcessPropertyPID, &pid), pid > 0, pid != getpid(),
+                  read(object, kAudioProcessPropertyIsRunningOutput, &playing), playing != 0 else { continue }
+            result.insert(ResponsibleProcess.regularAppOwnerPid(of: pid) ?? pid)
+        }
+        return result
+    }
+
     private static func processObject(for pid: pid_t) -> AudioObjectID? {
         var pid = pid
         var object = AudioObjectID(0)

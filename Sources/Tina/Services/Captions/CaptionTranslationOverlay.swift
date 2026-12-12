@@ -29,53 +29,66 @@
         let request: CaptionTranslationRequest
         let fontSize: Double
         let maxLines: Int
+        @ObservedObject var presentation: CaptionPresentation
         let currentRequest: @MainActor () -> CaptionTranslationRequest?
 
         @State private var configuration: TranslationSession.Configuration?
         @State private var translation: String?
         @State private var present = true
-        @State private var presentation = UUID()
+        @State private var generation = UUID()
 
         var body: some View {
             CaptionDisplayLines(
                 lines: request.mode.rows(original: request.original, translation: translation),
-                fontSize: fontSize, maxLines: maxLines
+                fontSize: fontSize, maxLines: maxLines, translationOnly: request.mode == .translated && translation != nil
             )
-            .onAppear { present = true }
+            .onAppear {
+                present = true
+                presentation.translationNotice = ""
+                presentation.translated = ""
+            }
             .onDisappear {
+                presentation.translated = ""
+                presentation.translationNotice = ""
                 present = false
-                presentation = UUID()
+                generation = UUID()
                 configuration = nil
                 translation = nil
             }
             .task {
-                let expected = presentation
+                let expected = generation
                 // The original remains visible while the latest partial settles.
                 do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
-                guard isCurrent(expected), await request.pair.models().allowsLiveTranslation,
-                    isCurrent(expected)
-                else { return }
+                let status = await request.pair.models()
+                guard isCurrent(expected) else { return }
+                guard status.allowsLiveTranslation else {
+                    let strings = CaptionTranslationStrings.localized(L10n.shared.language)
+                    presentation.translationNotice = status == .needsDownload ? strings.needsDownload : strings.unavailable
+                    return
+                }
                 configuration = request.pair.configuration
             }
-            .translationTask(configuration) { @MainActor [presentation] session in
+            .translationTask(configuration) { @MainActor [generation] session in
                 // SwiftUI sessions can prompt if assets are missing. Never
                 // intentionally call translate on a pair without installed assets.
-                guard isCurrent(presentation), configuration != nil,
+                guard isCurrent(generation), configuration != nil,
                     await request.pair.models().allowsLiveTranslation,
-                    isCurrent(presentation), configuration != nil
+                    isCurrent(generation), configuration != nil
                 else { return }
                 do {
                     let result = try await session.translate(request.original)
-                    guard isCurrent(presentation) else { return }
+                    guard isCurrent(generation) else { return }
                     translation = result.targetText
+                    presentation.translated = result.targetText
                 } catch {
-                    // A failed, cancelled or empty translation leaves the original.
+                    guard isCurrent(generation) else { return }
+                    presentation.translationNotice = error.localizedDescription
                 }
             }
         }
 
         private func isCurrent(_ expected: UUID) -> Bool {
-            present && presentation == expected && request.isCurrent(currentRequest(), cancelled: Task.isCancelled)
+            present && generation == expected && request.isCurrent(currentRequest(), cancelled: Task.isCancelled)
         }
     }
 #endif

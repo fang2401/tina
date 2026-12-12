@@ -13,12 +13,27 @@ enum CaptionPersistenceTests {
             func bool(forKey key: String) -> Bool { autoSave }
         }
     }
+    enum CaptionRecognizer { static func forgetSpeakers(sessionID: UUID) { CaptionSpeakers.forget(sessionID) } }
+    final class CaptionAudioLibrary {
+        static let shared = CaptionAudioLibrary()
+        struct Clip { let sessionID: UUID }
+        var clips: [Clip] = []
+        func refresh() {}
+        func delete(sessionID: UUID) throws { clips.removeAll { $0.sessionID == sessionID } }
+    }
+    struct Input { func suspend() {} }
     class Fixture {
+        var isPausing = false
+        var switching = false
+        var previousSource: Int?
+        var queuedSource: Int?
+        func confirm(_ text: String) -> Bool { true }
+        func captionAudioText(_ zh: String, _ en: String) -> String { en }
         enum Phase { case idle, listening, stopping }
         var phase = Phase.listening
         var restartAfterStop = false
         var startToken = 0
-        var tap: Int?
+        var tap: Input?
         var recognizer: CaptionLifecycleTests.CaptionRecognizer?
         var notice: String?
         var session: CaptionSession?

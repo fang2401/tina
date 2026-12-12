@@ -10,8 +10,8 @@ You can review or change every grant in System Settings, under Privacy and Secur
 | Screen Recording | Yes | Window previews, live window mirrors, Menu Bar Organizer live icon previews & floating bar, Dynamic Island Screen Watch, screenshots, copy text & QR codes from screen, magnified color picking and screen recordings |
 | Input Monitoring | Yes | The optional key overlay in screen recordings |
 | System Audio Recording | Yes | Volume mixer, optional live equalizer, system audio capture for screen/audio-only recordings and live captions |
-| Speech Recognition | Yes | Turning the Mac's own sound into live captions with on-device recognition |
-| Microphone | Yes | Your voice in a screen or audio-only recording, only when you turn it on |
+| Speech Recognition | Yes | Apple Speech in Live captions |
+| Microphone | Yes | Microphone input for Live captions and screen or audio-only recordings |
 | Camera | Yes | The camera preview mirror (floating or inside Dynamic Island) and the screen recorder's optional camera bubble |
 | Calendars | Yes | Upcoming appointments and meeting join links in Dynamic Island |
 | Bluetooth | Yes | Accessory battery levels in Monitor, optional accessory alerts in Dynamic Island and Bluetooth on sleep |
@@ -92,31 +92,31 @@ on is running.
 
 **Why it comes up.** macOS gates app audio taps behind the System Audio Recording permission.
 
-**What uses it.** The Volume Mixer, the optional live equalizer in Dynamic Island, the screen and audio-only recorder's system audio tap, and Live Captions.
+**What uses it.** Volume Mixer, the optional live equalizer, the standalone recorder and Live captions use system audio when selected.
 
-**If you say no.** Apps keep using normal system audio. The mixer cannot adjust or route individual apps, and the island uses animated music bars. The recorder can fall back to the screen capture stream's audio when available.
+**If you say no.** Apps keep using normal system audio. The mixer cannot adjust or route individual apps, and the island uses animated music bars. The recorder can fall back to the screen capture stream's audio when available. In Live captions, choose the microphone alone.
 
-**Optional.** Yes. The mixer and equalizer process audio in memory without saving or uploading it; apps you route to AirPlay are streamed from memory to the speaker you pick on your local network, through macOS's own AirPlay. The recorder saves audio only as part of a recording you start; sharing that recording is a separate action. Live captions process the same mix in memory and keep only the recognized text.
+**Optional.** Yes. The mixer and equalizer process audio in memory. Apps routed through macOS AirPlay stream from memory to the speaker you select on your local network. The recorder and Live captions save audio only when you explicitly start a recording.
 
 ## Speech Recognition
 
 **Why it comes up.** macOS asks before an app can turn audio into text with Apple's Speech framework.
 
-**What uses it.** Live captions, and only while listening. Recognition is required to run on this Mac; a language without an on-device model is refused instead of sent to a server.
+**What uses it.** Apple Speech in Live captions requires an on-device language model.
 
-**If you say no.** Live captions stays installed but cannot start. The panel and Settings explain that the permission is missing and offer a shortcut to the system pane. Nothing else in the app uses Speech.
+**If you say no.** The Apple Speech path cannot start. The optional [local Whisper model](LIVE-CAPTIONS.md#optional-mixed-chinese-and-english-recognition) works without Speech Recognition permission. You still need the permissions for your audio sources.
 
-**Optional.** Yes. Audio is not saved by the caption feature and is not sent anywhere. The local transcript is written only to the captions folder and is deleted when you delete the session.
+**Optional.** Yes. Disabling Speech Recognition does not delete existing transcripts or recordings.
 
 ## Microphone
 
-**Why it comes up.** macOS asks before an app can record your microphone.
+**Why it comes up.** macOS asks before an app can use your microphone.
 
-**What uses it.** Screen recording and audio-only recording, only when you turn on microphone audio. In screen recordings your voice is kept on a separate track so you can adjust or remove it in the editor; microphone-only audio recording asks for Microphone access without starting screen capture or input tracking.
+**What uses it.** Screen recording, audio-only recording and Live captions when microphone input is selected. Screen recordings keep your voice on a separate track for editing. Live captions can combine microphone and computer audio into a single recording. Microphone-only listening does not start screen capture or input tracking.
 
-**If you say no.** Screen recording and system-audio-only recording still work without your microphone. System audio remains a separate choice.
+**If you say no.** Screen recording, system-audio-only recording and computer-only captions can still work without microphone access.
 
-**Optional.** Yes. Microphone audio stays in the recording on your Mac unless you explicitly share the finished video.
+**Optional.** Yes. Live captions processes microphone audio in memory unless you also start a recording. Saved audio stays on your Mac unless you share it.
 
 ## Camera
 

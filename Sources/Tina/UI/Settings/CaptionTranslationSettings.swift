@@ -42,6 +42,7 @@
                 } else {
                     Text(strings.unavailable).font(.caption).foregroundStyle(.secondary)
                 }
+                CaptionTranslationTest(targets: sortedTargets, strings: strings)
                 Text(strings.offline)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -174,6 +175,92 @@
             case .unavailable: return strings.unavailable
             case .failed: return strings.failed
             }
+        }
+    }
+    @available(macOS 15.0, *)
+    private struct CaptionTranslationTest: View {
+        let targets: [String]
+        let strings: CaptionTranslationStrings
+        @State private var source = "en"
+        @State private var target = "zh"
+        @State private var sample = "Can we meet on Friday?"
+        @State private var result = ""
+        @State private var token = UUID()
+        @State private var configuration: TranslationSession.Configuration?
+        @ObservedObject private var privacy = CaptionPrivacy.shared
+
+        private var pair: CaptionTranslationPair? {
+            CaptionTranslationPair(source: source, targetPreference: target, systemLanguage: nil)
+        }
+
+        var body: some View {
+            DisclosureGroup(captionLabel("Test translation", "测试翻译")) {
+                HStack {
+                    menu($source)
+                    Image(systemName: "arrow.right")
+                    menu($target)
+                }
+                if !privacy.hidden {
+                    TextField(captionLabel("Example", "范例文本"), text: $sample)
+                    if !result.isEmpty { Text(verbatim: result).textSelection(.enabled) }
+                }
+                if let pair, pair.source != pair.target {
+                    CaptionTranslationPreparation(pair: pair, strings: strings) { self.pair }
+                        .id(pair)
+                    HStack {
+                        Button(captionLabel("Test / Retry", "测试 / 重试")) {
+                            cancel()
+                            let current = token
+                            result = strings.checking
+                            Task { @MainActor in
+                                let state = await pair.models()
+                                guard token == current else { return }
+                                if state == .ready {
+                                    configuration = pair.configuration
+                                } else {
+                                    result = state == .needsDownload ? strings.needsDownload : strings.unavailable
+                                }
+                            }
+                        }.disabled(sample.isEmpty || privacy.hidden)
+                        Button(captionLabel("System Settings", "打开系统设置")) {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                } else {
+                    Text(strings.unavailable)
+                }
+            }
+            .onChange(of: pair) { _, _ in cancel() }
+            .onChange(of: sample) { _, _ in cancel() }
+            .onChange(of: privacy.hidden) { _, _ in cancel() }
+            .onDisappear { cancel() }
+            .translationTask(configuration) { @MainActor [token] session in
+                guard token == self.token, configuration != nil else { return }
+                do {
+                    let response = try await session.translate(sample)
+                    guard token == self.token, !Task.isCancelled else { return }
+                    result = response.targetText.isEmpty ? strings.failed : response.targetText
+                } catch {
+                    if token == self.token { result = error.localizedDescription }
+                }
+                if token == self.token { configuration = nil }
+            }
+        }
+
+        private func menu(_ choice: Binding<String>) -> some View {
+            Picker("", selection: choice) {
+                ForEach(Array(Set(targets + [choice.wrappedValue])).sorted(), id: \.self) { id in
+                    Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
+                }
+            }.labelsHidden()
+        }
+
+        private func cancel() {
+            token = UUID()
+            configuration = nil
+            result = ""
         }
     }
 #endif

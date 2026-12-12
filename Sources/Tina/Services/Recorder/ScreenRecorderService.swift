@@ -589,6 +589,11 @@ final class ScreenRecorderService: ObservableObject {
     }
 
     func recordAudio(systemAudio: Bool, microphone: Bool) {
+        guard !CaptionService.shared.isListening, CaptionService.shared.phase != .stopping else {
+            QuickToolHUD.show(icon: "captions.bubble",
+                              message: FeatureStrings.captions(L10n.shared.language).recorderConflict)
+            return
+        }
         guard !isTerminating, AppFeature.screenRecorder.isAvailable, !hasActiveCapture,
               systemAudio || microphone else { return }
         guard RecorderSupport.canStart(freeBytes: RecorderTakeStore.shared.freeBytes()) else {

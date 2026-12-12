@@ -9,6 +9,8 @@ enum CaptionRecognizerLifecycleTests {
         static func authorizationStatus() -> Authorization { .authorized }
     }
     class Fixture: @unchecked Sendable {
+        let recognizer: NSObject? = NSObject()
+        func flushOffline() { onFlush?() }
         enum Failure { case denied, failed(String) }
         let queue = DispatchQueue(label: "test.captions.retry")
         var stopped = false

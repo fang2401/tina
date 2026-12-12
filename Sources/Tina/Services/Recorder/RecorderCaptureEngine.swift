@@ -329,6 +329,7 @@ final class RecorderMicrophoneCapture: NSObject,
     var onSample: ((CMSampleBuffer) -> Void)?
     /// Runtime failures stop an audio-only take instead of silently dropping voice.
     var onUnavailable: (() -> Void)?
+    var selectedDevice: AVCaptureDevice?
 
     private let queue = DispatchQueue(label: "com.tina.recorder.microphone",
                                       qos: .userInitiated)
@@ -376,7 +377,7 @@ final class RecorderMicrophoneCapture: NSObject,
 
     private func configureIfNeeded() -> Bool {
         if configured { return true }
-        guard let device = AVCaptureDevice.default(for: .audio),
+        guard let device = selectedDevice ?? AVCaptureDevice.default(for: .audio), device.isConnected,
               let input = try? AVCaptureDeviceInput(device: device)
         else { return false }
 

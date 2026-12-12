@@ -447,7 +447,7 @@ extension AppFeature {
         case .mixer: return [.audioCapture, .accessibility]
         // The Mac's sound is read through the audio grant the recorder uses;
         // Speech Recognition is a per-app TCC grant of its own.
-        case .captions: return [.audioCapture, .speechRecognition]
+        case .captions: return [.audioCapture, .speechRecognition, .microphone]
         case .musicBlock, .typingSounds: return [.accessibility]
         case .monitorCPU, .monitorMemory, .monitorDisk, .monitorPower: return [.notifications]
         case .clipboardHistory, .shelf, .urlCleaner,
@@ -654,6 +654,10 @@ extension AppFeature {
                 return boolFor(DefaultsKey.recorderSystemAudio)
             case (.screenRecorder, .microphone):
                 return boolFor(DefaultsKey.recorderMicrophone)
+            case (.captions, .microphone):
+                return false // Optional, requested only when the user selects a microphone.
+            case (.captions, .speechRecognition):
+                return !boolFor("captionsUseWhisper")
             default:
                 return true
             }

@@ -46,14 +46,19 @@ struct CaptionSettingsCard: View {
 
             Divider()
 
+            CaptionAudioSourceMenu(service: service)
             languageRow
+            CaptionModelSettings(service: service)
             translationRows
             Divider()
             appearanceRows
+            CaptionAppearanceSettings()
             Divider()
             sessionRows
             Divider()
+            CaptionAudioLibraryView()
             shortcutRow
+            CaptionShieldSettings()
 
             Text(strings.privacyNote)
                 .font(.caption)

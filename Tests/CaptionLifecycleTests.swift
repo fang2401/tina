@@ -21,6 +21,7 @@ enum CaptionLifecycleTests {
         static func authorizationStatus() -> Authorization { authorization }
     }
     final class Permissions {
+        func requestMicrophone(_ completion: @escaping (Bool) -> Void) { completion(false) }
         static let shared = Permissions()
         enum State { case granted, denied }
         var completion: ((State) -> Void)?
@@ -62,7 +63,9 @@ enum CaptionLifecycleTests {
         var supportsOnDeviceRecognition = true
         var starts = 0
         var stops = 0
-        init?(locale: Locale, sessionStartedAt: Date) {}
+        static var usesSystemSpeech = true
+        static var modelReady = true
+        init?(locale: Locale, sessionStartedAt: Date, sessionID: UUID) {}
         func start() { starts += 1 }
         var stopPartial: [CaptionSegment] = []
         func accept(_ segments: [CaptionSegment]) {
@@ -102,10 +105,49 @@ enum CaptionLifecycleTests {
             if holdStop { await withCheckedContinuation { stopCompletion = $0 } }
         }
     }
+    struct CaptionPrivacy {
+        static let shared = CaptionPrivacy()
+        func sync(enabled: Bool) {}
+    }
+    struct CaptionAudioSource {
+        var computer = true
+        var microphone = false
+        struct App { var isTerminated = false; var processIdentifier = 1 }
+        var app: App?
+        var device: AVCaptureDevice?
+    }
+    struct AVCaptureDevice {
+        enum Media { case audio }
+        static func authorizationStatus(for media: Media) -> SFSpeechRecognizer.Authorization { .authorized }
+        static func `default`(for media: Media) -> Self? { Self() }
+        let uniqueID = "mic"
+        let isConnected = true
+    }
+    final class RecorderMicrophoneCapture {
+        var selectedDevice: AVCaptureDevice?
+        var onSample: ((Int) -> Void)?
+        var onUnavailable: (() -> Void)?
+        func start(synchronizingTo clock: CMClock) async -> Bool { true }
+        func stop() async {}
+    }
+    class InputFixture: @unchecked Sendable {
+        var tap: RecorderSystemAudioTap?
+        var mic: RecorderMicrophoneCapture?
+        var microphoneID: String? { mic?.selectedDevice?.uniqueID }
+        var onBuffer: ((Int) -> Void)?
+        var onLost: (() -> Void)?
+        var onWriteError: (() -> Void)?
+        var onMeter: ((Float, Float, Double) -> Void)?
+        func receive(_ sample: Int, microphone: Bool) { onBuffer?(sample) }
+        func record(to file: Int?) {}
+        func activate() {}
+        func suspend() {}
+    }
     final class RecorderAudioHostTime: @unchecked Sendable { var value: UInt64 = 0 }
     enum RecorderAudioProbe { static func containsSound(_ sample: Int) -> Bool { false } }
     enum CaptionAudioBuffer { static func pcmBuffer(from sample: Int) -> Int? { sample } }
     final class Overlay {
+        func setActive(_ active: Bool) {}
         var shows = 0
         func show(service: Service) { shows += 1 }
         func hide() {}
@@ -116,7 +158,26 @@ enum CaptionLifecycleTests {
         var startToken = 0
         var startTask: Task<Void, Never>?
         var restartAfterStop = false
-        var tap: RecorderSystemAudioTap?
+        var tap: CaptionAudioInput?
+        var isPaused = false
+        var switching = false
+        var isPausing = false
+        var isTransitioning: Bool { isPausing || switching || phase == .starting || phase == .stopping }
+        var elapsed = 0.0
+        var source = CaptionAudioSource()
+        var previousSource: CaptionAudioSource?
+        var queuedSource: CaptionAudioSource?
+        var pausedMicrophoneID: String?
+        var recording: Int?
+        var recordingDuration = 0.0
+        var isRecordingAudio: Bool { recording != nil }
+        var systemLevel: Float = 0
+        var microphoneLevel: Float = 0
+        var audioSourceLabel = "System"
+        let strings = CaptionFeatureStrings.enUS
+        func finishRecording() { recording = nil }
+        func confirm(_ text: String) -> Bool { true }
+        func captionAudioText(_ zh: String, _ en: String) -> String { en }
         var recognizer: CaptionRecognizer?
         var session: CaptionSession?
         var sessionStartedAt: Date?
@@ -130,7 +191,7 @@ enum CaptionLifecycleTests {
         var isListening: Bool { phase == .listening || phase == .starting }
         func resolvedLocale() -> Locale { Locale(identifier: "en-US") }
         func startSilenceTimer() {}
-        func show(_ text: String) { liveText = text }
+        func show(_ text: String, final: Bool = false) { liveText = text }
         func persistIncrementally(_ session: CaptionSession) {}
         func finalizeSession() {
             if let session { finished.append(session) }
@@ -347,6 +408,29 @@ enum CaptionLifecycleTests {
                         == [["first final", "second final", "remaining partial"]],
                      "explicit Stop drains accepted finals and then flushes the remaining partial exactly once")
         suite.expect(drainingRecognizer.stops == 1, "repeated Stop requests share one drain")
+
+        let paused = Service()
+        paused.start()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        let beforePause = RecorderSystemAudioTap()
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: beforePause)
+        guard await waitFor({ paused.phase == .listening }) else { return }
+        let identity = paused.session?.id
+        let previous = paused.recognizer
+        paused.togglePause()
+        let released = await waitFor { paused.isPaused }
+        suite.expect(released && beforePause.stops == 1 && paused.tap == nil,
+                     "pause releases the capture device before reporting paused")
+        previous?.onFinal?([.init(start: 0, end: 1, text: "late")])
+        paused.togglePause()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: .init())
+        let resumed = await waitFor { !paused.isPaused && paused.phase == .listening }
+        suite.expect(resumed && identity != nil && paused.session?.id == identity
+                     && paused.session?.segments.isEmpty == true,
+                     "resume keeps the same session and rejects late audio from before the pause")
+        paused.stop()
+        _ = await waitFor { paused.phase == .idle }
 
         let finalized = Service()
         finalized.start()

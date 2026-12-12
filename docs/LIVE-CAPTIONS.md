@@ -1,75 +1,98 @@
 # Live captions
 
-Live captions turn the sound your Mac is playing into text on screen. It is
-meant for meetings, classes, streams and local videos: anything you can hear,
-without opening a second app or sending audio to a server.
+Use **Features hub → Sound → Live captions** to install the feature.
+On Apple Silicon Macs running macOS 14.4 or later, Tina can transcribe
+computer audio, a microphone or both. Translation requires macOS 15 or later.
 
-The feature is part of the **Sound** group in the Features hub. Install it
-there, then start listening from the menu panel, the Settings page or the
-global shortcut.
+## Start, pause and stop
 
-## Start and stop
+1. In the menu panel, open **Live captions**. Computer audio is the default.
+   Choose **All applications** or search for one running application.
+   The selection covers the application, potentially including several tabs.
+2. To include your voice, turn on **Microphone** and choose a specific
+   input or **System default**. For microphone only, enable it first, then
+   switch off **Computer audio**. Check the level indicators for each source.
+3. Choose **Start listening** or press **⌃⌥S**. Configure the shortcut in
+   caption settings or Keyboard shortcuts. Starting enables the master switch.
+4. **Pause** releases the inputs and pauses any caption recording. **Resume**
+   continues the session, including that recording unless you stopped it.
+   **Stop recording** leaves transcription running.
+5. Close the bar, choose **Stop listening**, or press **⌃⌥S** again to finish.
+   Turning off the master switch in Settings also stops listening.
 
-- **Menu panel → Live captions → Start listening.** The same switch stops a
-  running session; the panel names the state and shows the line being spoken.
-- **Global shortcut (⌃⌥S by default),** configurable in the caption settings
-  and on the central Keyboard shortcuts page.
-- The menu bar icon shows a small captions badge while the Mac is being
-  listened to, even when the panel is closed.
+Changing inputs keeps the session. If recording, confirm saving the current
+clip before switching, then start a new recording if needed. Changing the
+recognition language ends the session. Changing the translation target or
+display mode leaves the session running.
 
-Starting turns the feature's master switch on if it was off. The master switch
-in Settings stops listening and releases the audio tap when you turn it off.
+## Use the floating bar
 
-## What appears on screen
+Drag the top of the bar to move it, and resize it to fit your display.
+The bar stays above full-screen apps and across Spaces. Its text normally
+passes clicks through to the app beneath it. Move the pointer to the toolbar
+for controls. In a narrow window, look under **More** for language choices.
 
-A floating caption bar appears near the bottom of the display under the
-pointer. It:
+- **Appearance & settings** lets you adjust the font, line count, colors,
+  outline, background and highlighting of changing words.
+- **Select text** freezes the displayed text for copying. Listening continues.
+  Choose **Live** to catch up. You can also copy the last finalized sentence
+  or current translation from **More**.
+- Before sharing your screen, use the eye button to hide captions and
+  previews. Use the menu panel to show them again. **Hiding leaves listening
+  and recording active.** Pause for a private conversation. Check what the
+  other participant can see, especially if you opened an exported file or
+  pasted text into another app.
 
-- does not take focus from the app you are using;
-- passes clicks through everywhere except the 22-point grab strip at its top,
-  which you can drag to move it (the normalized position is remembered and
-  reused across displays);
-- fades after about six seconds without sound and returns with the next line;
-- follows the size and line-count settings live;
-- stays on every Space and over full-screen apps.
+## Recognition, permissions and privacy
 
-The bar shows the newest partial line while speech is recognized, then the
-final line. Lines are also appended to the session transcript.
+| Selection | Permission needed |
+|---|---|
+| All computer audio or one app | System Audio Recording |
+| A microphone | Microphone |
+| Both inputs | Both audio permissions |
+| Apple Speech (default) | Speech Recognition, in addition to the selected inputs |
 
-## Languages and macOS
+Apple Speech runs on this Mac. On macOS 14 and 15 enable **System Settings →
+Keyboard → Dictation**. The language picker offers installed on-device
+recognition languages. Add missing languages in System Settings.
 
-Captions require **macOS 14.4 or later** on Apple Silicon, because the system
-audio tap arrived in 14.4. The feature is hidden on 14.0–14.3.
+In **Settings → Live captions → Enhanced phrases**, enable phrase hints
+and enter names or technical terms, one per line, then save. Each language
+can have up to 50 phrases of 60 characters each. Disable individual entries
+to omit them from the next Apple Speech request.
 
-Recognition uses Apple's **on-device** Speech recognition. The language picker
-lists only locales that have an on-device model on this Mac, defaulting to the
-system language. A language without an on-device model can be added in System
-Settings; Tina does not fall back to a server.
+### Optional mixed Chinese and English recognition
 
-On macOS 14 and 15 the system **Dictation** setting must be on. If recognition
-is unavailable, Tina names the reason in the panel and Settings instead of
-listening silently.
+In **Recognition and speakers**, Tina looks for the separately installed
+Homebrew `whisper-cli` at `/opt/homebrew/bin/whisper-cli`. This local program
+receives the audio for transcription when you select Whisper. Only use a
+trusted installation. Reopen Settings after installing it.
 
-## Permissions
+With listening stopped, choose **Download** and confirm the 148 MB Whisper
+base model from Hugging Face. Tina checks the file's size and SHA-256 digest
+and tests loading it. Once ready, enable **Use Whisper instead of Apple
+Speech**. This mode works offline without Speech Recognition permission.
+Apple Speech phrase hints are unavailable in this mode. To remove the model,
+stop the session and switch back to Apple Speech before choosing **Delete**.
 
-Two permissions are involved:
+**Distinguish speakers** assigns approximate labels within the session.
+It can confuse voices and overlapping speech. Check these labels before
+sharing a transcript.
 
-- **System Audio Recording** — the same grant the recorder and mixer use, so
-  Tina can hear the mix of every app. Tina does not capture the screen.
-- **Speech Recognition** — the per-app grant that lets Tina turn audio into
-  text.
+## Record audio during a session
 
-Both appear in the Features hub's permissions portal and in the caption
-settings when missing. Declining either leaves the feature installed but
-stopped, with the reason shown.
+Listening alone keeps audio in memory. Choose **Record** to save the selected
+inputs from that point onward. Dual-source clips mix both inputs into one
+mono track. Stop recording or end the session to finish a clip. Each new
+recording creates another clip.
 
-## Privacy
-
-Recognition runs on this Mac. Audio is not recorded to disk, is not sent to a
-server, and no account, API key or network request is involved. The session
-transcript is written only to the local captions folder. Deleting a session
-removes its managed files in the currently selected folder; Tina does not
-search other folders or remove exported copies.
+Open **Caption recordings** in the menu panel to reveal, export or delete
+finished clips. The list shows the source, offset into the session and
+duration. A clip started partway through a meeting begins later than the
+full transcript. Tina keeps the CAF audio and JSON metadata under
+`~/Library/Application Support/Tina/Captions/Audio/` even if you choose a
+custom transcript folder or disable transcript auto-save. Exporting a clip
+leaves the original in place.
 
 ## Sessions and export
 
@@ -103,9 +126,10 @@ with its start and end time, the recognition language and the session start.
   An export failure leaves the clipboard unchanged. Tina does not call an AI
   service or send the transcript anywhere. You choose whether to use your own
   tool and share the file; a path alone does not let a remote tool read it.
-- **Delete session** removes its managed JSON files in the current folder after
-  confirmation. **Clear history** removes only verified Tina session files in
-  that folder, leaving unrelated JSON, invalid files, links, and exports alone.
+- **Delete session** and **Clear history** remove managed session files in
+  the current folder. If associated recordings exist, Tina asks for confirmation
+  before removing them too. Exported copies remain. Check **Caption recordings**
+  separately for clips without a saved transcript.
   New session files use the full session ID; genuine older files remain usable
   after a time-zone change without an automatic migration.
 - If auto-save fails, Tina keeps the completed transcript in memory and shows
@@ -134,7 +158,7 @@ with its start and end time, the recognition language and the session start.
   This does not protect against another process deliberately altering Tina's
   private transaction folder or writing through an already-open file handle,
   nor reconstruct a checkpoint another program independently deleted.
-- A session that never produced a finalized line writes no file, and a failed
+- A session that never produced a finalized line writes no transcript, and a failed
   recognition run never leaves an empty or half-written session.
 
 The transcript is plain local data. There is no sharing link, cloud backup or
@@ -152,22 +176,30 @@ using Apple's on-device `Translation` framework:
   never prompts for downloads during live captioning and never falls back to a
   server.
 - While a translation is pending or unavailable, the caption bar shows the
-  original text. Saved sessions and exports always store the original
-  transcript.
+  original text. Use the translation test in Settings to check a language pair
+  without starting a session.
+
+### Review and export
+
+Choose **Review & export** in the menu panel or on the bar. While listening,
+this shows a snapshot of finalized lines. After stopping, you can edit speaker
+labels and undo the last change. For translated or bilingual exports, select
+a target and choose **Translate missing / retry**. Review any missing lines
+before exporting. Speaker labels and translations can be saved with completed
+sessions. The original text stays available for direct export.
 
 ## Limits
 
-- **Recorder conflicts.** Live captions and the screen/audio recorder both read
+- **Recorder conflicts.** Live captions and the separate screen/audio recorder can both read
   the system audio tap. They are mutually exclusive (including audio-only
   recordings): stop captions and wait for them to finish stopping before
-  starting a recording. Recording entry points refuse while captions are
+  starting a standalone recording. Standalone recording entry points refuse while captions are
   starting, listening or releasing audio; captions refuse while the recorder is
-  preparing, recording or finishing. This avoids two taps fighting over one
-  output.
+  preparing, recording or finishing. Use **Record** inside the caption bar to record while listening.
 - **Protected audio.** Audio that macOS itself withholds from taps (some DRM
   playback) cannot be captioned.
-- **Network and mic audio** are not sources in this version; only the Mac's own
-  output mix is heard.
+- **Echo.** When listening to both sources, the microphone may pick up the
+  speakers. Headphones can help.
 - **Recognition quality** is the system model's. Punctuation and proper nouns
   vary by language and audio quality.
 - **Battery.** Continuous recognition and an audio tap use power. Stop

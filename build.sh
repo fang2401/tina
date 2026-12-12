@@ -427,6 +427,8 @@ if (( TEST )); then
         Sources/Tina/Core/CaptionStrings.swift
         Sources/Tina/Core/CaptionTranslationStrings.swift
         Sources/Tina/Services/Captions/CaptionSupport.swift
+        Sources/Tina/Services/Captions/CaptionSpeakers.swift
+        Sources/Tina/Services/Captions/CaptionWhisper.swift
         Sources/Tina/Services/Captions/CaptionTranslationSupport.swift
         Sources/Tina/Services/Captions/CaptionSessionFileIO.swift
         Sources/Tina/Core/CaptionMeetingNotesStrings.swift

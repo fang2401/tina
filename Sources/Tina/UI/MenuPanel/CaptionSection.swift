@@ -8,6 +8,7 @@ import SwiftUI
 /// spoken, and the sessions that can be exported or copied.
 struct CaptionSection: View {
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var shield = CaptionPrivacy.shared
     @ObservedObject private var service = CaptionService.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.captionsEnabled) private var enabled = false
@@ -21,14 +22,22 @@ struct CaptionSection: View {
         PanelSection(.captions, title: strings.title, collapsible: collapsible) {
             VStack(alignment: .leading, spacing: 10) {
                 statusRow
-                if let notice = service.notice {
+                HStack {
+                    CaptionAudioSourceMenu(service: service)
+                    Spacer()
+                    if service.isListening {
+                        CaptionTransport(service: service).disabled(service.isTransitioning)
+                    }
+                }
+                Button(shield.title) { shield.toggle() }
+                if !shield.hidden, let notice = service.notice {
                     Text(notice)
                         .textSelection(.enabled)
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !service.liveText.isEmpty {
+                if !shield.hidden, !service.liveText.isEmpty {
                     Text(service.liveText)
                         .font(.system(size: 13, weight: .medium))
                         .lineLimit(2)
@@ -41,7 +50,15 @@ struct CaptionSection: View {
                                 .fill(Color.primary.opacity(0.06))
                         )
                 }
-                sessions
+                if !shield.hidden {
+                    if let session = service.session, !session.segments.isEmpty {
+                        Button(captionLabel("Review & export", "查看与导出")) {
+                            CaptionReview.open(session: session, service: service)
+                        }
+                    }
+                    sessions
+                    CaptionAudioLibraryView()
+                }
                 HStack(spacing: 8) {
                     Button(strings.resetPosition) {
                         service.resetOverlayPosition()
@@ -80,7 +97,7 @@ struct CaptionSection: View {
                 Button(l10n.s.permissionOpenSettings) { permissions.openAudioCaptureSettings() }
                     .controlSize(.small)
             }
-            if !permissions.speechRecognition.isGranted {
+            if service.phase == .failed(.speechDenied) {
                 Button(l10n.s.permissionRequired) { requestSpeech() }
                     .controlSize(.small)
             } else {
@@ -136,6 +153,9 @@ struct CaptionSection: View {
                     Button(strings.retrySave) { service.retrySave(session) }
                     Divider()
                 }
+                Button(captionLabel("Review & export", "查看与导出")) {
+                    CaptionReview.open(session: session, service: service)
+                }
                 Button(strings.exportSRT) { export(session, .srt) }
                 Button(strings.exportMarkdown) { export(session, .markdown) }
                 Button(strings.exportPlainText) { export(session, .plainText) }
@@ -172,7 +192,7 @@ struct CaptionSection: View {
 
     private var statusText: String {
         switch service.phase {
-        case .listening: return strings.listening
+        case .listening: return service.isPaused ? captionLabel("Paused", "已暂停") : service.audioSourceLabel
         case .starting, .stopping: return strings.starting
         case .failed: return strings.idle
         case .idle: return strings.idle

@@ -280,6 +280,10 @@ def main():
           + "}\n}\n")
     write("CaptionLifecycle.swift", "import CoreMedia\nimport Foundation\n"
           + "extension CaptionLifecycleTests {\n"
+          + "final class CaptionAudioInput: InputFixture, @unchecked Sendable {\n"
+          + "".join(declaration("Sources/Tina/Services/Captions/CaptionAudioInput.swift", prefix)
+                    for prefix in ["    func prepare(", "    func stop()"])
+          + "}\n"
           + "final class ScreenRecorderService: RecorderFixture {\nstatic let shared = ScreenRecorderService()\n"
           + declaration(recorder, "    func prepareForSelection()")
           + "}\n"
@@ -288,7 +292,9 @@ def main():
                     for prefix in ["    enum Phase:", "    enum Failure:",
                                    "    func syncWithPreferences()", "    func setLocale(", "    func start()",
                                    "    private func beginListening(", "    private func canContinueStart(",
-                                   "    private func bind(",
+                                   "    private func bind(", "    private func authorize(",
+                                   "    private func startFailed(", "    private func pauseAudio(",
+                                   "    private func resumeAudio(", "    func togglePause()",
                                    "    func stop()", "    private func fail(",
                                    "    private func teardown("])
           + "}\n}\n")

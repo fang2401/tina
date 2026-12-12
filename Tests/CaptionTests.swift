@@ -15,6 +15,9 @@ enum CaptionTests {
         distinctUtterances(suite)
         recognitionFinals(suite)
         exports(suite)
+        reviewExports(suite)
+        reviewEdits(suite)
+        phrasesAndSpeakers(suite)
         store(suite)
         CaptionSessionStoreTests.run(suite)
         CaptionSessionStoreRaceTests.run(suite)
@@ -243,6 +246,93 @@ enum CaptionTests {
         suite.expect(!name.contains(":"), "the clock in the name never uses a colon")
     }
 
+    private static func reviewExports(_ suite: TestSuite) {
+        var first = CaptionSegment(start: 1, end: 2, text: "Hello")
+        first.speaker = "Alex"
+        first.translations = ["zh": "你好", "fr": "Bonjour"]
+        var second = CaptionSegment(start: 3, end: 4, text: "谢谢")
+        second.translations = ["zh": "谢谢"]
+        let saved = CaptionSession(localeIdentifier: "mul", segments: [first, second])
+        let reviewed = CaptionSupport.reviewExport(saved, mode: .bilingual, target: "zh",
+                                                   speakers: true, missingMark: nil)
+        guard let reviewed else { suite.expect(false, "ready bilingual snapshot renders"); return }
+        suite.expect(reviewed.segments.map(\.text) == ["[Alex] Hello\n你好", "谢谢"],
+                     "bilingual cues pair the chosen target and suppress repeated same-language text")
+        let srt = CaptionSupport.srt(reviewed)
+        suite.expect(srt.contains("00:00:01,000 --> 00:00:02,000\n[Alex] Hello\n你好")
+                     && srt.components(separatedBy: " --> ").count == 3,
+                     "translations stay inside their source cue with one timestamp pair per utterance")
+        suite.expect(CaptionSupport.reviewExport(saved, mode: .translated, target: "fr",
+                                                 speakers: false, missingMark: nil) == nil,
+                     "incomplete target language blocks a normal export")
+        let partial = CaptionSupport.reviewExport(saved, mode: .translated, target: "fr",
+                                                 speakers: false, missingMark: "missing")
+        suite.expect(partial?.segments.map(\.text) == ["Bonjour", "[missing] 谢谢"],
+                     "explicit missing marks preserve untranslated content and omit speaker labels")
+        suite.expect(saved.spokenText == "Hello 谢谢", "rendering keeps the saved original intact")
+    }
+
+    private static func reviewEdits(_ suite: TestSuite) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = CaptionSessionStore(directory: directory)
+        do {
+            let legacy = #"{"id":"72AB990D-DC21-4AE4-980C-14944583BA9D","start":0,"end":1,"text":"Yes"}"#
+            let cue = try JSONDecoder().decode(CaptionSegment.self, from: Data(legacy.utf8))
+            suite.expect(cue.speaker == nil && cue.source == nil && cue.translations == nil,
+                         "old transcripts load without invented speaker or translation metadata")
+            let saved = CaptionSession(startedAt: Date(timeIntervalSince1970: 100),
+                                       localeIdentifier: "en", segments: [cue])
+            try store.save(saved)
+            var corrected = saved
+            corrected.segments[0].speaker = "Lee"
+            corrected.segments[0].source = "Meeting"
+            corrected.segments[0].translations = ["zh": "是的"]
+            try store.save(corrected, replacing: saved)
+            suite.expect(store.loadAll() == [corrected], "review metadata survives a fresh read")
+            do {
+                try store.save(saved, replacing: saved)
+                suite.expect(false, "a stale review must not overwrite corrections")
+            } catch {
+                suite.expect(store.loadAll() == [corrected], "edits survive a stale review")
+            }
+            try store.delete(corrected)
+            do {
+                try store.save(corrected, replacing: corrected)
+                suite.expect(false, "a late translation must not resurrect a deleted session")
+            } catch {
+                suite.expect(store.loadAll().isEmpty, "a deleted reviewed session stays deleted")
+            }
+        } catch {
+            suite.expect(false, "review compatibility and persistence: \(error)")
+        }
+    }
+
+    private static func phrasesAndSpeakers(_ suite: TestSuite) {
+        suite.expect(CaptionPhrases.parse(" Tina \n API \n\n tina\n术语") == ["Tina", "API", "术语"],
+                     "batch phrase input trims blanks and deduplicates while keeping original casing")
+        let limit = (1...50).map { "term \($0)" }
+        suite.expect(CaptionPhrases.valid(limit) && !CaptionPhrases.valid(limit + ["one more"]),
+                     "phrase capacity accepts the limit and rejects overflow")
+        suite.expect(!CaptionPhrases.valid(["bad\0term"]), "invalid phrase contains a null character")
+        let id = UUID()
+        defer { CaptionSpeakers.forget(id) }
+        let speakers = CaptionSpeakers.session(id)
+        suite.expect(speakers.speaker(Array(repeating: 0, count: 6400)) == nil,
+                     "silence cannot create a speaker label")
+        func tone(_ hz: Double) -> [Float] {
+            (0..<6400).map { Float(sin(Double($0) * hz * 2 * Double.pi / 16_000)) }
+        }
+        let a = speakers.speaker(tone(125))
+        let b = speakers.speaker(tone(250))
+        suite.expect(a != nil && b != nil && a != b, "distinct voiced fixtures separate on one channel")
+        suite.expect(CaptionSpeakers.session(id).speaker(tone(125)) == a,
+                     "returning to the same session preserves attribution")
+        CaptionSpeakers.forget(id)
+        suite.expect(CaptionSpeakers.session(id).speaker(tone(250)) == a,
+                     "forgetting a session restarts anonymous labels")
+    }
+
     // MARK: - Store
 
     private static func store(_ suite: TestSuite) {
@@ -386,9 +476,12 @@ enum CaptionTests {
                     DefaultsKey.captionsShortcut, DefaultsKey.captionsLocale,
                     DefaultsKey.captionsFontSize, DefaultsKey.captionsMaxLines,
                     DefaultsKey.captionsTranslationMode, DefaultsKey.captionsTranslationTarget,
-                    DefaultsKey.captionsAutoSave, DefaultsKey.captionsOverlayX,
-                    DefaultsKey.captionsOverlayY, DefaultsKey.panelShowCaptions] {
+                    DefaultsKey.captionsAutoSave, DefaultsKey.panelShowCaptions] {
             suite.expect(keys.contains(key), "\(key) travels in a settings backup")
+        }
+        for key in [DefaultsKey.captionsOverlayX, DefaultsKey.captionsOverlayY,
+                    CaptionPhrases.key("en-US")] {
+            suite.expect(!keys.contains(key), "\(key) stays on this Mac")
         }
     }
 }

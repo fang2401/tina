@@ -12,6 +12,9 @@ struct CaptionSegment: Codable, Equatable, Identifiable {
     var start: TimeInterval
     var end: TimeInterval
     var text: String
+    var speaker: String?
+    var source: String?
+    var translations: [String: String]?
 
     init(id: UUID = UUID(), start: TimeInterval, end: TimeInterval, text: String) {
         let safeStart = CaptionSupport.isValidTime(start) ? start : 0
@@ -33,6 +36,9 @@ struct CaptionSegment: Codable, Equatable, Identifiable {
         self.start = start
         self.end = end
         text = try values.decode(String.self, forKey: .text)
+        speaker = try values.decodeIfPresent(String.self, forKey: .speaker)
+        source = try values.decodeIfPresent(String.self, forKey: .source)
+        translations = try values.decodeIfPresent([String: String].self, forKey: .translations)
     }
 
     struct InvalidTiming: Error {}
@@ -186,6 +192,31 @@ enum CaptionSupport {
         }
         guard !lines.isEmpty else { return "" }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Render an export copy only. The saved transcript and cue times stay intact.
+    static func reviewExport(_ session: CaptionSession, mode: CaptionTranslationMode,
+                             target: String, speakers: Bool, missingMark: String?) -> CaptionSession? {
+        var copy = session
+        for i in session.segments.indices {
+            let segment = session.segments[i]
+            guard !segment.isEmpty else { continue }
+            var text = segment.text
+            if mode != .original {
+                let translation = normalizedText(segment.translations?[target] ?? "")
+                if translation.isEmpty {
+                    guard let missingMark else { return nil }
+                    text = "[\(missingMark)] " + text
+                } else if translation != text {
+                    text = mode.rows(original: text, translation: translation).joined(separator: "\n")
+                }
+            }
+            if speakers, let name = segment.speaker, !normalizedText(name).isEmpty {
+                text = "[\(normalizedText(name))] " + text
+            }
+            copy.segments[i].text = text
+        }
+        return copy
     }
 
     static func markdown(_ session: CaptionSession, locale: Locale = .current,
@@ -393,7 +424,7 @@ struct CaptionSessionStore {
     /// interrupted or permission-less run must never leave an empty file
     /// that looks like a session.
     @discardableResult
-    func save(_ session: CaptionSession) throws -> URL? {
+    func save(_ session: CaptionSession, replacing original: CaptionSession? = nil) throws -> URL? {
         guard session.hasContent else { return nil }
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let io = try CaptionSessionFileIO(directory: directory, hook: fileIOHook)
@@ -402,6 +433,9 @@ struct CaptionSessionStore {
             $0.session.id == session.id && matchesManagedName($0.name, session: session)
         }
         let name = existing?.name ?? fileName(for: session)
+        if let original, existing?.session != original {
+            throw CocoaError(.fileWriteFileExists)
+        }
         // Encoding failure must not change either the public or recovery copy.
         let data = try Self.encoder().encode(session)
         var entry: CaptionSessionFileIO.Entry?
