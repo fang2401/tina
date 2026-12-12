@@ -176,7 +176,12 @@ final class CaptionRecognizer: @unchecked Sendable {
         let mixed = locale == Self.mixedLocale
         let lang = mixed ? "auto" : locale.language.languageCode?.identifier ?? "auto"
         do {
-            let text = try CaptionWhisper.run(samples, language: lang, mixed: mixed)
+            let phrases = CaptionPhrases.active(locale.identifier)
+            var text = try CaptionWhisper.run(samples, language: lang, mixed: mixed)
+            if mixed, !phrases.isEmpty, !text.isEmpty,
+               let alternative = try? CaptionWhisper.run(samples, language: lang) {
+                text = CaptionPhrases.prefer(text, over: alternative, phrases: phrases)
+            }
             let end = sampleStart + Double(samples.count) / 16000
             if let line = CaptionSupport.fallbackSegment(text: text, start: max(sampleStart, committedEnd), end: end) {
                 deliver([line])

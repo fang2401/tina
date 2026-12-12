@@ -18,6 +18,7 @@ enum CaptionPersistenceTests {
         static let shared = CaptionAudioLibrary()
         struct Clip { let sessionID: UUID }
         var clips: [Clip] = []
+        var loadError: String?
         func refresh() {}
         func delete(sessionID: UUID) throws { clips.removeAll { $0.sessionID == sessionID } }
     }

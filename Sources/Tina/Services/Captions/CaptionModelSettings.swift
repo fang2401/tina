@@ -54,8 +54,10 @@ struct CaptionModelSettings: View {
         }
         DisclosureGroup(t("Enhanced phrases", "增强短语") + " · " + language) {
             if whisper {
-                Text(t("Use Apple Speech for private phrase hints.", "Whisper CLI 不支持私密词表，请切换至系统识别。"))
-            } else { phraseControls }
+                Text(t("Phrase ranking runs a second local decode, which may add latency.",
+                       "启用短语会在本机进行第二次识别以比较候选结果，可能增加延迟。"))
+            }
+            phraseControls
         }
         .onChange(of: language, initial: true) { _, code in
             let defaults = UserDefaults.standard

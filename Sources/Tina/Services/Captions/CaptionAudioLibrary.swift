@@ -23,6 +23,7 @@ final class CaptionAudioLibrary: ObservableObject {
 
     private static let directory = CaptionSessionStore.defaultDirectory.appendingPathComponent("Audio", isDirectory: true)
     @Published private(set) var clips: [Clip] = []
+    @Published private(set) var loadError: String?
     private var openID: UUID?
 
     func create(session: CaptionSession, offset: TimeInterval, source: String) throws -> AVAudioFile {
@@ -30,7 +31,12 @@ final class CaptionAudioLibrary: ObservableObject {
         try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
         try JSONEncoder().encode(clip).write(to: clip.metadata, options: .withoutOverwriting)
-        let file = try AVAudioFile(forWriting: clip.url, settings: CaptionAudioInput.format.settings)
+        let file: AVAudioFile
+        do { file = try AVAudioFile(forWriting: clip.url, settings: CaptionAudioInput.format.settings) }
+        catch {
+            try? FileManager.default.removeItem(at: clip.metadata)
+            throw error
+        }
         openID = clip.id
         return file
     }
@@ -41,19 +47,34 @@ final class CaptionAudioLibrary: ObservableObject {
     }
 
     func refresh() {
-        let urls = (try? FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)) ?? []
-        clips = urls.compactMap { url -> Clip? in
-            guard url.pathExtension == "json", let data = try? Data(contentsOf: url),
-                  let clip = try? JSONDecoder().decode(Clip.self, from: data),
-                  clip.id != openID, clip.metadata.lastPathComponent == url.lastPathComponent,
-                  (try? clip.url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
-            else { return nil }
-            return clip
-        }.sorted { $0.date > $1.date }
+        loadError = nil
+        do {
+            let urls = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
+            var loaded: [Clip] = []
+            var audio = Set(urls.filter { $0.pathExtension == "caf" }.map(\.lastPathComponent))
+            for url in urls where url.pathExtension == "json" {
+                do {
+                    let clip = try JSONDecoder().decode(Clip.self, from: Data(contentsOf: url))
+                    guard clip.metadata.lastPathComponent == url.lastPathComponent,
+                          clip.offset.isFinite, clip.offset >= 0, clip.offset < Double(Int.max),
+                          audio.remove(clip.url.lastPathComponent) != nil,
+                          try clip.url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+                    else { throw CocoaError(.fileReadCorruptFile) }
+                    if clip.id != openID { loaded.append(clip) }
+                } catch { loadError = error.localizedDescription }
+            }
+            if !audio.isEmpty { loadError = captionAudioText("有录音缺少会话信息。", "Some recordings have no metadata.") }
+            clips = loaded.sorted { $0.date > $1.date }
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            clips = []
+        } catch { loadError = error.localizedDescription }
     }
+
+    func revealFolder() { NSWorkspace.shared.open(Self.directory) }
 
     func delete(sessionID: UUID) throws {
         refresh()
+        guard loadError == nil else { throw CocoaError(.fileReadCorruptFile) }
         for clip in clips where clip.sessionID == sessionID { try delete(clip) }
     }
 
@@ -71,6 +92,11 @@ struct CaptionAudioLibraryView: View {
     @State private var deleting: CaptionAudioLibrary.Clip?
     var body: some View {
         DisclosureGroup(captionAudioText("字幕录音", "Caption recordings")) {
+            if let message = library.loadError {
+                Text(message).foregroundStyle(.red)
+                Button(captionAudioText("打开录音文件夹", "Open recordings folder")) { library.revealFolder() }
+                Button(captionAudioText("重试", "Retry")) { library.refresh() }
+            }
             ForEach(library.clips) { clip in
                 HStack {
                     let file = try? AVAudioFile(forReading: clip.url)

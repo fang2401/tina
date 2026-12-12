@@ -136,10 +136,12 @@ enum CaptionLifecycleTests {
         var microphoneID: String? { mic?.selectedDevice?.uniqueID }
         var onBuffer: ((Int) -> Void)?
         var onLost: (() -> Void)?
-        var onWriteError: (() -> Void)?
+        var onWriteError: ((URL) -> Void)?
+        var failed = false
+        func lost() { failed = true; onLost?() }
         var onMeter: ((Float, Float, Double) -> Void)?
         func receive(_ sample: Int, microphone: Bool) { onBuffer?(sample) }
-        func record(to file: Int?) {}
+        func record(to file: Recording?) {}
         func activate() {}
         func suspend() {}
     }
@@ -152,6 +154,7 @@ enum CaptionLifecycleTests {
         func show(service: Service) { shows += 1 }
         func hide() {}
     }
+    struct Recording { let url: URL }
     class Fixture: @unchecked Sendable {
         var phase = Service.Phase.idle
         var notice: String?
@@ -168,7 +171,16 @@ enum CaptionLifecycleTests {
         var previousSource: CaptionAudioSource?
         var queuedSource: CaptionAudioSource?
         var pausedMicrophoneID: String?
-        var recording: Int?
+        var recording: Recording?
+        var preparedInput: CaptionAudioInput?
+        var needsMicrophoneAccess = false
+        var terminating = false
+        var liveSegments: [CaptionSegment] = []
+        var liveIsFinal = true
+        var liveChangeStart = 0
+        var liveTextRevision: UInt64 = 0
+        lazy var sessionStore = CaptionSessionStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        func storageNotice(_ error: Error, fallback: String) -> String { fallback }
         var recordingDuration = 0.0
         var isRecordingAudio: Bool { recording != nil }
         var systemLevel: Float = 0
@@ -183,7 +195,7 @@ enum CaptionLifecycleTests {
         var sessionStartedAt: Date?
         var localeIdentifier = ""
         var persistedSegmentCount = 0
-        var liveText = ""
+        var liveText = "" { didSet { liveTextRevision &+= 1 } }
         var silenceTimer: Timer?
         let lastSoundHost = RecorderAudioHostTime()
         let overlay = Overlay()
@@ -191,7 +203,6 @@ enum CaptionLifecycleTests {
         var isListening: Bool { phase == .listening || phase == .starting }
         func resolvedLocale() -> Locale { Locale(identifier: "en-US") }
         func startSilenceTimer() {}
-        func show(_ text: String, final: Bool = false) { liveText = text }
         func persistIncrementally(_ session: CaptionSession) {}
         func finalizeSession() {
             if let session { finished.append(session) }
@@ -221,6 +232,13 @@ enum CaptionLifecycleTests {
     }
 
     @MainActor private static func exercise(_ suite: TestSuite) async {
+        let before = CaptionAudioInput.recordingRange(slot: 1, start: 333, end: 410)
+        let after = CaptionAudioInput.recordingRange(slot: 1, start: 410, end: 710)
+        suite.expect(before == 333..<410 && after == 410..<640 && !before.overlaps(after),
+                     "rapid recording restart does not leak samples across the cutoff")
+        suite.expect(CaptionAudioInput.recordingRange(slot: 0, start: 333, end: 410).isEmpty
+                     && CaptionAudioInput.recordingRange(slot: 2, start: 333, end: 410).isEmpty,
+                     "audio outside the recording interval is excluded")
         UserDefaults.standard.set(true, forKey: DefaultsKey.captionsEnabled)
         defer { UserDefaults.standard.removePersistentDomain(forName: "com.tina.tests.caption-lifecycle") }
 
@@ -438,7 +456,36 @@ enum CaptionLifecycleTests {
         RecorderSystemAudioTap.pending.removeFirst().resume(returning: .init())
         _ = await waitFor { finalized.phase == .listening }
         finalized.recognizer?.onPartial?("confirmed")
-        finalized.recognizer?.onFinal?([.init(start: 0, end: 1, text: "confirmed")])
+        var cue = CaptionSegment(start: 0, end: 1, text: "confirmed")
+        cue.speaker = "Sam"
+        let partialRevision = finalized.liveTextRevision
+        finalized.recognizer?.onFinal?([cue])
+        suite.expect(finalized.liveSpeaker == "Sam" && finalized.liveTextRevision != partialRevision,
+                     "identical final updates the revision and reveals the speaker")
+        guard let sessionID = finalized.session?.id else {
+            suite.expect(false, "active session to verify translation cache")
+            return
+        }
+        let pair = CaptionTranslationPair(source: "en", targetPreference: "fr", systemLanguage: nil)
+        func cache(_ id: UUID, _ revision: UInt64, _ segment: CaptionSegment, _ value: String) {
+            let request = CaptionTranslationRequest(sessionID: id, revision: revision,
+                                                    original: cue.text, pair: pair, mode: .bilingual)!
+            finalized.cacheFinalTranslation(value, segment: segment, request: request)
+        }
+        let revision = finalized.liveTextRevision
+        cache(UUID(), revision, cue, "wrong session")
+        cache(sessionID, partialRevision, cue, "wrong revision")
+        var changed = cue
+        changed.text = "corrected"
+        cache(sessionID, revision, changed, "wrong text")
+        cache(sessionID, revision, cue, " ")
+        suite.expect(finalized.session?.segments.first?.translations == nil,
+                     "cache rejects stale sessions, revisions, altered text and blank translations")
+        cache(sessionID, revision, cue, " confirmé ")
+        suite.expect(finalized.session?.segments.first?.translations == ["fr": "confirmé"],
+                     "matching final translation is normalized and indexed by target")
+        finalized.recognizer?.onPartial?("next")
+        suite.expect(finalized.liveSpeaker == nil, "a partial never inherits the previous speaker")
         finalized.stop()
         _ = await waitFor { finalized.phase == .idle }
         suite.expect(finalized.finished.last?.segments.count == 1

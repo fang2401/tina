@@ -38,7 +38,18 @@ final class CaptionAudioInput: @unchecked Sendable {
     var microphoneID: String? { mic?.selectedDevice?.uniqueID }
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onLost: (() -> Void)?
-    var onWriteError: (() -> Void)?
+    var onWriteError: ((URL) -> Void)?
+    private var captureFailed = false
+    var failed: Bool { queue.sync { captureFailed } }
+    private var recordFrom = 0
+
+    private func lost() {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.captureFailed = true
+            self.onLost?()
+        }
+    }
     var onMeter: ((Float, Float, Double) -> Void)?
 
     func prepare(_ source: CaptionAudioSource, canContinue: @escaping @MainActor () -> Bool) async -> Bool {
@@ -50,7 +61,7 @@ final class CaptionAudioInput: @unchecked Sendable {
             self.tap = tap
             guard await canContinue(), source.app?.isTerminated != true else { return false }
             tap.onSample = { [weak self] in self?.receive($0, microphone: false) }
-            tap.onReaderLost = { [weak self] in self?.onLost?() }
+            tap.onReaderLost = { [weak self] in self?.lost() }
             guard await tap.start(synchronizingTo: clock) else { return false }
         }
         if source.microphone {
@@ -60,10 +71,10 @@ final class CaptionAudioInput: @unchecked Sendable {
             self.mic = mic
             mic.selectedDevice = device
             mic.onSample = { [weak self] in self?.receive($0, microphone: true) }
-            mic.onUnavailable = { [weak self] in self?.onLost?() }
+            mic.onUnavailable = { [weak self] in self?.lost() }
             guard await mic.start(synchronizingTo: clock) else { return false }
         }
-        return true
+        return !failed
     }
 
     func activate() {
@@ -79,13 +90,43 @@ final class CaptionAudioInput: @unchecked Sendable {
     }
 
     func record(to file: AVAudioFile?) {
+        let instant = CMClockGetTime(CMClockGetHostTimeClock()).seconds
         queue.sync {
+            let boundary = active ? max(0, (instant - origin) * 16_000) : 0
+            if self.file != nil { drainRecording(until: Int(boundary.rounded(.down))) }
             self.file = file
+            recordFrom = Int(boundary.rounded(.up))
             recordingFrames = Int(file?.length ?? 0)
         }
     }
 
+    // Pending mixer frames also belong to recognition. Only copy the portion
+    // inside this recording's time range; never consume the recognizer's tail.
+    private func drainRecording(until end: Int) {
+        guard let last = frames.keys.max(), next <= last else { return }
+        for slot in next...last { write(slot: slot, values: frames[slot], until: end) }
+    }
+
+    static func recordingRange(slot: Int, start: Int, end: Int) -> Range<Int> {
+        let offset = slot * 320
+        return (offset..<(offset + 320)).clamped(to: start..<max(start, end))
+    }
+
+    private func write(slot: Int, values: [Float]?, until end: Int) {
+        guard let file else { return }
+        let offset = slot * 320
+        let range = Self.recordingRange(slot: slot, start: recordFrom, end: end)
+        guard !range.isEmpty,
+              let buffer = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(range.count)),
+              let data = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = buffer.frameCapacity
+        for i in range { data[i - range.lowerBound] = min(1, max(-1, values?[i - offset] ?? 0)) }
+        do { try file.write(from: buffer); recordingFrames += range.count }
+        catch { self.file = nil; onWriteError?(file.url) }
+    }
+
     func suspend() {
+        record(to: nil)
         queue.sync {
             timer?.cancel()
             timer = nil
@@ -160,10 +201,7 @@ final class CaptionAudioInput: @unchecked Sendable {
         pcm.frameLength = 320
         for i in 0..<320 { data[i] = min(1, max(-1, values?[i] ?? 0)) }
         onBuffer?(pcm)
-        if let file {
-            do { try file.write(from: pcm); recordingFrames += 320 }
-            catch { self.file = nil; onWriteError?() }
-        }
+        write(slot: next - 1, values: values, until: next * 320)
         ticks += 1
         if ticks.isMultiple(of: 5) {
             onMeter?(systemPeak, micPeak, Double(recordingFrames) / 16_000)

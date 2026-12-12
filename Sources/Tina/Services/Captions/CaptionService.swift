@@ -73,6 +73,15 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     @Published private(set) var isPaused = false
     @Published private(set) var isPausing = false
     @Published private(set) var liveIsFinal = true
+    private(set) var liveSegments: [CaptionSegment] = []
+    var liveSpeaker: String? {
+        guard liveIsFinal, !liveText.isEmpty else { return nil }
+        var names: [String] = []
+        for segment in liveSegments {
+            if let speaker = segment.speaker, names.last != speaker { names.append(speaker) }
+        }
+        return names.isEmpty ? nil : names.joined(separator: " → ")
+    }
     @Published private(set) var liveChangeStart = 0
     @Published private(set) var source = CaptionAudioSource()
     @Published private(set) var recordingDuration: TimeInterval = 0
@@ -83,11 +92,25 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     private var pausedMicrophoneID: String?
     var isTransitioning: Bool { isPausing || isBusy || switching }
     @Published private var switching = false
+    var terminating = false
+    @Published private(set) var needsMicrophoneAccess = false
+
+    func finishBeforeTermination(_ completion: @escaping () -> Void) {
+        guard isListening || isBusy else { completion(); return }
+        let timer = Timer(timeInterval: 0.03, repeats: true) { [self] timer in
+            guard !isListening && !isBusy else { return }
+            timer.invalidate()
+            completion()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .modalPanel)
+    }
     private var recording: AVAudioFile?
     private var tap: CaptionAudioInput?
     private var elapsed: TimeInterval = 0
     private var queuedSource: CaptionAudioSource?
     private var previousSource: CaptionAudioSource?
+    private var preparedInput: CaptionAudioInput?
     private var recognizer: CaptionRecognizer?
     private var sessionStartedAt: Date?
     private var silenceTimer: Timer?
@@ -161,7 +184,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     func start() {
-        guard AppFeature.captions.isAvailable, !isListening, phase != .stopping else { return }
+        guard !terminating, AppFeature.captions.isAvailable, !isListening, phase != .stopping else { return }
         guard UserDefaults.standard.bool(forKey: DefaultsKey.captionsEnabled) else {
             // The master switch lives in Settings; starting from the panel is
             // still one click, so it turns that switch on rather than doing
@@ -186,11 +209,16 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     private func authorize(_ token: Int) {
+        needsMicrophoneAccess = false
         if source.microphone, AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
             Permissions.shared.requestMicrophone { [weak self] granted in
                 guard let self, self.canContinueStart(token: token) else { return }
                 if granted { self.authorize(token) }
-                else { self.startFailed(.audioUnavailable) }
+                else {
+                    self.startFailed(.audioUnavailable)
+                    self.needsMicrophoneAccess = true
+                    self.notice = self.captionMicError
+                }
             }
             return
         }
@@ -232,16 +260,24 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             fail(.onDeviceUnavailable)
             return
         }
-        let tap = CaptionAudioInput()
+        let prepared = preparedInput
+        preparedInput = nil
+        let tap = prepared ?? CaptionAudioInput()
         bind(recognizer: recognizer, tap: tap, token: token)
         startTask = Task { @MainActor [weak self] in
-            guard let self, self.canContinueStart(token: token) else { return }
-            let ready = await tap.prepare(self.source) { self.canContinueStart(token: token) }
-            guard self.canContinueStart(token: token), ready else {
+            guard let self, self.canContinueStart(token: token) else {
+                if prepared != nil { await tap.stop() }
+                return
+            }
+            let ready = if prepared == nil {
+                await tap.prepare(self.source) { self.canContinueStart(token: token) }
+            } else { true }
+            guard self.canContinueStart(token: token), ready, !tap.failed else {
                 await tap.stop()
                 if self.canContinueStart(token: token) { self.startFailed(.audioUnavailable) }
                 return
             }
+            if self.previousSource != nil { self.finishRecording() }
             self.tap = tap
             self.recognizer = recognizer
             self.session = newSession
@@ -299,11 +335,11 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
                 self.notice = self.strings.audioUnavailable
             }
         }
-        tap.onWriteError = { [weak self] in
+        tap.onWriteError = { [weak self] url in
             DispatchQueue.main.async {
-                guard let self, self.startToken == token else { return }
+                guard let self, self.recording?.url == url else { return }
                 self.finishRecording()
-                self.notice = self.strings.saveFailed
+                self.notice = self.clipError
             }
         }
         tap.onMeter = { [weak self] system, microphone, duration in
@@ -328,10 +364,17 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
                 value.source = self.audioSourceLabel
                 return value
             }
+            let previous = current.segments.last
+            var first = current.segments.count
             current.segments = CaptionSupport.appending(tagged, to: current.segments)
+            if let previous, current.segments[first - 1].text != previous.text {
+                first -= 1
+                current.segments[first].translations = nil
+            }
+            self.liveSegments = Array(current.segments.dropFirst(first))
             self.session = current
             guard self.phase == .listening else { return }
-            let text = segments.map(\.text).joined(separator: " ")
+            let text = self.liveSegments.map(\.text).joined(separator: " ")
             self.show(text, final: true)
             self.persistIncrementally(current)
         }
@@ -348,10 +391,45 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
 
     private func show(_ text: String, final: Bool = false) {
         let normalized = CaptionSupport.normalizedText(text)
+        if !final { liveSegments.removeAll() }
+        // Identical words can settle or recur under a different segment ID.
+        if final, liveText == normalized { liveTextRevision &+= 1 }
         liveChangeStart = final || liveIsFinal ? 0 : zip(liveText, normalized).prefix { $0 == $1 }.count
         liveIsFinal = final
         if liveText != normalized { liveText = normalized }
         overlay.setActive(!normalized.isEmpty)
+    }
+
+    func cacheFinalTranslation(_ translation: String, segment: CaptionSegment, request: CaptionTranslationRequest) {
+        guard phase == .listening, var current = session, current.id == request.sessionID,
+              liveTextRevision == request.revision, liveIsFinal,
+              let index = current.segments.lastIndex(where: { $0.id == segment.id }),
+              current.segments[index].text == segment.text else { return }
+        let value = CaptionSupport.normalizedText(translation)
+        guard !value.isEmpty, current.segments[index].translations?[request.pair.target] != value else { return }
+        var translations = current.segments[index].translations ?? [:]
+        translations[request.pair.target] = value
+        current.segments[index].translations = translations
+        session = current
+        // The normal checkpoint ran before its final translation was available.
+        if current.segments.count == persistedSegmentCount,
+           UserDefaults.standard.bool(forKey: DefaultsKey.captionsAutoSave) {
+            current.endedAt = Date()
+            do {
+                _ = try sessionStore.save(current)
+            } catch {
+                notice = storageNotice(error, fallback: strings.saveFailed)
+            }
+        }
+    }
+
+    private var captionMicError: String {
+        captionAudioText("无法使用麦克风，请检查权限和输入设备。", "Check microphone access and the selected input device.")
+    }
+
+    private var clipError: String {
+        captionAudioText("录音写入失败。检查磁盘空间，并从字幕录音中导出可用片段。",
+                         "Audio write failed. Check free space and export any readable portion from Caption recordings.")
     }
 
     func toggleAudioRecording() {
@@ -363,7 +441,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             recording = try CaptionAudioLibrary.shared.create(session: session, offset: offset, source: audioSourceLabel)
             tap?.record(to: recording)
             isRecordingAudio = true
-        } catch { notice = strings.saveFailed }
+        } catch { notice = clipError }
     }
 
     private func finishRecording() {
@@ -397,18 +475,44 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
                 guard let self, self.startToken == token else { return }
                 self.switching = false
                 if granted { self.selectAudio(target) }
-                else { self.notice = self.strings.audioUnavailable }
+                else { self.needsMicrophoneAccess = true; self.notice = self.captionMicError }
             }
             return
         }
         if isRecordingAudio {
             guard confirm(captionAudioText("保存当前录音并切换音源？", "Save this recording and switch sources?")),
                   phase == .listening, !isTransitioning else { return }
-            finishRecording()
         }
-        if isPaused { source = target; return }
-        queuedSource = target
-        pauseAudio()
+        if isPaused {
+            previousSource = previousSource ?? source
+            source = target
+            return
+        }
+        switching = true
+        let token = startToken
+        startTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let candidate = CaptionAudioInput()
+            let valid: @MainActor () -> Bool = {
+                self.startToken == token && self.phase == .listening && self.switching &&
+                    !self.isPausing && !self.terminating && AppFeature.captions.isAvailable &&
+                    UserDefaults.standard.bool(forKey: DefaultsKey.captionsEnabled)
+            }
+            guard valid(), await candidate.prepare(target, canContinue: valid),
+                  valid(), !candidate.failed, target.app?.isTerminated != true,
+                  target.device?.isConnected != false else {
+                await candidate.stop()
+                if valid() {
+                    self.switching = false
+                    self.notice = target.microphone ? self.captionMicError : self.strings.audioUnavailable
+                }
+                return
+            }
+            self.needsMicrophoneAccess = false
+            self.preparedInput = candidate
+            self.queuedSource = target
+            self.pauseAudio()
+        }
     }
 
     func togglePause() {
@@ -418,12 +522,12 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
 
     private func resumeAudio() {
         guard isPaused, phase == .listening else { return }
-        if isRecordingAudio, source.microphone, source.device == nil,
+        if previousSource == nil, isRecordingAudio, source.microphone, source.device == nil,
            pausedMicrophoneID != AVCaptureDevice.default(for: .audio)?.uniqueID {
             guard confirm(captionAudioText("默认麦克风已切换。保存录音并使用新设备继续？",
                                            "The default microphone changed. Save the recording and use the new device?")),
                   isPaused, phase == .listening else { return }
-            finishRecording()
+            previousSource = source
         }
         phase = .starting
         startToken += 1
@@ -438,8 +542,10 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         silenceTimer?.invalidate()
         elapsed = Date().timeIntervalSince(sessionStartedAt ?? Date())
         tap.suspend()
+        let pending = startTask
         recognizer.stop { [weak self] in
             Task { @MainActor in
+                await pending?.value
                 await tap.stop()
                 guard let self else { return }
                 self.tap = nil
@@ -450,6 +556,8 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
                 self.systemLevel = 0
                 self.microphoneLevel = 0
                 if self.phase == .stopping {
+                    await self.preparedInput?.stop()
+                    self.preparedInput = nil
                     self.teardown(endingWith: .idle)
                     self.finalizeSession()
                     return
@@ -515,10 +623,12 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         isPaused = false
         elapsed = 0
         let stoppingTap = tap
+        let candidate = preparedInput
+        preparedInput = nil
         tap = nil
         overlay.hide()
         if !liveText.isEmpty { liveText = "" }
-        guard pendingStart != nil || stoppingTap != nil else {
+        guard pendingStart != nil || stoppingTap != nil || candidate != nil else {
             phase = terminalPhase
             return
         }
@@ -527,6 +637,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             // A cancelled creation/start owns its local tap until it returns.
             // Do not advertise idle or permit recorder capture before then.
             await pendingStart?.value
+            await candidate?.stop()
             await stoppingTap?.stop()
             guard let self, self.startToken == token else { return }
             self.phase = terminalPhase
@@ -745,6 +856,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         guard self.session?.id != session.id else { return }
         let library = CaptionAudioLibrary.shared
         library.refresh()
+        if let error = library.loadError { notice = error; return }
         let count = library.clips.filter { $0.sessionID == session.id }.count
         if count > 0 && !confirm(captionAudioText("删除会话和 \(count) 份录音？", "Delete session and \(count) recordings?")) { return }
         failedSessions.removeValue(forKey: session.id)
@@ -763,6 +875,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         let ids = Set(sessionStore.loadAll().map(\.id)).union(failedSessions.keys)
         let library = CaptionAudioLibrary.shared
         library.refresh()
+        if let error = library.loadError { notice = error; return }
         let count = library.clips.filter { ids.contains($0.sessionID) }.count
         if count > 0 && !confirm(captionAudioText("删除历史和 \(count) 份录音？", "Delete history and \(count) recordings?")) { return }
         failedSessions.removeAll()

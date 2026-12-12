@@ -93,11 +93,14 @@ struct CaptionSection: View {
                 }
             }
             Spacer(minLength: 8)
-            if service.phase == .failed(.audioUnavailable) {
+            if service.needsMicrophoneAccess {
+                Button(captionLabel("Allow microphone", "允许麦克风")) { permissions.openMicrophoneSettings() }
+                    .controlSize(.small)
+            } else if service.phase == .failed(.audioUnavailable) {
                 Button(l10n.s.permissionOpenSettings) { permissions.openAudioCaptureSettings() }
                     .controlSize(.small)
             }
-            if service.phase == .failed(.speechDenied) {
+            if CaptionRecognizer.usesSystemSpeech && service.phase == .failed(.speechDenied) {
                 Button(l10n.s.permissionRequired) { requestSpeech() }
                     .controlSize(.small)
             } else {

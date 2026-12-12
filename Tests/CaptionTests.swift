@@ -309,6 +309,16 @@ enum CaptionTests {
     }
 
     private static func phrasesAndSpeakers(_ suite: TestSuite) {
+        let first = "Ship Tena on Friday 12"
+        let preferred = "Ship Tina on Friday 12"
+        suite.expect(CaptionPhrases.prefer(first, over: preferred, phrases: ["TINA"]) == preferred,
+                     "a nearby candidate matching the local vocabulary wins")
+        for alternate in ["Ship Tina on Friday 13", "Tina 12", ""] {
+            suite.expect(CaptionPhrases.prefer(first, over: alternate, phrases: ["Tina"]) == first,
+                         "term matching never overrides a changed number, unrelated or missing candidate")
+        }
+        suite.expect(CaptionPhrases.prefer(first, over: preferred, phrases: ["Tena", "Tina"]) == first,
+                     "a candidate must preserve the primary vocabulary matches")
         suite.expect(CaptionPhrases.parse(" Tina \n API \n\n tina\n术语") == ["Tina", "API", "术语"],
                      "batch phrase input trims blanks and deduplicates while keeping original casing")
         let limit = (1...50).map { "term \($0)" }

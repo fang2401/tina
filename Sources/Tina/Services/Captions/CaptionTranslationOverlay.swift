@@ -30,6 +30,7 @@
         let fontSize: Double
         let maxLines: Int
         @ObservedObject var presentation: CaptionPresentation
+        let finalSegments: [CaptionSegment]
         let currentRequest: @MainActor () -> CaptionTranslationRequest?
 
         @State private var configuration: TranslationSession.Configuration?
@@ -76,10 +77,23 @@
                     isCurrent(generation), configuration != nil
                 else { return }
                 do {
-                    let result = try await session.translate(request.original)
+                    var lines: [String] = []
+                    if finalSegments.isEmpty {
+                        let result = try await session.translate(request.original)
+                        lines.append(result.targetText)
+                    } else {
+                        for segment in finalSegments {
+                            guard isCurrent(generation) else { return }
+                            let result = try await session.translate(segment.text)
+                            guard isCurrent(generation) else { return }
+                            CaptionService.shared.cacheFinalTranslation(result.targetText, segment: segment, request: request)
+                            lines.append(result.targetText)
+                        }
+                    }
                     guard isCurrent(generation) else { return }
-                    translation = result.targetText
-                    presentation.translated = result.targetText
+                    let text = lines.joined(separator: " ")
+                    translation = text
+                    presentation.translated = text
                 } catch {
                     guard isCurrent(generation) else { return }
                     presentation.translationNotice = error.localizedDescription

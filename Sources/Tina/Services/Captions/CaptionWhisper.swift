@@ -25,7 +25,7 @@ enum CaptionWhisper {
     static func run(_ samples: [Float], language: String, mixed: Bool = false, file: URL = model) throws -> String {
         let process = Process()
         process.executableURL = executable
-        var args = ["-m", file.path, "-l", language, "-nt", "-np", "-otxt", "-t", "4"]
+        var args = ["-m", file.path, "-l", language, "-nt", "-np", "-otxt", "-of", "-", "-t", "4"]
         // Process arguments are visible to other processes. Only use a fixed bilingual hint.
         if mixed { args += ["--prompt", "中英文混合 English and Chinese."] }
         process.arguments = args + ["-"]
@@ -62,6 +62,22 @@ enum CaptionWhisper {
 }
 
 enum CaptionPhrases {
+    /// Rank two complete local decodes. Never substitute words or send the user's
+    /// vocabulary through argv. Reject unrelated guesses and changed numbers.
+    static func prefer(_ primary: String, over alternative: String, phrases: [String]) -> String {
+        guard !primary.isEmpty, !alternative.isEmpty, !phrases.isEmpty,
+              primary.filter(\.isNumber) == alternative.filter(\.isNumber) else { return primary }
+        let left = primary.lowercased().filter { $0.isLetter || $0.isNumber }
+        let right = alternative.lowercased().filter { $0.isLetter || $0.isNumber }
+        guard !left.isEmpty, !right.isEmpty, max(left.count, right.count) <= 512 else { return primary }
+        let edits = left.difference(from: right).count
+        guard edits <= max(left.count, right.count) / 2 else { return primary }
+        let terms = phrases.filter { $0.count >= 2 }.map { $0.lowercased() }
+        let first = Set(terms.filter { primary.lowercased().contains($0) })
+        let second = Set(terms.filter { alternative.lowercased().contains($0) })
+        return second.isStrictSuperset(of: first) ? alternative : primary
+    }
+
     static func key(_ language: String) -> String { "captionsPhrases." + language }
     static func enabled(_ language: String) -> String { key(language) + ".enabled" }
 

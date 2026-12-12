@@ -303,12 +303,14 @@ struct CaptionBarView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if expanded {
-                CaptionToolbar(service: service, presentation: presentation)
-                    .frame(height: 38)
-                    .padding(.horizontal, 10)
-                    .background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 12))
-            } else {
+            // Keep menu and popover anchors mounted while the pointer is outside the bar.
+            CaptionToolbar(service: service, presentation: presentation)
+                .frame(height: 38)
+                .padding(.horizontal, 10)
+                .background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 12))
+                .opacity(expanded ? 1 : 0)
+                .overlay {
+                    if !expanded {
                 HStack {
                     Capsule().fill(Color.white.opacity(0.5)).frame(width: 48, height: 4)
                     if service.isRecordingAudio {
@@ -316,7 +318,8 @@ struct CaptionBarView: View {
                             .foregroundStyle(.red).padding(3).background(.black, in: Capsule())
                     }
                 }.frame(height: 38)
-            }
+                    }
+                }
             if let snapshot = presentation.snapshot {
                 ScrollView {
                     Text(verbatim: snapshot).textSelection(.enabled).font(.system(size: fontSize))
@@ -331,7 +334,13 @@ struct CaptionBarView: View {
                 Label(service.audioSourceLabel, systemImage: "waveform").frame(maxHeight: .infinity)
                     .opacity(presentation.quiet && !expanded ? 0 : 1)
             } else {
-                captionLine
+                HStack(spacing: 6) {
+                    if let speaker = service.liveSpeaker {
+                        Text(verbatim: speaker).font(.caption.bold()).lineLimit(1)
+                            .padding(4).background(.black.opacity(0.7), in: Capsule())
+                    }
+                    captionLine
+                }
             }
         }
         .foregroundStyle(.white)
@@ -351,7 +360,7 @@ struct CaptionBarView: View {
         if #available(macOS 15.0, *),
            let request = request(mode: translationMode, target: translationTarget) {
             CaptionTranslatedLine(request: request, fontSize: fontSize, maxLines: maxLines,
-                                  presentation: presentation) {
+                                  presentation: presentation, finalSegments: service.liveSegments) {
                 let defaults = UserDefaults.standard
                 return self.request(
                     mode: defaults.string(forKey: DefaultsKey.captionsTranslationMode) ?? "",

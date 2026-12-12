@@ -3340,6 +3340,20 @@ enum CommandBarInputSourceContract {
 /// The delegate's real termination callback runs in real default and modal
 /// run-loop modes, with inert replies and input sources. No app quits or layout changes.
 enum CommandBarTerminationContract {
+    final class CaptionService {
+        static var shared = CaptionService()
+        var terminating = false
+        var isListening = false
+        var isBusy = false
+        var pending: (() -> Void)?
+        func stop() {
+            isListening = false
+            isBusy = true
+        }
+        func finishBeforeTermination(_ completion: @escaping () -> Void) {
+            if isBusy { pending = completion } else { completion() }
+        }
+    }
     final class Application {
         enum TerminateReply { case terminateNow, terminateLater, terminateCancel }
         var replies: [Bool] = []
@@ -3446,6 +3460,7 @@ enum CommandBarTerminationContract {
     }
     static func run(_ suite: TestSuite) {
         func reset(borrowed: Bool) -> (Host, Application) {
+            CaptionService.shared = CaptionService()
             Organizer.shared = Organizer()
             Recorder.shared = Recorder()
             Finder.io = FinderNewFileIO()
@@ -3481,6 +3496,15 @@ enum CommandBarTerminationContract {
             CommandBarInputSourceContract.Sources.selected = []
             CommandBarInputSourceContract.Sources.acceptsSelection = true
         }
+        let (captions, captionsApp) = reset(borrowed: false)
+        CaptionService.shared.isListening = true
+        suite.expect(captions.applicationShouldTerminate(captionsApp) == .terminateLater
+                     && CaptionService.shared.isBusy && captionsApp.replies.isEmpty,
+                     "quit drains live captions before replying")
+        CaptionService.shared.isBusy = false
+        CaptionService.shared.pending?()
+        awaitReply(captionsApp)
+        suite.expect(captionsApp.replies == [true], "quit completes after captions finish")
         let (idle, idleApp) = reset(borrowed: false)
         suite.expect(idle.applicationShouldTerminate(idleApp) == .terminateNow
                      && idleApp.replies.isEmpty,

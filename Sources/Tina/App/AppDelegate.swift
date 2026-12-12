@@ -363,6 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             CommandBarService.shared.restoreBorrowedInputSource()
             let accepted = FeatureRuntime.shared.prepareRelaunchIfRequested()
             if !accepted {
+                CaptionService.shared.terminating = false
                 FinderNewFileService.cancelTermination()
                 ScreenRecorderService.shared.cancelTermination()
             }
@@ -372,11 +373,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // AppKit can wait inside a main-queue callback. Both barriers deliver
         // on the main run loop in its ordinary and modal modes.
         let finishPendingWork: () -> Void = {
-            ScreenRecorderService.shared.finishAudioBeforeTermination {
-                FinderNewFileService.finishPendingIOBeforeTermination(finish)
+            CaptionService.shared.finishBeforeTermination {
+                ScreenRecorderService.shared.finishAudioBeforeTermination {
+                    FinderNewFileService.finishPendingIOBeforeTermination(finish)
+                }
             }
         }
         let audioPending = ScreenRecorderService.shared.beginTermination()
+        CaptionService.shared.terminating = true
+        let captionsPending = CaptionService.shared.isListening || CaptionService.shared.isBusy
+        if captionsPending { CaptionService.shared.stop() }
         if MenuBarOrganizer.shared.finishTemporaryItemBeforeTermination(then: {
             _ = FinderNewFileService.beginTermination()
             finishPendingWork()
@@ -385,8 +391,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return .terminateLater
         }
         let finderPending = FinderNewFileService.beginTermination()
-        if !finderPending && !audioPending && !CommandBarService.shared.hasBorrowedInputSource {
+        if !finderPending && !audioPending && !captionsPending && !CommandBarService.shared.hasBorrowedInputSource {
             guard FeatureRuntime.shared.prepareRelaunchIfRequested() else {
+                CaptionService.shared.terminating = false
                 FinderNewFileService.cancelTermination()
                 ScreenRecorderService.shared.cancelTermination()
                 return .terminateCancel

@@ -59,7 +59,7 @@ recognition languages. Add missing languages in System Settings.
 In **Settings → Live captions → Enhanced phrases**, enable phrase hints
 and enter names or technical terms, one per line, then save. Each language
 can have up to 50 phrases of 60 characters each. Disable individual entries
-to omit them from the next Apple Speech request.
+to omit them from the next recognition request.
 
 ### Optional mixed Chinese and English recognition
 
@@ -72,7 +72,11 @@ With listening stopped, choose **Download** and confirm the 148 MB Whisper
 base model from Hugging Face. Tina checks the file's size and SHA-256 digest
 and tests loading it. Once ready, enable **Use Whisper instead of Apple
 Speech**. This mode works offline without Speech Recognition permission.
-Apple Speech phrase hints are unavailable in this mode. To remove the model,
+With active phrases, Tina runs two local decodes and can choose the similar
+alternative if it matches additional saved terms without changing numbers.
+This adds latency. Private terms stay in Tina and never enter command-line
+arguments. The recognizer must produce the term for it to be selected.
+To remove the model,
 stop the session and switch back to Apple Speech before choosing **Delete**.
 
 **Distinguish speakers** assigns approximate labels within the session.
