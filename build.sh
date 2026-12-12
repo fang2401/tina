@@ -342,6 +342,7 @@ if (( TEST )); then
         Sources/Tina/Core/QuitProtectionStrings.swift
         Sources/Tina/Core/CalendarPermissionReader.swift
         Sources/Tina/Core/Defaults.swift
+        Sources/Tina/Core/DefaultsChangeObserver.swift
         Sources/Tina/Core/NotchStrings.swift
         Sources/Tina/Core/NotchTourStrings.swift
         Sources/Tina/Core/NotchEditorStrings.swift
@@ -695,6 +696,7 @@ if (( TEST )); then
         Sources/Tina/Services/Switcher/SwitcherExclusiveFullscreenWatch.swift
         Sources/Tina/Services/Switcher/SpaceHopSupport.swift
         Sources/Tina/Services/Switcher/WindowUseOrder.swift
+        Sources/Tina/Services/Switcher/SwitcherFocusBurst.swift
         Sources/Tina/Services/Switcher/WindowEnumeratorAccessibilityPrefetch.swift
         Sources/Tina/Services/Metrics/MetricFormat.swift
         Sources/Tina/Services/Metrics/VMStatisticsDecoder.swift
