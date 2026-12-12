@@ -52,6 +52,22 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.18.1
+        "Volume mixer uses less CPU while an app with an adjusted volume plays. Thanks to @yunusornek.": "调整过音量的应用播放声音时，混音器占用的 CPU 更少。感谢 @yunusornek。",
+        "Screen Recorder exports video faster when the encoder supports faster settings.": "录屏工具会在编码器支持时使用更快的设置导出视频。",
+        "Tina no longer freezes when a background task saves a preference while the main thread is busy, including when quitting with Super Key enabled. Thanks to @the1pratik.": "主线程繁忙时，后台保存偏好设置不再导致 Tina 卡死，包括启用超级键后退出应用时。感谢 @the1pratik。",
+        "On macOS 14 and 15, Quit on Close quits apps again when their last window closes, including apps that keep a hidden window after it closes. Thanks to @marcfusch, @wangsub0424-del, @yahav2305, @Renginiuveidrodis and @Xander-AJ.": "在 macOS 14 和 15 上，「关闭窗口时退出」能在最后一个窗口关闭后退出应用，即使应用还保留隐藏窗口。感谢 @marcfusch、@wangsub0424-del、@yahav2305、@Renginiuveidrodis、@Xander-AJ。",
+        "With the Power automation on, a Keep Awake session set to stay on until you turn it off now ends when you unplug the Mac, including after the app restarts. Thanks to @yunusornek, @sjcorp, @Xander-AJ and @Nikhil-Nagendra.": "启用电源自动化后，拔掉电源会结束无限期的保持唤醒会话，重启应用后也生效。感谢 @yunusornek、@sjcorp、@Xander-AJ、@Nikhil-Nagendra。",
+        "Clicking an app in the Dock no longer moves all of its windows to the top of the App Switcher list, only the one that takes focus. Thanks to @iva-zhu and @Roconx.": "在程序坞点击应用时，应用切换器只把获得焦点的窗口移到列表顶部。感谢 @iva-zhu、@Roconx。",
+        "New File now shows up in Finder on network shares and external disks, including ones connected after the app starts. Thanks to @nimakarimi97 and @tgo-dl.": "访达的「新建文件」现可用于网络共享和外置磁盘，包括启动后才连接的卷。感谢 @nimakarimi97、@tgo-dl。",
+        "Cleaner opens a group with thousands of files right away instead of freezing the app. A group shows its 100 largest files first, with a row to show more, and its checkbox shows a dash when only part of the group is selected. Thanks to @SlimeNull.": "清理器打开包含数千个文件的分组时不再卡顿。每组先显示最大的 100 个文件，可按需查看更多。部分选中时，分组复选框显示短横线。感谢 @SlimeNull。",
+        "When macOS refuses to turn a display back on, Tina keeps trying on the next wake or lid opening and no longer turns that display off again. Thanks to @araba-u and @Revita1ize.": "若 macOS 拒绝重新点亮显示器，Tina 会在下次唤醒或开盖时重试，且不会再关闭该显示器。感谢 @araba-u、@Revita1ize。",
+        "With the Dynamic Island volume indicator on, volume keys pressed while the sound is muted continue from the level it had, as macOS does, instead of starting from zero. Thanks to @chanmuzi and @mirctn.": "开启灵动岛音量指示器后，静音时按音量键会从静音前的音量开始调节，与 macOS 一致。感谢 @chanmuzi、@mirctn。",
+        "The icons in the Finder New File menu are white in Dark Mode instead of black and hard to see. Thanks to @hexwarrior6 and @mrallanklein.": "深色模式下，访达「新建文件」菜单的图标改用白色，更容易看清。感谢 @hexwarrior6、@mrallanklein。",
+        "App Switcher lists the Premiere Pro project window, and Window Layout shortcuts and the green button work on it. Thanks to @Flittis and @raulpop8.": "应用切换器能列出 Premiere Pro 项目窗口，窗口布局快捷键和绿色按钮也能操作该窗口。感谢 @Flittis、@raulpop8。",
+        "Dock Preview, App Switcher and Command Bar also skip the Feishu and Lark watermark overlay when the app's windows are on another desktop or in full screen. Thanks to @guoyida.": "即使飞书和 Lark 的窗口位于其他桌面或处于全屏模式，程序坞预览、应用切换器和命令栏也会忽略水印浮层。感谢 @guoyida。",
+        "Screen Recorder saves 30 fps recordings at 30 fps and preserves 60 fps recordings even after long stretches with no motion.": "录屏工具会以 30 帧/秒保存按此帧率录制的视频。即使画面长时间静止，60 帧/秒的录屏仍能保留原帧率。",
+
         // 3.17.5
         "Closing Settings releases its content and menu bar preview caches, keeps the window's position, size and selected page, and stops permission and secure-input polling until it reopens. Thanks to @fang2401.": "关闭设置窗口时会释放其内容和菜单栏预览缓存，保留窗口位置、尺寸与当前页面，并停止权限与安全输入轮询，重新打开后恢复。感谢 @fang2401。",
         "Menu Bar Organizer restores its saved layout at startup instead of treating the first screen notification as a display change, tolerates small status-item jitter, and logs why a restore was skipped when Accessibility permission is missing. Thanks to @fang2401.": "菜单栏整理器启动时恢复已保存的布局，不再把首次屏幕通知当作显示器变更；容忍状态栏图标的轻微抖动，并在缺少辅助功能权限而跳过恢复时记录原因。感谢 @fang2401。",
@@ -265,6 +281,22 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.18.1
+        "Volume mixer uses less CPU while an app with an adjusted volume plays. Thanks to @yunusornek.": "調整過音量的應用程式播放聲音時，混音器使用的 CPU 資源更少。感謝 @yunusornek。",
+        "Screen Recorder exports video faster when the encoder supports faster settings.": "螢幕錄製工具會在編碼器支援時使用更快的設定輸出影片。",
+        "Tina no longer freezes when a background task saves a preference while the main thread is busy, including when quitting with Super Key enabled. Thanks to @the1pratik.": "主執行緒忙碌時，在背景儲存偏好設定不再導致 Tina 停止回應，包括啟用超級鍵後結束應用程式時。感謝 @the1pratik。",
+        "On macOS 14 and 15, Quit on Close quits apps again when their last window closes, including apps that keep a hidden window after it closes. Thanks to @marcfusch, @wangsub0424-del, @yahav2305, @Renginiuveidrodis and @Xander-AJ.": "在 macOS 14 和 15 上，「關閉視窗時結束」能在最後一個視窗關閉後結束應用程式，即使程式還保留隱藏視窗。感謝 @marcfusch、@wangsub0424-del、@yahav2305、@Renginiuveidrodis、@Xander-AJ。",
+        "With the Power automation on, a Keep Awake session set to stay on until you turn it off now ends when you unplug the Mac, including after the app restarts. Thanks to @yunusornek, @sjcorp, @Xander-AJ and @Nikhil-Nagendra.": "啟用電源自動化後，拔除電源會結束無限期的保持喚醒工作階段，重新啟動應用程式後也適用。感謝 @yunusornek、@sjcorp、@Xander-AJ、@Nikhil-Nagendra。",
+        "Clicking an app in the Dock no longer moves all of its windows to the top of the App Switcher list, only the one that takes focus. Thanks to @iva-zhu and @Roconx.": "在 Dock 點按應用程式時，應用程式切換器只會將取得焦點的視窗移到列表頂端。感謝 @iva-zhu、@Roconx。",
+        "New File now shows up in Finder on network shares and external disks, including ones connected after the app starts. Thanks to @nimakarimi97 and @tgo-dl.": "Finder 的「新增檔案」現可用於網路共享與外接磁碟，包括啟動後才連接的卷宗。感謝 @nimakarimi97、@tgo-dl。",
+        "Cleaner opens a group with thousands of files right away instead of freezing the app. A group shows its 100 largest files first, with a row to show more, and its checkbox shows a dash when only part of the group is selected. Thanks to @SlimeNull.": "清理工具開啟含數千個檔案的群組時不再停頓。每組先顯示最大的 100 個檔案，可按需查看更多。部分選取時，群組註記框會顯示短橫線。感謝 @SlimeNull。",
+        "When macOS refuses to turn a display back on, Tina keeps trying on the next wake or lid opening and no longer turns that display off again. Thanks to @araba-u and @Revita1ize.": "若 macOS 拒絕重新開啟顯示器，Tina 會在下次喚醒或開蓋時重試，且不會再次關閉該顯示器。感謝 @araba-u、@Revita1ize。",
+        "With the Dynamic Island volume indicator on, volume keys pressed while the sound is muted continue from the level it had, as macOS does, instead of starting from zero. Thanks to @chanmuzi and @mirctn.": "開啟動態島音量指示器後，靜音時按音量鍵會從靜音前的音量開始調整，與 macOS 一致。感謝 @chanmuzi、@mirctn。",
+        "The icons in the Finder New File menu are white in Dark Mode instead of black and hard to see. Thanks to @hexwarrior6 and @mrallanklein.": "深色模式下，Finder「新增檔案」選單的圖像改用白色，更容易看清。感謝 @hexwarrior6、@mrallanklein。",
+        "App Switcher lists the Premiere Pro project window, and Window Layout shortcuts and the green button work on it. Thanks to @Flittis and @raulpop8.": "應用程式切換器能列出 Premiere Pro 專案視窗，視窗佈局快速鍵和綠色按鈕也能操作該視窗。感謝 @Flittis、@raulpop8。",
+        "Dock Preview, App Switcher and Command Bar also skip the Feishu and Lark watermark overlay when the app's windows are on another desktop or in full screen. Thanks to @guoyida.": "即使飛書和 Lark 的視窗位於其他桌面或處於全螢幕模式，Dock 預覽、應用程式切換器和指令列也會略過浮水印覆蓋層。感謝 @guoyida。",
+        "Screen Recorder saves 30 fps recordings at 30 fps and preserves 60 fps recordings even after long stretches with no motion.": "螢幕錄製工具會以每秒 30 格儲存按此影格率錄製的影片。即使畫面長時間靜止，每秒 60 格的錄影仍會保留原有影格率。",
+
         // 3.17.5
         "Closing Settings releases its content and menu bar preview caches, keeps the window's position, size and selected page, and stops permission and secure-input polling until it reopens. Thanks to @fang2401.": "關閉設定視窗時會釋出其內容與選單列預覽快取，保留視窗位置、尺寸與目前頁面，並停止權限與安全輸入輪詢，重新開啟後恢復。感謝 @fang2401。",
         "Menu Bar Organizer restores its saved layout at startup instead of treating the first screen notification as a display change, tolerates small status-item jitter, and logs why a restore was skipped when Accessibility permission is missing. Thanks to @fang2401.": "選單列整理器啟動時還原已儲存的版面，不再把首次螢幕通知當作顯示器變更；容忍狀態列圖示的輕微抖動，並在缺少輔助使用權限而略過還原時記錄原因。感謝 @fang2401。",
