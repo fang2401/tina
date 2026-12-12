@@ -3,7 +3,6 @@
 
 import CoreGraphics
 import Foundation
-import os
 
 /// Production restoration and transaction bodies, with in-memory IOKit,
 /// CoreGraphics, preferences and a manually drained main queue. No device writes.
@@ -134,7 +133,6 @@ enum DisplayRestorationTests {
     }
 
     class Fixture {
-        static let log = Logger(subsystem: "tina.tests", category: "restoration")
         var deferredRestoration = BrightnessSupport.DeferredDisplayRestoration()
         var lidNotificationPort: IONotificationPortRef?
         var lidNotification: io_object_t = 0

@@ -1044,18 +1044,18 @@ final class BrightnessService: ObservableObject {
         var reference: CGDisplayConfigRef?
         let began = CGBeginDisplayConfiguration(&reference)
         guard began == .success, let configuration = reference else {
-            log.error("display \(id) enabled=\(enabled): transaction did not begin (\(began.rawValue))")
+            AppLog.error(.display, "display \(id) enabled=\(enabled): transaction did not begin (\(began.rawValue))")
             return .failed
         }
         let configured = configure(configuration, id, enabled)
         guard configured == 0 else {
             CGCancelDisplayConfiguration(configuration)
-            log.error("display \(id) enabled=\(enabled): change refused (\(configured))")
+            AppLog.error(.display, "display \(id) enabled=\(enabled): change refused (\(configured))")
             return .failed
         }
         let completed = CGCompleteDisplayConfiguration(configuration, .forAppOnly)
         guard completed == .success else {
-            log.error("display \(id) enabled=\(enabled): transaction did not complete (\(completed.rawValue))")
+            AppLog.error(.display, "display \(id) enabled=\(enabled): transaction did not complete (\(completed.rawValue))")
             return .failed
         }
         return .success
