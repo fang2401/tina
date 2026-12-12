@@ -10,10 +10,10 @@ import Foundation
 /// captured at, whatever the screen did, and that no frame it holds is lost.
 enum RecorderCaptureRateTests {
     static func run(_ suite: TestSuite) {
-        names(suite)
         let done = DispatchSemaphore(value: 0)
         Task.detached {
             do {
+                await names(suite)
                 try await takes(suite)
             } catch {
                 suite.expect(false, "capture rate fixture failed \(error)")
@@ -24,19 +24,20 @@ enum RecorderCaptureRateTests {
                      "capture rate checks finish within their deadline")
     }
 
-    private static func name(_ rate: Int) -> String {
-        (RecorderCaptureRate.trackMetadata(frameRate: rate).first?.value as? String) ?? ""
+    private static func name(_ rate: Int) async -> String {
+        (try? await RecorderCaptureRate.trackMetadata(frameRate: rate).first?.load(.stringValue)) ?? ""
     }
 
-    private static func names(_ suite: TestSuite) {
+    private static func names(_ suite: TestSuite) async {
         for rate in RecorderSupport.frameRates {
             let items = RecorderCaptureRate.trackMetadata(frameRate: rate)
+            let stored = await name(rate)
             suite.expect(items.count == 1 && items.first?.identifier == .quickTimeMetadataContentIdentifier
-                    && RecorderCaptureRate.frameRate(named: name(rate)) == rate,
+                    && RecorderCaptureRate.frameRate(named: stored) == rate,
                          "a rate of \(rate) is written and read back as itself")
         }
-        let prefix = String(name(30).dropLast(2))
-        for unknown in [name(24), name(0), name(-30), name(120), prefix, prefix + "30x", prefix + "thirty",
+        let prefix = String(await name(30).dropLast(2))
+        for unknown in await [name(24), name(0), name(-30), name(120), prefix, prefix + "30x", prefix + "thirty",
                         "30", "", "com.tina.recorder.audio.system"] {
             suite.expect(RecorderCaptureRate.frameRate(named: unknown) == nil,
                          "a value that names no rate a recording is made at is not a rate: \(unknown)")
