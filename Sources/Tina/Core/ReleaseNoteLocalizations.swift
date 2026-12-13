@@ -52,6 +52,17 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.20.0
+        "Paste a Clipboard History item as plain text without losing the previous clipboard contents.": "可将剪贴板历史条目作为纯文本粘贴，并保留原来的剪贴板内容。",
+        "Choose Dutch, Czech or Catalan in Settings. Some Tina-specific controls still use English.": "设置中可选择荷兰语、捷克语和加泰罗尼亚语。部分 Tina 专属控件仍显示英文。",
+        "The Fast video export preset saves 60 fps recordings at 30 fps. Recordings that end on a still screen keep their full duration.": "快速导出预设会将每秒 60 帧的录屏保存为每秒 30 帧。以静止画面结束的录屏现在会保留完整时长。",
+        "Volume mixer offers more boost above 100%. Saved levels keep their loudness even if the slider moves down.": "混音器在 100% 以上提供更强的增益。即使滑块下移，已保存的音量也会保持原来的响度。",
+        "Cleaner leaves device support files unchecked and skips automatic removal of DerivedData while Xcode is open.": "清理器不再默认勾选设备支持文件，并在 Xcode 打开时跳过对 DerivedData 的自动清理。",
+        "Cut and paste follow the keyboard layout. Super Key respects existing mappings and reconnecting keyboards.": "剪切和粘贴遵循当前键盘布局。超级键会保留已有映射，并在键盘重连后生效。",
+        "Double-clicking a Shelf file opens the original item. Clipboard History appears above floating windows.": "双击暂存架文件会打开原始文件。剪贴板历史显示在浮动窗口上方。",
+        "Brightness remembers a reconnected monitor with a unique serial number during the same session.": "在同一会话中重新连接具有唯一序列号的显示器时，亮度会恢复到之前的值。",
+        "App Updates recognizes more Homebrew names and checks the installed build before offering an update.": "应用更新可识别更多 Homebrew 名称，并会在提示更新前检查已安装的构建号。",
+        "Dock previews stay open while you use a context menu. Mouse navigation buttons work in Open and Save dialogs.": "使用右键菜单时程序坞预览会保持打开。鼠标导航键可用于打开和保存对话框。",
         // 3.19.0
         "Turn screenshots into a workspace: select precisely, replay and recapture history, pin and annotate content, draw on a whiteboard, and run output presets. Live captions can now hear both sides of a meeting and export a bilingual transcript.": "把截图变成一个工作区：精确选区、回看与重拍历史、贴图与标注、白板绘制，以及可重复执行的动作预设。实时字幕现在可以同时听到会议双方，并导出一份双语转写。",
         "Screenshot adds an optional precision mode that keeps the selection open after dragging, so edges and position can be adjusted by pixel, the refreshed image reviewed, and the capture confirmed before any output runs.": "截图新增可选的精调模式：拖动后选区保持打开，可逐像素调整边界和位置、复核刷新后的画面，并在任何输出执行前确认。",
@@ -303,6 +314,17 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.20.0
+        "Paste a Clipboard History item as plain text without losing the previous clipboard contents.": "可將剪貼簿歷史項目貼為純文字，並保留原有的剪貼簿內容。",
+        "Choose Dutch, Czech or Catalan in Settings. Some Tina-specific controls still use English.": "設定中可選擇荷蘭文、捷克文和加泰隆尼亞文。部分 Tina 專屬控制項仍顯示英文。",
+        "The Fast video export preset saves 60 fps recordings at 30 fps. Recordings that end on a still screen keep their full duration.": "快速輸出預設會將每秒 60 格的錄影儲存為每秒 30 格。以靜止畫面結束的錄影現在會保留完整長度。",
+        "Volume mixer offers more boost above 100%. Saved levels keep their loudness even if the slider moves down.": "混音器在 100% 以上提供更強的增益。即使滑桿下移，已儲存的音量也會保持原來的響度。",
+        "Cleaner leaves device support files unchecked and skips automatic removal of DerivedData while Xcode is open.": "清理工具不再預設勾選裝置支援檔案，並在 Xcode 開啟時略過 DerivedData 的自動清理。",
+        "Cut and paste follow the keyboard layout. Super Key respects existing mappings and reconnecting keyboards.": "剪下與貼上遵循目前的鍵盤配置。超級鍵會保留已有對應，並在鍵盤重新連接後生效。",
+        "Double-clicking a Shelf file opens the original item. Clipboard History appears above floating windows.": "按兩下暫存架檔案會開啟原始檔案。剪貼簿歷史顯示在浮動視窗上方。",
+        "Brightness remembers a reconnected monitor with a unique serial number during the same session.": "在同一工作階段重新連接具有唯一序號的顯示器時，亮度會恢復到先前的值。",
+        "App Updates recognizes more Homebrew names and checks the installed build before offering an update.": "應用程式更新可辨識更多 Homebrew 名稱，並會在提示更新前檢查已安裝的組建編號。",
+        "Dock previews stay open while you use a context menu. Mouse navigation buttons work in Open and Save dialogs.": "使用快捷選單時 Dock 預覽會保持開啟。滑鼠導覽鍵可用於開啟與儲存對話框。",
         // 3.19.0
         "Turn screenshots into a workspace: select precisely, replay and recapture history, pin and annotate content, draw on a whiteboard, and run output presets. Live captions can now hear both sides of a meeting and export a bilingual transcript.": "把截圖變成一個工作區：精確選取、回看與重拍歷史、貼圖與標註、白板繪製，以及可重複執行的動作預設。即時字幕現在可以同時聽到會議雙方，並匯出一份雙語轉寫。",
         "Screenshot adds an optional precision mode that keeps the selection open after dragging, so edges and position can be adjusted by pixel, the refreshed image reviewed, and the capture confirmed before any output runs.": "截圖新增可選的精調模式：拖曳後選取範圍保持開啟，可逐像素調整邊界和位置、複核重新整理後的畫面，並在任何輸出執行前確認。",
