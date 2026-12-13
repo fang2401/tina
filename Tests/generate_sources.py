@@ -2744,6 +2744,10 @@ def main():
           + "}\nfinal class ScreenshotService: ScreenshotState {\nstatic let shared = ScreenshotService()\n"
           + countdown_method(screenshot_service, "    func captureScrolling()")
           + countdown_method(screenshot_service, "    func captureFullScreen()") + "}\n}\n")
+    write("ScreenshotRetryRaster.swift", "import CoreGraphics\n"
+          + "extension ScreenshotRetryFixture {\n"
+          + declaration(selection, "        var rasterOnly: Self {")
+          + "}\n")
     refresh_methods = [
         "    private func screenCaptureToolDidChange()",
         "    private func toggleScrollingCapture()",

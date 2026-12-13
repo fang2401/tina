@@ -344,8 +344,7 @@ final class ScreenshotAutomation: ObservableObject {
         let prefix = resultPrefix
         var completed = false
         // Only the live pin needs editable layers. OCR and retries retain the raster alone.
-        var raster = image
-        raster.pinDocument = nil
+        let raster = image.rasterOnly
         ScreenshotService.shared.performOutputs(image, destinations: keys,
             isCurrent: { [weak self] in !completed && self?.check(id, plan) == true },
             progress: { [weak self] key, success in

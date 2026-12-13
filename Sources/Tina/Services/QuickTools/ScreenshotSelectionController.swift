@@ -27,6 +27,15 @@ final class ScreenshotSelectionController {
         var refreshOrigin: ScreenshotRefreshOrigin? = nil
         // Only a confirmed pin may consume this document. All other outputs use image.
         var pinDocument: PinDocument? = nil
+
+        /// A flattened retry or reopened preview must never refresh without its masks.
+        var rasterOnly: Self {
+            var result = self
+            let size = CGSize(width: image.width, height: image.height)
+            result.refreshOrigin = refreshOrigin?.forOutput(source: size, output: size, flattened: pinDocument != nil)
+            result.pinDocument = nil
+            return result
+        }
     }
 
     /// What the caller wants out of the same gesture. The screenshot tool

@@ -439,7 +439,7 @@ final class ScreenshotService: ObservableObject {
                                                                      anchorRect: .zero, outputOverride: action)
                 if action == .pin || action == .copyAndPin {
                     approved.pinDocument = PinDocument(editor.model)
-                    approved.refreshOrigin = editor.refreshOrigin
+                    if approved.pinDocument != nil { approved.refreshOrigin = editor.refreshOrigin }
                 }
                 self.route(approved)
                 return true
@@ -573,7 +573,7 @@ final class ScreenshotService: ObservableObject {
                 guard let self, self.outputGeneration == generation, AppFeature.screenshot.isAvailable else { return [] }
                 switch action {
                 case .edit:
-                    self.editFromPreview(capture, latestCapture: latestCapture)
+                    self.editFromPreview(capture.rasterOnly, latestCapture: latestCapture)
                     return [.edit]
                 case .export:
                     guard let export = self.flatten(capture) else { return [] }

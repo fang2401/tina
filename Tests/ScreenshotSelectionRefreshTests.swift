@@ -718,9 +718,24 @@ enum ScreenshotSelectionRefreshContract {
     }
 }
 
+struct ScreenshotRetryFixture {
+    let image: CGImage
+    var pinDocument: UUID?
+    var refreshOrigin: ScreenshotRefreshOrigin?
+}
+
 func screenshotRefreshOriginTests(_ suite: TestSuite) {
     let pid = getpid() + 1
     let origin = ScreenshotRefreshOrigin.window(id: 31, owner: pid, scale: 2, composited: true)
+    let raster = ScreenshotImageLayerTests.solid(.black, width: 20, height: 10)
+    let masked = ScreenshotRetryFixture(image: raster, pinDocument: UUID(), refreshOrigin: origin)
+    let retry = masked.rasterOnly
+    suite.expect(retry.image === raster && retry.pinDocument == nil && retry.refreshOrigin == nil,
+                 "failed edited pin retries only the approved raster and cannot refresh via F5")
+    suite.expect(retry.rasterOnly.refreshOrigin == nil && masked.pinDocument != nil && masked.refreshOrigin == origin,
+                 "preview reopening never restores an unprotected source or mutates the live document")
+    suite.expect(ScreenshotRetryFixture(image: raster, refreshOrigin: origin).rasterOnly.refreshOrigin == origin,
+                 "untouched screen captures retain F5 across preview and retry")
     suite.expect(ScreenshotRefreshOrigin.verifiedWindow(31, before: pid, after: pid, scale: 2, composited: true) == origin,
                  "a stable external window keeps its capture mode")
     for after in [nil, pid + 1] {
