@@ -6,7 +6,7 @@ struct ScreenshotPinInputStrings {
 
     static func strings(_ language: AppLanguage) -> Self {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return Self(busy: "Recognizing…", none: "No codes found", failed: "Recognition failed", copyFailed: "Copy failed", copyAll: "Copy all", paths: "Paths", spacing: "Line spacing", padding: "Padding", empty: "Empty or unsupported input", select: "Select a passage", area: "Scan area")
         case .ptBR:
             return Self(busy: "Reconhecendo…", none: "Nenhum código", failed: "Falha no reconhecimento", copyFailed: "Falha ao copiar", copyAll: "Copiar tudo", paths: "Caminhos", spacing: "Entrelinha", padding: "Margem", empty: "Entrada vazia ou incompatível", select: "Selecione um trecho", area: "Área de leitura")

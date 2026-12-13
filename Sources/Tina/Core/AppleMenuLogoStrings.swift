@@ -16,7 +16,7 @@ struct AppleMenuLogoStrings {
 
     static func localized(_ language: AppLanguage) -> Self {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return Self(title: "Apple menu logo",
                         caption: "The style appears when the menu bar is always visible. Click the logo to open the Apple menu as usual.",
                         chooseImage: "Choose Image…",

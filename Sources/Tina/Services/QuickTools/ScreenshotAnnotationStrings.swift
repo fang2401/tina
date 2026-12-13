@@ -9,7 +9,7 @@ struct ScreenshotAnnotationStrings {
 
     static var current: Self {
         switch L10n.shared.language {
-        case .enUS: return Self(unavailable: "Source unavailable. Choose a new image.", warning: "Blur and mosaic may leave details readable. Use a solid cover for secrets. Earlier clipboard and history copies remain unchanged.", repair: "Repair background", review: "Check cover")
+        case .enUS, .nl, .cs, .ca: return Self(unavailable: "Source unavailable. Choose a new image.", warning: "Blur and mosaic may leave details readable. Use a solid cover for secrets. Earlier clipboard and history copies remain unchanged.", repair: "Repair background", review: "Check cover")
         case .zhHans: return Self(unavailable: "来源不可用，请重新选择图片。", warning: "模糊和马赛克仍可能被辨认，敏感信息请用实色遮挡。历史与剪贴板中的旧副本不会改变。", repair: "背景修补", review: "复核遮挡")
         case .zhTW, .zhHK: return Self(unavailable: "來源不可用，請重新選取圖片。", warning: "模糊和馬賽克仍可能被辨認，敏感資訊請用實色遮擋。歷史和剪貼簿中的舊副本不會改變。", repair: "背景修補", review: "檢查遮擋")
         case .ja: return Self(unavailable: "元の画像がありません。画像を選んでください。", warning: "ぼかしやモザイクでも読める場合があります。機密情報は塗りつぶしてください。履歴とクリップボードの古いコピーは変わりません。", repair: "背景を修復", review: "マスクを確認")
@@ -32,7 +32,7 @@ struct ScreenshotBrushStrings {
 
     static var current: Self {
         switch L10n.shared.language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return Self(styles: "Styles", palette: "Palette", nib: "Nib", new: "New", load: "Import", export: "Export", invalid: "Invalid palette or file error", wheel: "Scroll over a color for opacity or over width for nibs")
         case .zhHans:
             return Self(styles: "标注样式", palette: "调色板", nib: "笔尖", new: "新建", load: "导入", export: "导出", invalid: "色板无效或文件错误", wheel: "在色块上滚动调整透明度，在粗细上滚动切换笔尖")

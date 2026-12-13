@@ -20,7 +20,7 @@ struct AutomationStrings {
 extension FeatureStrings {
     static func automation(_ language: AppLanguage) -> AutomationStrings {
         switch language {
-        case .enUS: return .enUS
+        case .enUS, .nl, .cs, .ca: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

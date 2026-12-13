@@ -18,7 +18,7 @@ struct WindowTilingStrings {
 
     static func localized(_ language: AppLanguage) -> WindowTilingStrings {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return .init(title: "Tiling",
                          caption: "Arrange every window on the display of the active window. Press the same shortcut again to cycle through layouts.",
                          tileAll: "Tile all windows",

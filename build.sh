@@ -613,6 +613,7 @@ if (( TEST )); then
         Sources/Tina/Services/DockClick/DockClickSupport.swift
         Sources/Tina/Services/Finder/CutPasteProgressSupport.swift
         Sources/Tina/Services/Finder/CutPastePrivilegeSupport.swift
+        Sources/Tina/Services/Finder/FinderCutPasteKeySupport.swift
         Sources/Tina/Services/Finder/FinderPasteImageSupport.swift
         Sources/Tina/Services/MiddleClick/MiddleClickSupport.swift
         Sources/Tina/Services/MouseNavigation/MouseNavigationSupport.swift
@@ -809,7 +810,8 @@ if (( TEST )); then
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name TinaTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" \
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
+        "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" \
         "${TEST_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o build/metrics-tests
     if (( ! TEST_BUILD_ONLY )); then
         run_test_binary

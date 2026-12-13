@@ -16,7 +16,7 @@ struct ScreenshotWhiteboardStrings {
 
     static func localized(_ language: AppLanguage) -> Self {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return Self(title: "Whiteboard",
                         draw: "Draw",
                         desktop: "Use desktop",

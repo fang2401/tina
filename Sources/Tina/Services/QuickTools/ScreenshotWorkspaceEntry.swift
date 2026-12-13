@@ -4,7 +4,7 @@
 enum ScreenshotWorkspaceEntry {
     static func title(_ language: AppLanguage) -> String {
         switch language {
-        case .enUS: return "Screenshot Workspace"
+        case .enUS, .nl, .cs, .ca: return "Screenshot Workspace"
         case .ptBR: return "Área de capturas"
         case .tr: return "Ekran görüntüsü çalışma alanı"
         case .ru: return "Рабочая область снимков"

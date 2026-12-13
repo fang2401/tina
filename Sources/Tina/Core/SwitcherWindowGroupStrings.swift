@@ -13,7 +13,7 @@ struct SwitcherWindowGroupStrings {
 extension FeatureStrings {
     static func switcherWindowGroups(_ language: AppLanguage) -> SwitcherWindowGroupStrings {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return .init(title: "Window groups",
                          caption: "Save named groups of windows. Switcher raises matching windows in order on the current display. Groups stay on this Mac.",
                          newGroup: "New group",

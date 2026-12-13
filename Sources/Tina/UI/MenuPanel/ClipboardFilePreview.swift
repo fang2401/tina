@@ -225,7 +225,7 @@ struct ClipboardNativeFilePreview: NSViewRepresentable {
 private enum ClipboardFilePreviewStrings {
     static func unavailable(_ language: AppLanguage) -> String {
         switch language {
-        case .enUS: return "Copy this file again from its source to preview it."
+        case .enUS, .nl, .cs, .ca: return "Copy this file again from its source to preview it."
         case .ptBR: return "Copie este arquivo novamente da origem para visualizá-lo."
         case .tr: return "Önizlemek için bu dosyayı kaynağından tekrar kopyalayın."
         case .ru: return "Скопируйте файл из источника ещё раз для предпросмотра."

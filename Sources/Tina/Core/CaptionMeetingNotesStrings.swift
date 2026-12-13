@@ -15,7 +15,7 @@ struct CaptionMeetingNotesStrings {
 extension FeatureStrings {
     static func captionMeetingNotes(_ language: AppLanguage) -> CaptionMeetingNotesStrings {
         switch language {
-        case .enUS: return .enUS
+        case .enUS, .nl, .cs, .ca: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

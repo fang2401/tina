@@ -76,7 +76,7 @@ struct TOTPAuthenticatorStrings {
 extension FeatureStrings {
     static func totpAuthenticator(_ language: AppLanguage) -> TOTPAuthenticatorStrings {
         switch language {
-        case .enUS: return .enUS
+        case .enUS, .nl, .cs, .ca: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

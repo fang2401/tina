@@ -250,21 +250,24 @@ final class SmoothScrollService: ObservableObject {
         }
         // Apps on this feature's exception list get their wheel raw: the
         // glide would arrive as a much longer move inside apps that read the
-        // wheel themselves (issue #358).
+        // wheel themselves (issue #358). The annotated receiver is exact even
+        // when a hit test cannot name its window.
+        let targetProcessID = event.getIntegerValueField(.eventTargetUnixProcessID)
         let exceptions = MouseAppExceptions.shared
         guard !exceptions.excludesPointerTarget(
                 .smoothScroll,
                 at: event.location,
-                sourceProcessID: sourceProcessID) else {
+                sourceProcessID: sourceProcessID,
+                targetProcessID: targetProcessID) else {
             stopGlide()
             return Unmanaged.passUnretained(event)
         }
         // The app that will receive the event, resolved off the event itself
         // so the answer is the same one the glide will be posted to. The main
         // run loop owns this tap, so a just-launched app can be looked up once.
-        let targetProcessID = pid_t(exactly: event.getIntegerValueField(.eventTargetUnixProcessID)) ?? 0
-        let perAppOverride = targetProcessID > 0
-            ? ScrollPerAppOverrides.shared.override(forProcessID: targetProcessID,
+        let processID = pid_t(exactly: targetProcessID) ?? 0
+        let perAppOverride = processID > 0
+            ? ScrollPerAppOverrides.shared.override(forProcessID: processID,
                                                     resolvingMissing: true)
             : nil
 
@@ -284,7 +287,7 @@ final class SmoothScrollService: ObservableObject {
         // Our panels, including clipboard history (#3780), handle the original
         // notch. The fast capture loupe uses glide frames to zoom. Stepped
         // zoom already took the raw event above.
-        guard targetProcessID > 0,
+        guard processID > 0,
               // AppKit translates Shift-wheel to horizontal on the CGEvent it wraps.
               // Read the window from the replay copy so the modifier sees the original axes.
               let template = event.copy(),
@@ -447,7 +450,7 @@ final class SmoothScrollService: ObservableObject {
         }
 
         let retargeted = targetLatch.update(.init(
-            point: event.location, processID: targetProcessID, windowNumber: windowNumber))
+            point: event.location, processID: processID, windowNumber: windowNumber))
         targetEvent = template
 
         // The hold key changes the distance of the tick it is held for. A

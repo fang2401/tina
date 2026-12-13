@@ -18,8 +18,10 @@ enum CleanerEligibilityTests {
         fixtureRoot!.deletingLastPathComponent().appendingPathComponent("Library").path
     }
 
-    struct NSWorkspace {
+    final class NSWorkspace {
+        struct App { let bundleIdentifier: String? }
         static let shared = NSWorkspace()
+        var runningApplications: [App] = []
         func urlForApplication(withBundleIdentifier _: String) -> URL? { nil }
     }
 
@@ -469,6 +471,38 @@ enum CleanerEligibilityTests {
         }
     }
 
+    private static func checkDeveloperFolders(_ suite: TestSuite, home: URL) throws {
+        let symbols = ["iOS DeviceSupport", "watchOS DeviceSupport", "tvOS DeviceSupport"]
+        let names = symbols + ["DerivedData", "DocumentationCache", "Caches"]
+        for name in names {
+            let parent = name == "Caches" ? "CoreSimulator" : "Xcode"
+            let folder = home.appendingPathComponent("Library/Developer/\(parent)/\(name)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(repeating: 1, count: 4096).write(to: folder.appendingPathComponent("data"))
+        }
+
+        defer { NSWorkspace.shared.runningApplications = [] }
+        for running in [true, false] {
+            let app = running ? "com.apple.dt.Xcode" : "com.apple.dt.Xcode.helper"
+            NSWorkspace.shared.runningApplications = [NSWorkspace.App(bundleIdentifier: app)]
+            let expected: Set<String> = running ? ["DocumentationCache", "Caches"]
+                                               : ["DocumentationCache", "Caches", "DerivedData"]
+            for attended in [false, true] {
+                let found = CleanerScanFlowTests.scanFixture(installedApps: [], attended: attended)
+                    .filter { $0.category == .developer }
+                suite.expect(found.count == names.count && Set(found.map(\.name)) == Set(names)
+                             && Set(found.filter(\.recommended).map(\.name)) == expected
+                             && Set(found.filter(\.include).map(\.name)) == expected,
+                             "developer selection with Xcode running \(running), attended \(attended)")
+                if attended {
+                    suite.expect(found.allSatisfy { canRemove($0) },
+                                 "users can still choose any of the scanned developer folders")
+                    CleanerRowPagingTests.checkDeveloperSelection(suite, items: found, expected: expected)
+                }
+            }
+        }
+    }
+
     static func run(_ suite: TestSuite) {
         var loads = 0
         for ids in [Set<String>(), ["com.fixture.editor"]] {
@@ -561,22 +595,23 @@ enum CleanerEligibilityTests {
             runDeveloperPolicy(suite)
             try runScreenshotScan(suite, root: root)
             try checkAudioPlugins(suite, home: root)
+            try checkDeveloperFolders(suite, home: root)
+            CleanerScanFlowTests.checkDeveloperCleanup(suite)
         } catch {
             suite.expect(false, "cleaner eligibility fixture failed: \(error)")
         }
     }
 
     /// Release archives are the developer's output, not a cache: they are
-    /// scanned separately and never start checked. Everything else under the
-    /// developer paths rebuilds on the next build.
+    /// scanned separately and never start checked.
     private static func runDeveloperPolicy(_ suite: TestSuite) {
-        suite.expect(CleanerPolicy.developerIsPrechecked("/Library/Developer/Xcode/DerivedData"),
+        suite.expect(CleanerPolicy.precheckDeveloperPath(CleanerPolicy.derivedDataPath, xcodeRunning: false),
                      "rebuildable developer data starts checked")
         suite.expect(!CleanerPolicy.developerJunkPaths.contains { $0.hasPrefix("/Library/Caches/") }
                      && CleanerPolicy.precheckCacheEntry("org.swift.swiftpm")
                      && !CleanerPolicy.precheckCacheEntry("com.apple.dt.Xcode"),
                      "cache paths appear only under Caches and retain their distinct selection defaults")
-        suite.expect(!CleanerPolicy.developerIsPrechecked(CleanerPolicy.xcodeArchivePath),
+        suite.expect(!CleanerPolicy.precheckDeveloperPath(CleanerPolicy.xcodeArchivePath, xcodeRunning: false),
                      "release archives never start checked")
         suite.expect(!CleanerPolicy.developerJunkPaths.contains(CleanerPolicy.xcodeArchivePath),
                      "archives are scanned one bundle at a time, not as a folder")

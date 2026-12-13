@@ -48,7 +48,7 @@ private struct ScreenshotNamingStrings {
 
     init(_ language: AppLanguage) {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             (tokens, title, metadata, sound, silent) = ("%app application · %title window title", "Allow private window titles in filenames", "Tag files with Tina as creator", "Play a sound on success", "Hide success messages and sounds")
         case .ptBR:
             (tokens, title, metadata, sound, silent) = ("%app aplicativo · %title título da janela", "Permitir títulos privados nos nomes de arquivo", "Marcar Tina como criador dos arquivos", "Tocar som ao concluir", "Ocultar mensagens e sons de sucesso")

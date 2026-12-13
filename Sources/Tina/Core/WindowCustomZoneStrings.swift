@@ -25,7 +25,7 @@ struct WindowCustomZoneStrings {
 
     static func localized(_ language: AppLanguage) -> Self {
         switch language {
-        case .enUS: return .enUS
+        case .enUS, .nl, .cs, .ca: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

@@ -1685,7 +1685,7 @@ struct CaptionControlStrings {
 extension FeatureStrings {
     static func captionControls(_ language: AppLanguage) -> CaptionControlStrings {
         switch language {
-        case .enUS: return .enUS
+        case .enUS, .nl, .cs, .ca: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

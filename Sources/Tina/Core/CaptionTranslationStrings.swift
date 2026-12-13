@@ -21,7 +21,7 @@ struct CaptionTranslationStrings {
 
     static func localized(_ language: AppLanguage) -> Self {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return Self(
                 title: "Caption translation",
                 mode: "Display",

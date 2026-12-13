@@ -23,7 +23,7 @@ struct UsageStatsStrings {
 extension FeatureStrings {
     static func usageStats(_ language: AppLanguage) -> UsageStatsStrings {
         switch language {
-        case .enUS: return .enUS
+        case .enUS, .nl, .cs, .ca: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru
