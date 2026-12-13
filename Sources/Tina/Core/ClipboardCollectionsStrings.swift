@@ -4,9 +4,9 @@
 import Foundation
 
 struct ClipboardCollectionsStrings {
-    let title: String
-    let allHistory: String
-    let newCollection: String
+    fileprivate(set) var title: String
+    fileprivate(set) var allHistory: String
+    fileprivate(set) var newCollection: String
     let editCollection: String
     let deleteCollection: String
     let nameLabel: String
@@ -26,13 +26,34 @@ struct ClipboardCollectionsStrings {
     let advancedPrivacy: String
     let accessibilityPasteHint: String
     let itemCountFormat: String
-    let deleteConfirmFormat: String
+    fileprivate(set) var deleteConfirmFormat: String
     let deleteConfirmMessage: String
 }
 
 extension FeatureStrings {
     static func clipboardCollections(_ language: AppLanguage) -> ClipboardCollectionsStrings {
         switch language {
+        case .nl:
+            var text = ClipboardCollectionsStrings.enUS
+            text.title = "Verzamelingen"
+            text.allHistory = "Alle"
+            text.newCollection = "Nieuwe verzameling"
+            text.deleteConfirmFormat = "Verzameling “%@” verwijderen?"
+            return text
+        case .cs:
+            var text = ClipboardCollectionsStrings.enUS
+            text.title = "Sbírky"
+            text.allHistory = "Vše"
+            text.newCollection = "Nová sbírka"
+            text.deleteConfirmFormat = "Smazat sbírku „%@“?"
+            return text
+        case .ca:
+            var text = ClipboardCollectionsStrings.enUS
+            text.title = "Col·leccions"
+            text.allHistory = "Tot"
+            text.newCollection = "Nova col·lecció"
+            text.deleteConfirmFormat = "Vols suprimir la col·lecció “%@”?"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

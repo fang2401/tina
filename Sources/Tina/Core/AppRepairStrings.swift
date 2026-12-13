@@ -4,7 +4,7 @@
 import Foundation
 
 struct AppRepairStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let empty: String
@@ -21,6 +21,18 @@ struct AppRepairStrings {
 extension FeatureStrings {
     static func appRepair(_ language: AppLanguage) -> AppRepairStrings {
         switch language {
+        case .nl:
+            var text = AppRepairStrings.enUS
+            text.title = "Appherstel"
+            return text
+        case .cs:
+            var text = AppRepairStrings.enUS
+            text.title = "Oprava aplikací"
+            return text
+        case .ca:
+            var text = AppRepairStrings.enUS
+            text.title = "Reparació d’apps"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

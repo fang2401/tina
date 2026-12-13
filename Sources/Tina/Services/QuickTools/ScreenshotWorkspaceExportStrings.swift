@@ -6,7 +6,7 @@ struct ScreenshotWorkspaceExportStrings {
 
     init() {
         switch L10n.shared.language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             (format, quality, border, metadata, open, background, failed) = ("Format", "Quality", "Border", "Resolution metadata", "Open with…", "Choose an opaque background", "Cannot encode this size or format")
         case .ptBR:
             (format, quality, border, metadata, open, background, failed) = ("Formato", "Qualidade", "Borda", "Metadados de resolução", "Abrir com…", "Escolha um fundo opaco", "Não é possível codificar este tamanho ou formato")

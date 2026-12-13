@@ -35,7 +35,7 @@ struct TypingSoundStrings {
 extension TypingSoundStrings {
     init(_ language: AppLanguage) {
         switch language {
-        case .enUS: self = .enUS
+        case .enUS, .nl, .cs, .ca: self = .enUS
         case .ptBR: self = .ptBR
         case .tr: self = .tr
         case .ru: self = .ru

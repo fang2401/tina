@@ -11,6 +11,24 @@ here before the version in `Resources/Info.plist` is bumped.
 
 ## [Unreleased]
 
+## [3.20.0] - 2026-12-14
+
+### Added
+- Paste a Clipboard History item as plain text without losing the previous clipboard contents.
+- Choose Dutch, Czech or Catalan in Settings. Some Tina-specific controls still use English.
+
+### Changed
+- The Fast video export preset saves 60 fps recordings at 30 fps. Recordings that end on a still screen keep their full duration.
+- Volume mixer offers more boost above 100%. Saved levels keep their loudness even if the slider moves down.
+- Cleaner leaves device support files unchecked and skips automatic removal of DerivedData while Xcode is open.
+
+### Fixed
+- Cut and paste follow the keyboard layout. Super Key respects existing mappings and reconnecting keyboards.
+- Double-clicking a Shelf file opens the original item. Clipboard History appears above floating windows.
+- Brightness remembers a reconnected monitor with a unique serial number during the same session.
+- App Updates recognizes more Homebrew names and checks the installed build before offering an update.
+- Dock previews stay open while you use a context menu. Mouse navigation buttons work in Open and Save dialogs.
+
 ## [3.19.0] - 2026-12-13
 
 ### Summary

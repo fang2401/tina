@@ -116,7 +116,7 @@ struct MenuBarOrganizerStrings {
 
     private static func floatingBarLabels(_ language: AppLanguage) -> (String, String, String) {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return ("Floating bar", "Show hidden icons below the menu bar. Requires Accessibility and Screen Recording.",
                     "Show in Menu Bar")
         case .ptBR:
@@ -161,7 +161,7 @@ struct MenuBarOrganizerStrings {
 
     private static func controlIconLabels(_ language: AppLanguage) -> (String, String, String, String, String) {
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return ("Toggle icon", "Choose the menu bar icon used to collapse and expand hidden items.",
                     "Other symbol", "Type the name of any SF Symbol. Leave it empty to use the default chevron.",
                     "Use default chevron")
@@ -558,7 +558,7 @@ struct MenuBarOrganizerStrings {
                 partialNotice: "Niektoré ikony sa nepodarilo presunúť kvôli obmedzeniam systému alebo nedostatku miesta.",
                 pinnedTina: "Tina (vždy viditeľné)"
             )
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             return LayoutLabels(
                 title: "Menu bar layout",
                 caption: "Drag icons between sections to save what stays visible, hidden, and in what order. Your layout is persisted and automatically restored when you turn the organizer back on.",

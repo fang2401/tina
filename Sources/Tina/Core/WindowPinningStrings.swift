@@ -7,7 +7,7 @@ import Foundation
 /// structs: memberwise init in declaration order, one static per language, all
 /// in this file, and no em dash in visible text.
 struct WindowPinningStrings {
-    let title: String
+    fileprivate(set) var title: String
     let caption: String
     let enable: String
     let enableCaption: String
@@ -45,6 +45,18 @@ struct WindowPinningStrings {
 extension FeatureStrings {
     static func windowPinning(_ language: AppLanguage) -> WindowPinningStrings {
         switch language {
+        case .nl:
+            var text = WindowPinningStrings.enUS
+            text.title = "Vensters vastzetten"
+            return text
+        case .cs:
+            var text = WindowPinningStrings.enUS
+            text.title = "Připínání oken"
+            return text
+        case .ca:
+            var text = WindowPinningStrings.enUS
+            text.title = "Fixació de finestres"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

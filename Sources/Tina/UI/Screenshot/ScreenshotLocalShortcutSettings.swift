@@ -144,7 +144,7 @@ struct ScreenshotLocalShortcutSettings: View {
 
     private var labels: (marks: String, fit: String, confirm: String, replace: String, move: String) {
         switch l10n.language {
-        case .enUS: return ("Annotations", "Fit", "Confirm", "Replace from clipboard", "Move")
+        case .enUS, .nl, .cs, .ca: return ("Annotations", "Fit", "Confirm", "Replace from clipboard", "Move")
         case .zhHans: return ("标注", "适应窗口", "确认", "从剪贴板替换", "移动")
         case .zhTW, .zhHK: return ("標註", "符合視窗", "確認", "從剪貼簿取代", "移動")
         case .ja: return ("注釈", "全体表示", "確定", "クリップボードから置換", "移動")

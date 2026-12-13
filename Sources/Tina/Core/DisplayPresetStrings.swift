@@ -7,7 +7,7 @@ import Foundation
 /// structs: memberwise init in declaration order, one static per language, all
 /// in this file, and no em dash in visible text.
 struct DisplayPresetStrings {
-    let title: String
+    fileprivate(set) var title: String
     let caption: String
     let saveCurrent: String
     let empty: String
@@ -46,6 +46,18 @@ struct DisplayPresetStrings {
 extension FeatureStrings {
     static func displayPreset(_ language: AppLanguage) -> DisplayPresetStrings {
         switch language {
+        case .nl:
+            var text = DisplayPresetStrings.enUS
+            text.title = "Beeldschermvoorinstellingen"
+            return text
+        case .cs:
+            var text = DisplayPresetStrings.enUS
+            text.title = "Předvolby monitorů"
+            return text
+        case .ca:
+            var text = DisplayPresetStrings.enUS
+            text.title = "Preconfiguracions de pantalla"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

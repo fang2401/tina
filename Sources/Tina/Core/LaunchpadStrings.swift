@@ -4,12 +4,12 @@
 import Foundation
 
 struct LaunchpadFeatureStrings {
-    let pageTitle: String
+    fileprivate(set) var pageTitle: String
     let hubDescription: String
-    let openButton: String
+    fileprivate(set) var openButton: String
     let caption: String
     let editHint: String
-    let search: String
+    fileprivate(set) var search: String
     let noResults: String
     let styleTitle: String
     let styleFullScreen: String
@@ -78,6 +78,24 @@ struct LaunchpadFeatureStrings {
 extension FeatureStrings {
     static func launchpad(_ language: AppLanguage) -> LaunchpadFeatureStrings {
         switch language {
+        case .nl:
+            var text = LaunchpadFeatureStrings.enUS
+            text.pageTitle = "Appoverzicht"
+            text.openButton = "Open"
+            text.search = "Zoek"
+            return text
+        case .cs:
+            var text = LaunchpadFeatureStrings.enUS
+            text.pageTitle = "Přehled aplikací"
+            text.openButton = "Otevřít"
+            text.search = "Hledat"
+            return text
+        case .ca:
+            var text = LaunchpadFeatureStrings.enUS
+            text.pageTitle = "Tauler d’apps"
+            text.openButton = "Obre"
+            text.search = "Cerca"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

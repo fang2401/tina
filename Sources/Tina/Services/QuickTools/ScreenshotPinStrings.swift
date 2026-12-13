@@ -10,7 +10,7 @@ enum PinLabel: Int, CaseIterable {
     static func labels(_ language: AppLanguage) -> [String] {
         let row: String
         switch language {
-        case .enUS:
+        case .enUS, .nl, .cs, .ca:
             row =
                 "Pins|Group|Hidden|Show|Destroy permanently|Unlock all|Always on top|All desktops|Recover offscreen|Current frame only|Grayscale|Invert|Thumbnail|Snap|Resize edges|Restore on launch|Local static images and layout · Clear here · Days|Free space or reduce image|Failed|Loop|Transparent pixels|Select|Rename|Rotate|Flip"
         case .ptBR:

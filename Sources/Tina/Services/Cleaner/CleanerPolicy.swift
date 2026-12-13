@@ -21,22 +21,25 @@ enum CleanerPolicy {
     /// Logs are diagnostic text apps rewrite freely.
     static let precheckLogs = true
 
-    /// Build products and simulator caches regenerate on the next build.
-    static let precheckDeveloper = true
-
-    /// Relative to the home folder. Only ever offered when they exist. The
-    /// DeviceSupport folders are debug symbol caches Xcode rebuilds on the
-    /// next device connection; they quietly grow to tens of gigabytes and
-    /// are a classic slice of the storage macOS files under "Other". The
-    /// ordinary cache scan owns ~/Library/Caches, including Xcode and SwiftPM.
-    static let developerJunkPaths: [String] = [
-        "/Library/Developer/Xcode/DerivedData",
-        "/Library/Developer/Xcode/DocumentationCache",
-        "/Library/Developer/CoreSimulator/Caches",
+    /// Paths relative to the home folder. Restoring debug symbols requires
+    /// reconnecting the physical device, so these folders always need review.
+    private static let deviceSupportPaths = [
         "/Library/Developer/Xcode/iOS DeviceSupport",
         "/Library/Developer/Xcode/watchOS DeviceSupport",
         "/Library/Developer/Xcode/tvOS DeviceSupport",
     ]
+    static let derivedDataPath = "/Library/Developer/Xcode/DerivedData"
+    static let developerJunkPaths = [
+        derivedDataPath,
+        "/Library/Developer/Xcode/DocumentationCache",
+        "/Library/Developer/CoreSimulator/Caches",
+    ] + deviceSupportPaths
+
+    /// Removing DerivedData during a build can interrupt Xcode's work.
+    static func precheckDeveloperPath(_ path: String, xcodeRunning: Bool) -> Bool {
+        if path == xcodeArchivePath || deviceSupportPaths.contains(path) { return false }
+        return path != derivedDataPath || !xcodeRunning
+    }
 
     /// Release archives are build products the user may still need to upload
     /// or symbolicate. They are listed one bundle at a time, only when older
@@ -80,13 +83,6 @@ enum CleanerPolicy {
                   properties(entry) != nil else { return [] }
             return children(entry).filter(isOldArchive)
         }
-    }
-
-    /// Everything under the developer paths rebuilds on the next build, so it
-    /// starts checked. Archives are the one exception: they are the user's
-    /// output, not a cache.
-    static func developerIsPrechecked(_ homeRelativePath: String) -> Bool {
-        precheckDeveloper && developerJunkPaths.contains(homeRelativePath)
     }
 
     /// Device backups are the user's safety net: enormous, ancient, and the

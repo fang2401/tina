@@ -16,11 +16,14 @@ extension FeatureStrings {
     static func shortcuts(_ language: AppLanguage) -> ShortcutSettingsStrings {
         switch language {
         case .enUS: return .enUS
+        case .nl: return .nl
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru
         case .es: return .es
+        case .ca: return .ca
         case .sk: return .sk
+        case .cs: return .cs
         case .de: return .de
         case .fr: return .fr
         case .it: return .it
@@ -41,6 +44,14 @@ extension ShortcutSettingsStrings {
         superKeyAlternativeFormat: "or %@",
         unavailableCountFormat: "%d shortcuts couldn’t be registered",
         retry: "Try Again"
+    )
+
+    static let nl = ShortcutSettingsStrings(
+        active: "Actief",
+        inactive: "Inactief",
+        superKeyAlternativeFormat: "of %@",
+        unavailableCountFormat: enUS.unavailableCountFormat,
+        retry: enUS.retry
     )
 
     static let ptBR = ShortcutSettingsStrings(
@@ -75,12 +86,28 @@ extension ShortcutSettingsStrings {
         retry: "Reintentar"
     )
 
+    static let ca = ShortcutSettingsStrings(
+        active: "Actiu",
+        inactive: "Inactiu",
+        superKeyAlternativeFormat: "o %@",
+        unavailableCountFormat: enUS.unavailableCountFormat,
+        retry: enUS.retry
+    )
+
     static let sk = ShortcutSettingsStrings(
         active: "Aktívna",
         inactive: "Neaktívna",
         superKeyAlternativeFormat: "alebo %@",
         unavailableCountFormat: "Nepodarilo sa zaregistrovať %d skratiek",
         retry: "Skúsiť znova"
+    )
+
+    static let cs = ShortcutSettingsStrings(
+        active: "Aktivní",
+        inactive: "Neaktivní",
+        superKeyAlternativeFormat: "nebo %@",
+        unavailableCountFormat: enUS.unavailableCountFormat,
+        retry: enUS.retry
     )
 
     static let de = ShortcutSettingsStrings(

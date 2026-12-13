@@ -4,7 +4,7 @@
 import Foundation
 
 struct LayoutFixStrings {
-    let pageTitle: String
+    fileprivate(set) var pageTitle: String
     let hubDescription: String
     let enableToggle: String
     let enableCaption: String
@@ -29,6 +29,18 @@ struct LayoutFixStrings {
 extension FeatureStrings {
     static func layoutFix(_ language: AppLanguage) -> LayoutFixStrings {
         switch language {
+        case .nl:
+            var text = LayoutFixStrings.enUS
+            text.pageTitle = "Toetsenbordindeling corrigeren"
+            return text
+        case .cs:
+            var text = LayoutFixStrings.enUS
+            text.pageTitle = "Oprava rozložení klávesnice"
+            return text
+        case .ca:
+            var text = LayoutFixStrings.enUS
+            text.pageTitle = "Correcció de la disposició del teclat"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

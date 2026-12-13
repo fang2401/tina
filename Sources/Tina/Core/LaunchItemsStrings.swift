@@ -4,7 +4,7 @@
 import Foundation
 
 struct LaunchItemsStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let sectionUser: String
@@ -27,6 +27,18 @@ struct LaunchItemsStrings {
 extension FeatureStrings {
     static func launchItems(_ language: AppLanguage) -> LaunchItemsStrings {
         switch language {
+        case .nl:
+            var text = LaunchItemsStrings.enUS
+            text.title = "Inlogonderdelen"
+            return text
+        case .cs:
+            var text = LaunchItemsStrings.enUS
+            text.title = "Přihlašovací položky"
+            return text
+        case .ca:
+            var text = LaunchItemsStrings.enUS
+            text.title = "Ítems d’inici de sessió"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

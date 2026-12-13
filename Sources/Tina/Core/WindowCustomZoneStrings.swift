@@ -4,7 +4,7 @@
 import Foundation
 
 struct WindowCustomZoneStrings {
-    let section: String
+    fileprivate(set) var section: String
     let enabled: String
     let instructions: String
     let preset: String
@@ -25,6 +25,18 @@ struct WindowCustomZoneStrings {
 
     static func localized(_ language: AppLanguage) -> Self {
         switch language {
+        case .nl:
+            var text = WindowCustomZoneStrings.enUS
+            text.section = "Aangepaste tegels per beeldscherm"
+            return text
+        case .cs:
+            var text = WindowCustomZoneStrings.enUS
+            text.section = "Vlastní zóny podle monitoru"
+            return text
+        case .ca:
+            var text = WindowCustomZoneStrings.enUS
+            text.section = "Zones personalitzades per pantalla"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

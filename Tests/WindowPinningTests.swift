@@ -167,7 +167,7 @@ enum WindowPinningTests {
         let languages = AppLanguage.allCases.map {
             ($0, FeatureStrings.windowPinning($0))
         }
-        suite.expect(languages.count == 15, "window pinning is translated into every language")
+        suite.expect(languages.count == 18, "window pinning is translated into every language")
         for (language, text) in languages {
             let values = Mirror(reflecting: text).children.compactMap { $0.value as? String }
             suite.expect(values.count == 33

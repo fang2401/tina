@@ -7,7 +7,7 @@ import Foundation
 /// bundle, like every other feature, so a translator can see one screen’s
 /// vocabulary at once.
 struct CaptionFeatureStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let start: String
     let stop: String
@@ -54,6 +54,18 @@ struct CaptionFeatureStrings {
 extension FeatureStrings {
     static func captions(_ language: AppLanguage) -> CaptionFeatureStrings {
         switch language {
+        case .nl:
+            var text = CaptionFeatureStrings.enUS
+            text.title = "Live ondertitels"
+            return text
+        case .cs:
+            var text = CaptionFeatureStrings.enUS
+            text.title = "Živé titulky"
+            return text
+        case .ca:
+            var text = CaptionFeatureStrings.enUS
+            text.title = "Subtítols en directe"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr

@@ -3,7 +3,7 @@
 
 /// Copy for the local Markdown handoff, not an AI service integration.
 struct CaptionMeetingNotesStrings {
-    let title: String
+    fileprivate(set) var title: String
     let privacyNote: String
     let copyPrompt: String
     let copied: String
@@ -15,6 +15,18 @@ struct CaptionMeetingNotesStrings {
 extension FeatureStrings {
     static func captionMeetingNotes(_ language: AppLanguage) -> CaptionMeetingNotesStrings {
         switch language {
+        case .nl:
+            var text = CaptionMeetingNotesStrings.enUS
+            text.title = "Vergadernotities voorbereiden…"
+            return text
+        case .cs:
+            var text = CaptionMeetingNotesStrings.enUS
+            text.title = "Připravit poznámky ze schůzky…"
+            return text
+        case .ca:
+            var text = CaptionMeetingNotesStrings.enUS
+            text.title = "Prepara les notes de la reunió…"
+            return text
         case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
