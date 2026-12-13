@@ -77,6 +77,19 @@ struct CaptionSession: Codable, Equatable, Identifiable {
     }
 
     var hasContent: Bool { segments.contains { !$0.isEmpty } }
+
+    func mergingReviewTranslations(from snapshot: CaptionSession) -> CaptionSession {
+        var result = self
+        // Backfill may have finished while the review was frozen. Only carry
+        // over missing translations of cues whose original text still matches.
+        let cues = Dictionary(snapshot.segments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (index, cue) in segments.enumerated() {
+            guard let earlier = cues[cue.id], earlier.text == cue.text,
+                  let translations = earlier.translations else { continue }
+            result.segments[index].translations = translations.merging(cue.translations ?? [:]) { _, latest in latest }
+        }
+        return result
+    }
 }
 
 enum CaptionExportFormat: String, CaseIterable, Identifiable, Codable {

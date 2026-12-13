@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
+
 import SwiftUI
 #if canImport(Translation)
 import Translation
@@ -10,14 +12,14 @@ struct CaptionTransport: View {
     var body: some View {
         let paused = service.isPaused
         let recording = service.isRecordingAudio
-        let resume = recording ? captionLabel("Resume listening and recording", "恢复听写和录音") :
-            captionLabel("Resume", "恢复")
-        let pauseTitle = paused ? resume : captionLabel("Pause", "暂停")
+        let resume = recording ? captionControls.resumeBoth :
+            captionControls.resume
+        let pauseTitle = paused ? resume : captionControls.pause
         Button(action: { service.togglePause() }) {
             Label(pauseTitle, systemImage: paused ? "play.fill" : "pause.fill")
                 .labelStyle(.iconOnly)
         }.help(pauseTitle)
-        let title = recording ? captionLabel("Stop recording", "停止录音") : captionLabel("Record", "开始录音")
+        let title = recording ? captionControls.stopRecording : captionControls.record
         Button(action: { service.toggleAudioRecording() }) {
             HStack(spacing: 4) {
                 Image(systemName: recording ? "stop.circle.fill" : "record.circle")
@@ -51,7 +53,7 @@ struct CaptionToolbar: View {
                 }.help(FeatureStrings.captions(l10n.language).stop)
                 CaptionTransport(service: service).disabled(service.isTransitioning)
                 if presentation.snapshot != nil {
-                    Button(captionLabel("Live", "回到实时") + " +\(max(0, (service.session?.segments.count ?? 0) - presentation.initialCount))") {
+                    Button(captionControls.live + " +\(max(0, (service.session?.segments.count ?? 0) - presentation.initialCount))") {
                         presentation.resume()
                     }
                 } else {
@@ -70,23 +72,23 @@ struct CaptionToolbar: View {
                 }.help(CaptionPrivacy.shared.title)
                 Menu {
                     if narrow { languages }
-                    Button(captionLabel("Select text", "选择文字")) {
+                    Button(captionControls.selectText) {
                         presentation.initialCount = service.session?.segments.count ?? 0
                         presentation.snapshot = [service.liveText, presentation.translated]
                             .filter { !$0.isEmpty }.joined(separator: "\n")
                         presentation.panel?.makeKey()
                     }.disabled(service.liveText.isEmpty)
-                    Button(captionLabel("Copy last sentence", "复制最近定稿")) {
+                    Button(captionControls.copyLast) {
                         copy(service.session?.segments.last?.text ?? "")
                     }.disabled(service.session?.segments.isEmpty != false)
-                    Button(captionLabel("Copy translation", "复制当前译文")) {
+                    Button(captionControls.copyTranslation) {
                         copy(presentation.translated)
                     }.disabled(presentation.translated.isEmpty)
-                    Button(captionLabel("Review & export", "查看与导出")) {
+                    Button(captionControls.openReview) {
                         if let session = service.session { CaptionReview.open(session: session, service: service) }
                     }.disabled(service.session?.segments.isEmpty != false)
-                    Toggle(captionLabel("Distinguish speakers", "区分发言人"), isOn: $speakers)
-                    Button(captionLabel("Appearance & settings", "字幕外观与设置"), action: openSettings)
+                    Toggle(captionControls.distinguish, isOn: $speakers)
+                    Button(captionControls.appearanceSettings, action: openSettings)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }.menuIndicator(.hidden).fixedSize()

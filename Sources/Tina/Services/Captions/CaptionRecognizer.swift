@@ -84,7 +84,7 @@ final class CaptionRecognizer: @unchecked Sendable {
             guard Self.modelReady else { return nil }
             recognizer = nil
         }
-        speakers = CaptionSpeakers.session(sessionID)
+        speakers = CaptionSpeakers.session(sessionID, label: captionControls.speaker)
         self.locale = locale
         self.sessionStartedAt = sessionStartedAt
     }

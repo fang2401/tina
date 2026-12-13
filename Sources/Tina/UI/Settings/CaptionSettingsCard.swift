@@ -41,7 +41,7 @@ struct CaptionSettingsCard: View {
             }
             .controlSize(.small)
             if service.needsMicrophoneAccess {
-                Button(captionLabel("Allow microphone", "允许麦克风")) { permissions.openMicrophoneSettings() }
+                Button(captionControls.allowMicrophone) { permissions.openMicrophoneSettings() }
             }
             if CaptionRecognizer.usesSystemSpeech && permissions.speechRecognition != .granted {
                 PermissionRow(kind: .speechRecognition)

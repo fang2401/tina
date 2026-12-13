@@ -194,21 +194,21 @@
         }
 
         var body: some View {
-            DisclosureGroup(captionLabel("Test translation", "测试翻译")) {
+            DisclosureGroup(captionControls.testTranslation) {
                 HStack {
                     menu($source)
                     Image(systemName: "arrow.right")
                     menu($target)
                 }
                 if !privacy.hidden {
-                    TextField(captionLabel("Example", "范例文本"), text: $sample)
+                    TextField(captionControls.example, text: $sample)
                     if !result.isEmpty { Text(verbatim: result).textSelection(.enabled) }
                 }
                 if let pair, pair.source != pair.target {
                     CaptionTranslationPreparation(pair: pair, strings: strings) { self.pair }
                         .id(pair)
                     HStack {
-                        Button(captionLabel("Test / Retry", "测试 / 重试")) {
+                        Button(captionControls.testRetry) {
                             cancel()
                             let current = token
                             result = strings.checking
@@ -222,7 +222,7 @@
                                 }
                             }
                         }.disabled(sample.isEmpty || privacy.hidden)
-                        Button(captionLabel("System Settings", "打开系统设置")) {
+                        Button(captionControls.systemSettings) {
                             if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") {
                                 NSWorkspace.shared.open(url)
                             }

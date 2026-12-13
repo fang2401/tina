@@ -425,6 +425,7 @@ if (( TEST )); then
         Sources/Tina/Services/Notch/NotchMusicCommandWriter.swift
         Sources/Tina/Core/FeatureCatalog.swift
         Sources/Tina/Core/CaptionStrings.swift
+        Sources/Tina/Core/CaptionControlStrings.swift
         Sources/Tina/Core/CaptionTranslationStrings.swift
         Sources/Tina/Services/Captions/CaptionSupport.swift
         Sources/Tina/Services/Captions/CaptionSpeakers.swift

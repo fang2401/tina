@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
 
 import AppKit
 import Combine
@@ -20,7 +21,7 @@ enum CaptionReview {
         let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 520),
                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
-        panel.title = captionLabel("Review & export", "校正与导出")
+        panel.title = captionControls.reviewExport
         panel.contentView = NSHostingView(rootView: CaptionReviewView(service: service, snapshot: session))
         panel.minSize = NSSize(width: 660, height: 420)
         panel.center()
@@ -59,7 +60,6 @@ private struct CaptionReviewView: View {
     @State private var allowMissing = false
     @State private var request: UUID?
     @State private var savedVersion: CaptionSession?
-    private let t = captionLabel
 
     private var isLive: Bool { service.session?.id == snapshot.id }
     private var missing: Int {
@@ -69,7 +69,7 @@ private struct CaptionReviewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(CaptionSupport.sessionTitle(snapshot)).font(.headline)
-            if isLive { Text(t("Frozen snapshot. Edit speakers after stopping.", "当前定稿快照，停止收听后可校正发言人。")) }
+            if isLive { Text(captionControls.snapshotHint) }
             List(snapshot.segments.indices, id: \.self, selection: $selected) { i in
                 let segment = snapshot.segments[i]
                 HStack(alignment: .top) {
@@ -87,23 +87,23 @@ private struct CaptionReviewView: View {
                 name = index.flatMap { snapshot.segments[$0].speaker } ?? ""
                 all = false
             }
-            if !isLive { editor.disabled(request != nil) }
+            if snapshot.endedAt != nil && !isLive { editor.disabled(request != nil) }
             Divider()
             HStack {
-                Picker(t("Format", "格式"), selection: $format) {
+                Picker(captionControls.format, selection: $format) {
                     ForEach(CaptionExportFormat.allCases) { Text($0.fileExtension.uppercased()).tag($0) }
                 }.frame(width: 130)
-                Toggle(t("Speakers", "发言人"), isOn: $speakers)
+                Toggle(captionControls.speakers, isOn: $speakers)
                 #if canImport(Translation)
                 if #available(macOS 15, *) {
                     Picker("", selection: $mode) {
-                        Text(t("Original", "原文")).tag(CaptionTranslationMode.original)
-                        Text(t("Translation", "译文")).tag(CaptionTranslationMode.translated)
-                        Text(t("Bilingual", "双语")).tag(CaptionTranslationMode.bilingual)
+                        Text(captionControls.original).tag(CaptionTranslationMode.original)
+                        Text(captionControls.translation).tag(CaptionTranslationMode.translated)
+                        Text(captionControls.bilingual).tag(CaptionTranslationMode.bilingual)
                     }.pickerStyle(.segmented).disabled(request != nil)
                 }
                 #endif
-                Button(t("Export", "导出"), action: export)
+                Button(captionControls.export, action: export)
                     .disabled(request != nil || (mode != .original && (target.isEmpty || (missing > 0 && !allowMissing))))
             }
             #if canImport(Translation)
@@ -114,6 +114,16 @@ private struct CaptionReviewView: View {
             if !problem.isEmpty { Text(problem).foregroundStyle(.orange) }
         }
         .padding()
+        .onChange(of: service.finalizedReview(for: snapshot), initial: true) { _, original in
+            guard let original else { return }
+            // Restart any in-flight work against the final cue indices.
+            if request != nil { request = UUID() }
+            selected = nil
+            allowMissing = false
+            savedVersion = original
+            snapshot = original.mergingReviewTranslations(from: snapshot)
+            if snapshot != original { _ = persist(snapshot) }
+        }
         .onDisappear { request = nil }
         .onChange(of: mode) { _, _ in allowMissing = false }
         .onChange(of: target) { _, _ in allowMissing = false; problem = "" }
@@ -129,22 +139,22 @@ private struct CaptionReviewView: View {
 
     private var editor: some View {
         HStack {
-            TextField(t("Speaker", "发言人"), text: $name)
-            Menu(t("Merge into", "合并到")) {
+            TextField(captionControls.speaker, text: $name)
+            Menu(captionControls.mergeInto) {
                 ForEach(Set(snapshot.segments.compactMap(\.speaker)).sorted(), id: \.self) { label in
                     Button(label) { name = label; all = true }
                 }
             }.fixedSize()
-            Toggle(t("All matching", "全部同名"), isOn: $all)
+            Toggle(captionControls.allMatching, isOn: $all)
                 .disabled(selected.flatMap { snapshot.segments[$0].speaker } == nil)
-            Button(t("Save", "保存") + " (\(affected.count))") {
+            Button(captionControls.save + " (\(affected.count))") {
                 var next = snapshot
                 let old = snapshot.segments.map(\.speaker)
                 let label = CaptionSupport.normalizedText(name)
                 for index in affected { next.segments[index].speaker = label.isEmpty ? nil : label }
                 if persist(next) { previous = old }
             }.disabled(selected == nil)
-            Button(t("Undo", "撤销")) {
+            Button(captionControls.undo) {
                 guard let previous else { return }
                 var next = snapshot
                 for i in next.segments.indices { next.segments[i].speaker = previous[i] }
@@ -161,7 +171,7 @@ private struct CaptionReviewView: View {
             problem = ""
             return true
         } catch {
-            problem = t("Save failed. Reopen the session or check the folder.", "保存失败，请重新打开会话或检查文件夹。")
+            problem = captionControls.saveFailure
             return false
         }
     }
@@ -170,7 +180,7 @@ private struct CaptionReviewView: View {
         guard !CaptionPrivacy.shared.hidden,
               let copy = CaptionSupport.reviewExport(snapshot, mode: mode, target: target,
                                                       speakers: speakers, missingMark: allowMissing
-                                                        ? t("Untranslated", "缺译") : nil) else { return }
+                                                        ? captionControls.untranslated : nil) else { return }
         CaptionExportPrompt.resolve(service.exportRequest(copy, as: format), language: L10n.shared.language) {
             service.reveal($0)
         }
@@ -181,7 +191,7 @@ private struct CaptionReviewView: View {
     private var translationControls: some View {
         VStack(alignment: .leading) {
             HStack {
-                Picker(t("Translate into", "翻译为"), selection: $target) {
+                Picker(captionControls.translateInto, selection: $target) {
                     if target.isEmpty { Text("—").tag("") }
                     ForEach(targets, id: \.self) { id in
                         Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
@@ -189,7 +199,7 @@ private struct CaptionReviewView: View {
                 }.disabled(request != nil)
                 Text("\(snapshot.segments.count - missing) / \(snapshot.segments.count)")
                 if let token = request {
-                    Button(t("Cancel", "取消")) { request = nil }
+                    Button(captionControls.cancel) { request = nil }
                     CaptionBackfill(snapshot: snapshot, target: target,
                                     isActive: { request == token && !CaptionPrivacy.shared.hidden },
                                     update: { index, text in
@@ -198,15 +208,15 @@ private struct CaptionReviewView: View {
                         snapshot.segments[index].translations = translations
                     }, finish: {
                         request = nil
-                        if !isLive, let original = savedVersion, snapshot != original {
+                        if !isLive, snapshot.endedAt != nil, let original = savedVersion, snapshot != original {
                             _ = persist(snapshot)
                         }
                         if missing > 0 {
-                            problem += t(" Prepare languages in Settings and retry.", " 请在设置中准备语言后重试。")
+                            problem += captionControls.prepareLanguages
                         }
                     }).id(token)
                 } else {
-                    Button(t("Translate missing / retry", "补译缺失片段 / 重试")) {
+                    Button(captionControls.translateMissing) {
                         problem = ""
                         allowMissing = false
                         if savedVersion == nil { savedVersion = snapshot }
@@ -215,7 +225,7 @@ private struct CaptionReviewView: View {
                 }
             }
             if missing > 0 {
-                Toggle(t("Keep untranslated lines with a missing label", "保留原文并标注缺译"), isOn: $allowMissing)
+                Toggle(captionControls.keepUntranslated, isOn: $allowMissing)
             }
         }
         .task {

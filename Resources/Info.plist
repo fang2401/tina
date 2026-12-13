@@ -74,7 +74,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Tina uses Automation to move files, send items to the Trash, open requested commands and control playback in your media apps.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Tina uses app audio for the mixer, Dynamic Island music bars, live captions and recordings you start.</string>
+	<string>Tina uses each app's audio for the mixer, Dynamic Island music bars, live captions and recordings you start.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Tina uses Bluetooth only to read the battery level of connected peripherals. Nothing leaves your Mac.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

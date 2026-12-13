@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
+
 import Carbon
 import SwiftUI
 
-func captionLabel(_ en: String, _ zh: String) -> String {
-    L10n.shared.language.rawValue.lowercased().hasPrefix("zh") ? zh : en
+var captionControls: CaptionControlStrings {
+    FeatureStrings.captionControls(L10n.shared.language)
 }
 
 final class CaptionPrivacy: ObservableObject {
@@ -15,7 +17,7 @@ final class CaptionPrivacy: ObservableObject {
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     var title: String {
-        hidden ? captionLabel("Show captions", "恢复显示字幕") : captionLabel("Hide for sharing", "共享保护")
+        hidden ? captionControls.showCaptions : captionControls.hideForSharing
     }
 
     func toggle() {
@@ -56,7 +58,7 @@ struct CaptionShieldSettings: View {
 
     var body: some View {
         HStack {
-            Toggle(captionLabel("Sharing protection shortcut", "共享保护快捷键"), isOn: $enabled)
+            Toggle(captionControls.sharingShortcut, isOn: $enabled)
                 .onChange(of: enabled) { _, _ in privacy.sync(enabled: AppFeature.captions.isAvailable) }
             Spacer()
             if privacy.failed { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
@@ -71,8 +73,7 @@ struct CaptionShieldSettings: View {
                 }
             ).frame(width: 108)
         }
-        Text(captionLabel("Hide captions before sharing. Listening and recording continue.",
-                          "请在共享前隐藏字幕。收听和录音将继续。"))
+        Text(captionControls.sharingHint)
             .font(.caption).foregroundStyle(.secondary)
     }
 }

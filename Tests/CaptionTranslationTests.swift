@@ -94,6 +94,12 @@ enum CaptionTranslationTests {
         }
 
         for language in AppLanguage.allCases {
+            let controls = FeatureStrings.captionControls(language)
+            suite.expect(
+                [controls.deleteSession, controls.deleteHistory].allSatisfy {
+                    $0.components(separatedBy: "%d").count == 2
+                },
+                "recording deletion confirmations include the count once in \(language.rawValue)")
             let labels = Mirror(reflecting: CaptionTranslationStrings.localized(language)).children
                 .compactMap { $0.value as? String }
             suite.expect(

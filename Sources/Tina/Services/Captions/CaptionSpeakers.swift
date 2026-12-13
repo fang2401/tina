@@ -9,10 +9,10 @@ final class CaptionSpeakers: @unchecked Sendable {
     private static let lock = NSLock()
     private static var current: (UUID, CaptionSpeakers)?
 
-    static func session(_ id: UUID) -> CaptionSpeakers {
+    static func session(_ id: UUID, label: String) -> CaptionSpeakers {
         lock.withLock {
             if let current, current.0 == id { return current.1 }
-            let speakers = CaptionSpeakers()
+            let speakers = CaptionSpeakers(label: label)
             current = (id, speakers)
             return speakers
         }
@@ -23,6 +23,10 @@ final class CaptionSpeakers: @unchecked Sendable {
             if current?.0 == id { current = nil }
         }
     }
+
+    // Keep generated names stable across recognizer restarts within a session.
+    private let label: String
+    private init(label: String) { self.label = label }
 
     private var centers: [[Double]] = []
 
@@ -39,11 +43,11 @@ final class CaptionSpeakers: @unchecked Sendable {
         if let (index, distance) = ranked.first, distance < 0.36 {
             if ranked.count > 1, ranked[1].1 - distance < 0.05 { return nil }
             centers[index] = zip(centers[index], voice).map { $0 * 0.85 + $1 * 0.15 }
-            return "Speaker \(index + 1)"
+            return "\(label) \(index + 1)"
         }
         guard centers.count < 12 else { return nil }
         centers.append(voice)
-        return "Speaker \(centers.count)"
+        return "\(label) \(centers.count)"
     }
 
     private static func voice(_ frame: [Float]) -> [Double]? {

@@ -323,9 +323,22 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
 
     private func startFailed(_ failure: Failure) {
         guard session != nil else { fail(failure); return }
-        phase = .listening
-        isPaused = true
         notice = message(for: failure)
+        isPaused = true
+        guard let candidate = preparedInput else {
+            phase = .listening
+            return
+        }
+        // Authorization or model checks can fail before beginListening takes
+        // ownership. Keep retry blocked and let Stop join the same cleanup.
+        preparedInput = nil
+        let token = startToken
+        startTask = Task { @MainActor [weak self] in
+            await candidate.stop()
+            guard let self, self.startToken == token, self.phase == .starting else { return }
+            self.startTask = nil
+            self.phase = .listening
+        }
     }
 
     private func bind(recognizer: CaptionRecognizer, tap: CaptionAudioInput, token: Int) {
@@ -431,17 +444,15 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     private var phraseError: String {
-        captionAudioText("短语匹配失败，已保留原文，将在下一句重试。",
-                         "Phrase ranking failed. Kept the original transcript and will retry on the next line.")
+        captionControls.phraseFailure
     }
 
     private var captionMicError: String {
-        captionAudioText("无法使用麦克风，请检查权限和输入设备。", "Check microphone access and the selected input device.")
+        captionControls.microphoneFailure
     }
 
     private var clipError: String {
-        captionAudioText("录音写入失败。检查磁盘空间，并从字幕录音中导出可用片段。",
-                         "Audio write failed. Check free space and export any readable portion from Caption recordings.")
+        captionControls.writeFailure
     }
 
     func toggleAudioRecording() {
@@ -469,8 +480,8 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     private func confirm(_ message: String) -> Bool {
         let alert = NSAlert()
         alert.messageText = message
-        alert.addButton(withTitle: captionAudioText("继续", "Continue"))
-        alert.addButton(withTitle: captionAudioText("取消", "Cancel"))
+        alert.addButton(withTitle: captionControls.proceed)
+        alert.addButton(withTitle: captionControls.cancel)
         return alert.runModal() == .alertFirstButtonReturn
     }
 
@@ -493,7 +504,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
             return
         }
         if isRecordingAudio {
-            guard confirm(captionAudioText("保存当前录音并切换音源？", "Save this recording and switch sources?")),
+            guard confirm(captionControls.switchSource),
                   phase == .listening, !isTransitioning else { return }
         }
         if isPaused {
@@ -550,8 +561,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     private var noSoundMessage: String {
-        captionAudioText("新音源没有可用声音，已保留当前音源。请播放声音并检查系统音频录制权限。",
-                         "No sound from the new source. Kept the current source. Play audio and check System Audio Recording permission.")
+        captionControls.noSound
     }
 
     func cancelSourceCheck() {
@@ -567,8 +577,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         guard isPaused, phase == .listening else { return }
         if isRecordingAudio, source.microphone, source.device == nil,
            pausedMicrophoneID != AVCaptureDevice.default(for: .audio)?.uniqueID {
-            guard confirm(captionAudioText("默认麦克风已切换。保存录音并使用新设备继续？",
-                                           "The default microphone changed. Save the recording and use the new device?")),
+            guard confirm(captionControls.microphoneChanged),
                   isPaused, phase == .listening else { return }
             finishRecording()
         }
@@ -602,8 +611,6 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
                 self.systemLevel = 0
                 self.microphoneLevel = 0
                 if self.phase == .stopping {
-                    await self.preparedInput?.stop()
-                    self.preparedInput = nil
                     self.teardown(endingWith: .idle)
                     self.finalizeSession()
                     return
@@ -817,7 +824,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
 
     func setLocale(_ locale: Locale) {
         guard !isTransitioning, locale.identifier != localeIdentifier else { return }
-        if isListening && !confirm(captionAudioText("结束当前会话并更改语言？", "End this session and change language?")) { return }
+        if isListening && !confirm(captionControls.changeLanguage) { return }
         let resume = !isPaused
         UserDefaults.standard.set(locale.identifier, forKey: DefaultsKey.captionsLocale)
         localeIdentifier = locale.identifier
@@ -834,12 +841,19 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     func localeName(_ locale: Locale) -> String {
-        if locale == CaptionRecognizer.mixedLocale { return captionAudioText("中英混合", "Chinese + English") }
+        if locale == CaptionRecognizer.mixedLocale { return captionControls.mixedLanguage }
         return Locale.current.localizedString(forIdentifier: locale.identifier)
             ?? locale.identifier
     }
 
     // MARK: - Sessions
+
+    // An incremental checkpoint also has an end date. Wait until listening
+    // ends and the final version has been read back from disk.
+    func finalizedReview(for snapshot: CaptionSession) -> CaptionSession? {
+        guard snapshot.endedAt == nil, session?.id != snapshot.id, !needsSaveRetry(snapshot) else { return nil }
+        return recentSessions.first { $0.id == snapshot.id && $0.endedAt != nil }
+    }
 
     @MainActor func saveReviewedSession(_ edited: CaptionSession, replacing original: CaptionSession) throws {
         guard edited.id == original.id, session?.id != edited.id, edited.hasContent,
@@ -908,14 +922,14 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         guard self.session?.id != session.id else { return }
         let library = CaptionAudioLibrary.shared
         library.refresh()
-        if let error = library.loadError { notice = error; return }
+        if let error = library.directoryError { notice = error; return }
         let count = library.clips.filter { $0.sessionID == session.id }.count
-        if count > 0 && !confirm(captionAudioText("删除会话和 \(count) 份录音？", "Delete session and \(count) recordings?")) { return }
+        if count > 0 && !confirm(captionControls.deleteSession.replacingOccurrences(of: "%d", with: String(count))) { return }
         failedSessions.removeValue(forKey: session.id)
         do {
             try sessionStore.delete(session)
-            try CaptionAudioLibrary.shared.delete(sessionID: session.id)
-            notice = nil
+            try library.delete(sessionID: session.id)
+            notice = library.loadError
         } catch {
             notice = storageNotice(error, fallback: strings.historyDeleteFailed)
         }
@@ -927,14 +941,14 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         let ids = Set(sessionStore.loadAll().map(\.id)).union(failedSessions.keys)
         let library = CaptionAudioLibrary.shared
         library.refresh()
-        if let error = library.loadError { notice = error; return }
+        if let error = library.directoryError { notice = error; return }
         let count = library.clips.filter { ids.contains($0.sessionID) }.count
-        if count > 0 && !confirm(captionAudioText("删除历史和 \(count) 份录音？", "Delete history and \(count) recordings?")) { return }
+        if count > 0 && !confirm(captionControls.deleteHistory.replacingOccurrences(of: "%d", with: String(count))) { return }
         failedSessions.removeAll()
         do {
             try sessionStore.deleteAll()
-            for id in ids { try CaptionAudioLibrary.shared.delete(sessionID: id) }
-            notice = nil
+            for id in ids { try library.delete(sessionID: id) }
+            notice = library.loadError
         } catch {
             notice = storageNotice(error, fallback: strings.historyDeleteFailed)
         }

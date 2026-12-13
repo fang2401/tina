@@ -52,7 +52,7 @@ struct CaptionSection: View {
                 }
                 if !shield.hidden {
                     if let session = service.session, !session.segments.isEmpty {
-                        Button(captionLabel("Review & export", "查看与导出")) {
+                        Button(captionControls.openReview) {
                             CaptionReview.open(session: session, service: service)
                         }
                     }
@@ -94,7 +94,7 @@ struct CaptionSection: View {
             }
             Spacer(minLength: 8)
             if service.needsMicrophoneAccess {
-                Button(captionLabel("Allow microphone", "允许麦克风")) { permissions.openMicrophoneSettings() }
+                Button(captionControls.allowMicrophone) { permissions.openMicrophoneSettings() }
                     .controlSize(.small)
             } else if service.phase == .failed(.audioUnavailable) {
                 Button(l10n.s.permissionOpenSettings) { permissions.openAudioCaptureSettings() }
@@ -156,7 +156,7 @@ struct CaptionSection: View {
                     Button(strings.retrySave) { service.retrySave(session) }
                     Divider()
                 }
-                Button(captionLabel("Review & export", "查看与导出")) {
+                Button(captionControls.openReview) {
                     CaptionReview.open(session: session, service: service)
                 }
                 Button(strings.exportSRT) { export(session, .srt) }
@@ -195,7 +195,7 @@ struct CaptionSection: View {
 
     private var statusText: String {
         switch service.phase {
-        case .listening: return service.isPaused ? captionLabel("Paused", "已暂停") : service.audioSourceLabel
+        case .listening: return service.isPaused ? captionControls.paused : service.audioSourceLabel
         case .starting, .stopping: return strings.starting
         case .failed: return strings.idle
         case .idle: return strings.idle

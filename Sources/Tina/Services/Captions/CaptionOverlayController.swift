@@ -328,7 +328,7 @@ struct CaptionBarView: View {
                 .background(.black.opacity(0.8))
                 .onExitCommand { presentation.resume() }
             } else if service.isPaused {
-                Label(captionLabel("Paused", "已暂停"), systemImage: "pause.circle")
+                Label(captionControls.paused, systemImage: "pause.circle")
                     .frame(maxHeight: .infinity)
             } else if service.liveText.isEmpty {
                 Label(service.audioSourceLabel, systemImage: "waveform").frame(maxHeight: .infinity)

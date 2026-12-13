@@ -206,7 +206,7 @@ enum CaptionLifecycleTests {
         var audioSourceLabel = "System"
         let strings = CaptionFeatureStrings.enUS
         func confirm(_ text: String) -> Bool { true }
-        func captionAudioText(_ zh: String, _ en: String) -> String { en }
+        let captionControls = CaptionControlStrings.enUS
         var recognizer: CaptionRecognizer?
         var session: CaptionSession?
         var sessionStartedAt: Date?
@@ -460,6 +460,51 @@ enum CaptionLifecycleTests {
                         == [["first final", "second final", "remaining partial"]],
                      "explicit Stop drains accepted finals and then flushes the remaining partial exactly once")
         suite.expect(drainingRecognizer.stops == 1, "repeated Stop requests share one drain")
+
+        for stopDuringCleanup in [false, true] {
+            let switching = Service()
+            switching.start()
+            guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+            RecorderSystemAudioTap.pending.removeFirst().resume(returning: .init())
+            guard await waitFor({ switching.phase == .listening }) else { return }
+            let identity = switching.session?.id
+            switching.selectAudio(CaptionAudioSource(app: .init()))
+            guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+            let candidate = RecorderSystemAudioTap()
+            candidate.holdStop = true
+            RecorderSystemAudioTap.pending.removeFirst().resume(returning: candidate)
+            guard await waitFor({ switching.waitingForSystemSound }) else { return }
+            CaptionRecognizer.usesSystemSpeech = false
+            CaptionRecognizer.modelReady = false
+            candidate.onSample?(1)
+            let releasing = await waitFor { candidate.stopCompletion != nil }
+            CaptionRecognizer.usesSystemSpeech = true
+            CaptionRecognizer.modelReady = true
+            suite.expect(releasing && switching.preparedInput == nil && switching.isTransitioning,
+                         "model failure after preflight detaches the candidate and blocks retry during release")
+            guard releasing else { return }
+            if stopDuringCleanup {
+                switching.stop()
+                suite.expect(switching.phase == .stopping, "Stop waits for pending candidate cleanup")
+            }
+            candidate.stopCompletion?.resume()
+            let settled = await waitFor { !switching.isTransitioning }
+            suite.expect(settled && candidate.stops == 1, "failed switch releases the candidate exactly once")
+            if !stopDuringCleanup {
+                suite.expect(switching.isPaused && switching.session?.id == identity,
+                             "failed switch leaves the session available for retry")
+                switching.selectAudio(CaptionAudioSource())
+                switching.togglePause()
+                let fresh = await waitFor { !RecorderSystemAudioTap.pending.isEmpty }
+                suite.expect(fresh, "retry opens the selected input instead of reusing the failed candidate")
+                guard fresh else { return }
+                RecorderSystemAudioTap.pending.removeFirst().resume(returning: .init())
+                _ = await waitFor { switching.phase == .listening }
+                switching.stop()
+            }
+            let stopped = await waitFor { switching.phase == .idle }
+            suite.expect(stopped && candidate.stops == 1, "cleanup cannot revive a stopped session")
+        }
 
         let paused = Service()
         paused.start()

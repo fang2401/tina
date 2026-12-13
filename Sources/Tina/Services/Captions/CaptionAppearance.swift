@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
+
 import SwiftUI
 
 struct CaptionStyle: Codable {
@@ -86,42 +88,48 @@ struct CaptionDisplayLines: View {
 }
 
 struct CaptionAppearanceSettings: View {
+    @ObservedObject private var l10n = L10n.shared
+    private var preview: [String] {
+        let original: AppLanguage = l10n.language == .enUS ? .zhHans : .enUS
+        return [Strings.localized(original).obStepWelcomeTitle, l10n.s.obStepWelcomeTitle]
+    }
+
     @AppStorage("captionsAppearance") private var style = CaptionAppearance.standard
     @AppStorage(DefaultsKey.captionsFontSize) private var size = 20.0
     @AppStorage(DefaultsKey.captionsMaxLines) private var lines = 2
 
     var body: some View {
-        DisclosureGroup(captionLabel("Appearance", "字幕外观")) {
+        DisclosureGroup(captionControls.appearance) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Picker(captionLabel("Font", "字体"), selection: $style.family) {
-                        Text(captionLabel("System", "系统默认")).tag("")
+                    Picker(captionControls.font, selection: $style.family) {
+                        Text(captionControls.system).tag("")
                         ForEach(NSFontManager.shared.availableFontFamilies.sorted(), id: \.self) { name in
                             Text(name).tag(name)
                         }
                     }
-                    Toggle(captionLabel("Bold", "加粗"), isOn: $style.bold)
+                    Toggle(captionControls.bold, isOn: $style.bold)
                 }
                 HStack {
-                    color(captionLabel("Original", "原文"), \.foreground)
-                    color(captionLabel("Translation", "译文"), \.translated)
-                    color(captionLabel("Outline", "描边"), \.stroke)
+                    color(captionControls.original, \.foreground)
+                    color(captionControls.translation, \.translated)
+                    color(captionControls.outline, \.stroke)
                     Slider(value: $style.outline, in: 0...3, step: 0.5)
                 }
                 HStack {
-                    Toggle(captionLabel("Highlight changes", "高亮字幕变化"), isOn: $style.highlightEnabled)
-                    color(captionLabel("Highlight", "高亮色"), \.highlight)
+                    Toggle(captionControls.highlightChanges, isOn: $style.highlightEnabled)
+                    color(captionControls.highlight, \.highlight)
                 }
                 HStack {
-                    Toggle(captionLabel("Transparent", "透明模式"), isOn: $style.transparent)
-                    color(captionLabel("Background", "背景"), \.background)
+                    Toggle(captionControls.transparent, isOn: $style.transparent)
+                    color(captionControls.background, \.background)
                     Slider(value: $style.opacity, in: 0...1).disabled(style.transparent)
                 }
-                CaptionDisplayLines(lines: ["Welcome to Tina", "欢迎使用 Tina"], fontSize: size,
+                CaptionDisplayLines(lines: preview, fontSize: size,
                                     maxLines: lines, preview: true)
                     .padding(10).background(style.backdrop).background(
                         LinearGradient(colors: [.white, .black], startPoint: .leading, endPoint: .trailing))
-                Button(captionLabel("Reset appearance", "恢复默认外观")) {
+                Button(captionControls.resetAppearance) {
                     style = .standard
                     size = 20
                     lines = 2

@@ -5,10 +5,6 @@ import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-func captionAudioText(_ zh: String, _ en: String) -> String {
-    L10n.shared.language.rawValue.hasPrefix("zh") ? zh : en
-}
-
 final class CaptionAudioLibrary: ObservableObject {
     static let shared = CaptionAudioLibrary()
     struct Clip: Identifiable, Codable {
@@ -24,6 +20,9 @@ final class CaptionAudioLibrary: ObservableObject {
     private static let directory = CaptionSessionStore.defaultDirectory.appendingPathComponent("Audio", isDirectory: true)
     @Published private(set) var clips: [Clip] = []
     @Published private(set) var loadError: String?
+    // An unreadable directory prevents enumeration. Individual damaged entries
+    // remain on disk for recovery without blocking unrelated session deletes.
+    private(set) var directoryError: String?
     private var openID: UUID?
 
     func create(session: CaptionSession, offset: TimeInterval, source: String) throws -> AVAudioFile {
@@ -48,41 +47,60 @@ final class CaptionAudioLibrary: ObservableObject {
 
     func refresh() {
         loadError = nil
+        directoryError = nil
         do {
             let urls = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
             var loaded: [Clip] = []
             var audio = Set(urls.filter { $0.pathExtension == "caf" }.map(\.lastPathComponent))
             for url in urls where url.pathExtension == "json" {
                 do {
+                    guard try Self.isRegularFile(url) else { throw CocoaError(.fileReadCorruptFile) }
                     let clip = try JSONDecoder().decode(Clip.self, from: Data(contentsOf: url))
                     guard clip.metadata.lastPathComponent == url.lastPathComponent,
                           clip.offset.isFinite, clip.offset >= 0, clip.offset < Double(Int.max),
                           audio.remove(clip.url.lastPathComponent) != nil,
-                          try clip.url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+                          try Self.isRegularFile(clip.url)
                     else { throw CocoaError(.fileReadCorruptFile) }
                     if clip.id != openID { loaded.append(clip) }
                 } catch { loadError = error.localizedDescription }
             }
-            if !audio.isEmpty { loadError = captionAudioText("有录音缺少会话信息。", "Some recordings have no metadata.") }
+            if !audio.isEmpty { loadError = captionControls.noMetadata }
             clips = loaded.sorted { $0.date > $1.date }
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             clips = []
-        } catch { loadError = error.localizedDescription }
+        } catch {
+            clips = []
+            directoryError = error.localizedDescription
+            loadError = directoryError
+        }
+    }
+
+    private static func isRegularFile(_ url: URL) throws -> Bool {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        return values.isRegularFile == true && values.isSymbolicLink != true
     }
 
     func revealFolder() { NSWorkspace.shared.open(Self.directory) }
 
     func delete(sessionID: UUID) throws {
         refresh()
-        guard loadError == nil else { throw CocoaError(.fileReadCorruptFile) }
+        guard directoryError == nil else { throw CocoaError(.fileReadUnknown) }
         for clip in clips where clip.sessionID == sessionID { try delete(clip) }
     }
 
     func delete(_ clip: Clip) throws {
         guard openID != clip.id else { throw CocoaError(.fileWriteNoPermission) }
-        try FileManager.default.removeItem(at: clip.url)
-        try FileManager.default.removeItem(at: clip.metadata)
-        refresh()
+        defer { refresh() }
+        guard try Self.isRegularFile(clip.metadata), try Self.isRegularFile(clip.url) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let current = try JSONDecoder().decode(Clip.self, from: Data(contentsOf: clip.metadata))
+        guard current.id == clip.id, current.sessionID == clip.sessionID else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        for url in [clip.url, clip.metadata] {
+            guard unlink(url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
     }
 }
 
@@ -91,11 +109,11 @@ struct CaptionAudioLibraryView: View {
     @State private var failure: String?
     @State private var deleting: CaptionAudioLibrary.Clip?
     var body: some View {
-        DisclosureGroup(captionAudioText("字幕录音", "Caption recordings")) {
+        DisclosureGroup(captionControls.recordings) {
             if let message = library.loadError {
                 Text(message).foregroundStyle(.red)
-                Button(captionAudioText("打开录音文件夹", "Open recordings folder")) { library.revealFolder() }
-                Button(captionAudioText("重试", "Retry")) { library.refresh() }
+                Button(captionControls.openRecordings) { library.revealFolder() }
+                Button(captionControls.retry) { library.refresh() }
             }
             ForEach(library.clips) { clip in
                 HStack {
@@ -106,10 +124,10 @@ struct CaptionAudioLibraryView: View {
                         Text("\(clip.source) · +\(Int(clip.offset))s · \(Int(duration))s").font(.caption)
                     }
                     Spacer()
-                    Button(captionAudioText("定位", "Reveal")) {
+                    Button(captionControls.reveal) {
                         NSWorkspace.shared.activateFileViewerSelecting([clip.url])
                     }
-                    Button(captionAudioText("导出", "Export")) {
+                    Button(captionControls.export) {
                         let save = NSSavePanel()
                         save.nameFieldStringValue = clip.url.lastPathComponent
                         if save.runModal() == .OK, let url = save.url {
@@ -123,13 +141,13 @@ struct CaptionAudioLibraryView: View {
             if let failure { Text(failure).foregroundStyle(.red) }
         }
         .onAppear { library.refresh() }
-        .alert(captionAudioText("删除此录音？", "Delete recording?"),
+        .alert(captionControls.deleteRecording,
                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                presenting: deleting) { clip in
-            Button(captionAudioText("删除", "Delete"), role: .destructive) {
+            Button(captionControls.delete, role: .destructive) {
                 do { try library.delete(clip) } catch { failure = error.localizedDescription }
             }
-            Button(captionAudioText("取消", "Cancel"), role: .cancel) {}
+            Button(captionControls.cancel, role: .cancel) {}
         }
     }
 }
@@ -143,20 +161,19 @@ struct CaptionAudioSourceMenu: View {
 
     var body: some View {
         Button { showing.toggle() } label: {
-            Label(service.waitingForSystemSound ? captionAudioText("等待声音…", "Waiting for sound…") : service.audioSourceLabel,
+            Label(service.waitingForSystemSound ? captionControls.waiting : service.audioSourceLabel,
                   systemImage: "waveform").lineLimit(1)
         }
         .disabled(service.isTransitioning && !service.waitingForSystemSound)
         .popover(isPresented: $showing) {
             VStack(alignment: .leading) {
                 if service.waitingForSystemSound {
-                    Text(captionAudioText("请在新音源播放声音。等待期间继续使用原音源，15 秒后自动取消。",
-                                          "Play sound from the new source. The current source stays active. Cancels in 15 seconds."))
-                    Button(captionAudioText("系统音频设置", "System Audio Settings")) {
+                    Text(captionControls.sourcePrompt)
+                    Button(captionControls.audioSettings) {
                         Permissions.shared.openAudioCaptureSettings()
                     }
-                    Button(captionAudioText("取消切换", "Cancel switch")) { service.cancelSourceCheck() }
-                    Button(captionAudioText("暂停收听", "Pause listening")) { service.togglePause() }
+                    Button(captionControls.cancelSwitch) { service.cancelSourceCheck() }
+                    Button(captionControls.pauseListening) { service.togglePause() }
                 } else {
                     sourceControls
                 }
@@ -166,16 +183,16 @@ struct CaptionAudioSourceMenu: View {
 
     private var sourceControls: some View {
         VStack(alignment: .leading) {
-                Toggle(captionAudioText("电脑声音", "Computer audio"), isOn: flag(\.computer))
+                Toggle(captionControls.computerAudio, isOn: flag(\.computer))
                     .disabled(!source.microphone)
                 if source.computer {
                     ProgressView(value: min(1, service.systemLevel))
-                    Button(captionAudioText("全部应用", "All applications")) {
+                    Button(captionControls.allApps) {
                         var next = source
                         next.app = nil
                         service.selectAudio(next)
                     }
-                    TextField(captionAudioText("搜索应用", "Search applications"), text: $query)
+                    TextField(captionControls.searchApps, text: $query)
                     ScrollView {
                         VStack(alignment: .leading) {
                             ForEach(NSWorkspace.shared.runningApplications.filter {
@@ -192,7 +209,7 @@ struct CaptionAudioSourceMenu: View {
                                         Text(app.localizedName ?? String(app.processIdentifier))
                                         if playing.contains(app.processIdentifier) {
                                             Image(systemName: "speaker.wave.2.fill")
-                                                .accessibilityLabel(captionAudioText("正在播放", "Playing"))
+                                                .accessibilityLabel(captionControls.playing)
                                         }
                                         if source.app == app { Image(systemName: "checkmark") }
                                     }
@@ -201,12 +218,12 @@ struct CaptionAudioSourceMenu: View {
                         }
                     }.frame(height: 125)
                 }
-                Toggle(captionAudioText("麦克风", "Microphone"), isOn: flag(\.microphone))
+                Toggle(captionControls.microphone, isOn: flag(\.microphone))
                     .disabled(!source.computer)
                 if source.microphone {
                     ProgressView(value: min(1, service.microphoneLevel))
-                    Menu(source.device?.localizedName ?? captionAudioText("跟随系统默认", "System default")) {
-                        Button(captionAudioText("跟随系统默认", "System default")) {
+                    Menu(source.device?.localizedName ?? captionControls.systemDefault) {
+                        Button(captionControls.systemDefault) {
                             var next = source
                             next.device = nil
                             service.selectAudio(next)

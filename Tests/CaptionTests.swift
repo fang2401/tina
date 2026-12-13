@@ -336,7 +336,7 @@ enum CaptionTests {
         suite.expect(!CaptionPhrases.valid(["bad\0term"]), "invalid phrase contains a null character")
         let id = UUID()
         defer { CaptionSpeakers.forget(id) }
-        let speakers = CaptionSpeakers.session(id)
+        let speakers = CaptionSpeakers.session(id, label: FeatureStrings.captionControls(.ja).speaker)
         suite.expect(speakers.speaker(Array(repeating: 0, count: 6400)) == nil,
                      "silence cannot create a speaker label")
         func tone(_ hz: Double) -> [Float] {
@@ -345,10 +345,10 @@ enum CaptionTests {
         let a = speakers.speaker(tone(125))
         let b = speakers.speaker(tone(250))
         suite.expect(a != nil && b != nil && a != b, "distinct voiced fixtures separate on one channel")
-        suite.expect(CaptionSpeakers.session(id).speaker(tone(125)) == a,
+        suite.expect(a == "話者 1" && CaptionSpeakers.session(id, label: "Speaker").speaker(tone(125)) == a,
                      "returning to the same session preserves attribution")
         CaptionSpeakers.forget(id)
-        suite.expect(CaptionSpeakers.session(id).speaker(tone(250)) == a,
+        suite.expect(CaptionSpeakers.session(id, label: "Speaker").speaker(tone(250)) == "Speaker 1",
                      "forgetting a session restarts anonymous labels")
     }
 

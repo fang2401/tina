@@ -271,8 +271,10 @@ def main():
           + "}\n")
     write("CaptionPersistence.swift", "import Foundation\n"
           + "extension CaptionPersistenceTests {\nfinal class Service: Fixture {\n"
+          + declaration(captions, "    @MainActor func saveReviewedSession(").replace("@MainActor ", "", 1)
           + "".join(declaration(captions, prefix).replace("    private ", "    ", 1)
                     for prefix in ["    func stop()", "    private func finalizeSession()",
+                                   "    func finalizedReview(",
                                    "    private func persistIncrementally(", "    func refreshRecent()",
                                    "    func exportRequest(", "    func delete(", "    func clearHistory()",
                                    "    func needsSaveRetry(", "    func retrySave(",

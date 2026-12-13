@@ -11,8 +11,8 @@ struct CaptionAudioSource: Equatable {
     var device: AVCaptureDevice?
 
     var label: String {
-        [computer ? (app?.localizedName ?? captionAudioText("系统声音", "System audio")) : nil,
-         microphone ? (device?.localizedName ?? captionAudioText("麦克风", "Microphone")) : nil]
+        [computer ? (app?.localizedName ?? captionControls.systemAudio) : nil,
+         microphone ? (device?.localizedName ?? captionControls.microphone) : nil]
             .compactMap { $0 }.joined(separator: " + ")
     }
 }

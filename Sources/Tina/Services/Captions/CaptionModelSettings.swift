@@ -19,16 +19,16 @@ struct CaptionModelSettings: View {
 
     private var language: String { service.localeIdentifier }
     private var busy: Bool { service.isListening || service.phase == .stopping || service.session != nil }
-    private func t(_ en: String, _ zh: String) -> String {
-        l10n.language.rawValue.hasPrefix("zh") ? zh : en
+    private var controls: CaptionControlStrings {
+        FeatureStrings.captionControls(l10n.language)
     }
 
     var body: some View {
-        DisclosureGroup(t("Recognition and speakers", "识别模型与发言人")) {
+        DisclosureGroup(controls.recognition) {
             VStack(alignment: .leading, spacing: 8) {
-                Toggle(t("Distinguish speakers (experimental)", "区分发言人（实验性）"), isOn: $distinguish)
-                Text(t("Approximate voice labels for this session only.", "仅在本次会话中估计发言人，结果可能有误。"))
-                Toggle(t("Use Whisper instead of Apple Speech", "使用 Whisper 离线识别"), isOn: Binding(
+                Toggle(controls.distinguishExperimental, isOn: $distinguish)
+                Text(controls.speakerHint)
+                Toggle(controls.useWhisper, isOn: Binding(
                     get: { whisper }, set: { selected in
                         whisper = selected
                         if selected {
@@ -38,24 +38,22 @@ struct CaptionModelSettings: View {
                         }
                     }))
                     .disabled(busy || download != nil || (!installed && !whisper))
-                Text(t("Apple Silicon • Whisper base • English + Chinese • speakers • 148 MB",
-                       "Apple Silicon · Whisper base · 中英混合 · 支持发言人区分 · 148 MB"))
+                Text(controls.whisperDetails)
                 Text("ggerganov/whisper.cpp • SHA-256 60ed5bc3…5fba2efe • MIT")
                 if !FileManager.default.isExecutableFile(atPath: CaptionWhisper.executable.path) {
-                    Text(t("Requires Homebrew whisper-cli. Install, then reopen settings.", "请先安装 Homebrew 的 whisper-cli，再重新打开设置。"))
+                    Text(controls.whisperInstall)
                     Text(verbatim: "brew install whisper-cpp").textSelection(.enabled)
                 } else {
                     modelControls
                 }
-                if busy { Text(t("Stop this session to change models.", "停止当前会话后可更换模型。")) }
+                if busy { Text(controls.stopToChange) }
                 if !message.isEmpty { Text(verbatim: message) }
             }
             .font(.caption)
         }
-        DisclosureGroup(t("Enhanced phrases", "增强短语") + " · " + language) {
+        DisclosureGroup(controls.enhancedPhrases + " · " + language) {
             if whisper {
-                Text(t("Phrase ranking runs a second local decode, which may add latency.",
-                       "启用短语会在本机进行第二次识别以比较候选结果，可能增加延迟。"))
+                Text(controls.phraseCost)
             }
             phraseControls
         }
@@ -71,9 +69,8 @@ struct CaptionModelSettings: View {
     private var phraseControls: some View {
         let phrases = CaptionPhrases.parse(phraseText)
         return VStack(alignment: .leading) {
-            Toggle(t("Use phrases", "启用短语"), isOn: $enabled)
-            Text(t("One per line. Up to 50 entries of 60 characters. Blank lines and duplicates are skipped.",
-                   "每行一个，最多 50 项，每项 60 字，自动忽略空行和重复项。")).font(.caption)
+            Toggle(controls.usePhrases, isOn: $enabled)
+            Text(controls.phraseHint).font(.caption)
             TextEditor(text: $phraseText).frame(height: 90)
             ForEach(phrases.prefix(50), id: \.self) { phrase in
                 Toggle(phrase, isOn: Binding(get: { !muted.contains(phrase) }, set: { use in
@@ -81,9 +78,9 @@ struct CaptionModelSettings: View {
                 }))
             }
             if !CaptionPhrases.valid(phrases) {
-                Text(t("Too many or invalid entries", "条目过多或内容无效")).foregroundStyle(.orange)
+                Text(controls.invalidPhrases).foregroundStyle(.orange)
             }
-            Button(t("Save", "保存")) {
+            Button(controls.save) {
                 let defaults = UserDefaults.standard
                 phraseText = phrases.joined(separator: "\n")
                 defaults.set(phraseText, forKey: CaptionPhrases.key(language))
@@ -91,7 +88,7 @@ struct CaptionModelSettings: View {
                 defaults.set(enabled, forKey: CaptionPhrases.enabled(language))
                 saved = true
             }.disabled(!CaptionPhrases.valid(phrases))
-            if saved { Text(t("Saved. Applies to the next recognition request.", "已保存，下次识别请求生效。")) }
+            if saved { Text(controls.saved) }
         }
         .onChange(of: phraseText) { _, _ in saved = false }
         .onChange(of: muted) { _, _ in saved = false }
@@ -102,13 +99,13 @@ struct CaptionModelSettings: View {
         HStack {
             if let download {
                 ProgressView().controlSize(.small)
-                Button(t("Cancel", "取消")) { download.cancel() }
+                Button(controls.cancel) { download.cancel() }
             } else {
-                Button(installed ? t("Update / verify", "更新并验证") : t("Download", "下载")) {
+                Button(installed ? controls.verify : controls.download) {
                     confirmDownload = true
                 }.disabled(busy)
                 if FileManager.default.fileExists(atPath: CaptionWhisper.model.path) {
-                    Button(t("Delete (148 MB)", "删除（148 MB）"), role: .destructive) {
+                    Button(controls.removeModel, role: .destructive) {
                         do {
                             try FileManager.default.removeItem(at: CaptionWhisper.model)
                             installed = false
@@ -118,15 +115,15 @@ struct CaptionModelSettings: View {
                 }
             }
         }
-        .confirmationDialog(t("Download 148 MB from Hugging Face?", "从 Hugging Face 下载 148 MB 模型？"),
+        .confirmationDialog(controls.confirmDownload,
                             isPresented: $confirmDownload) {
-            Button(t("Download", "下载")) { install() }
+            Button(controls.download) { install() }
         }
     }
 
     private func install() {
         guard !busy, download == nil else { return }
-        message = t("Downloading…", "下载中…")
+        message = controls.downloading
         download = Task { @MainActor in
             defer { download = nil }
             do {
@@ -141,7 +138,7 @@ struct CaptionModelSettings: View {
                 let (file, response) = try await URLSession.shared.download(from: url)
                 defer { try? FileManager.default.removeItem(at: file) }
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                message = t("Verifying…", "校验中…")
+                message = controls.verifying
                 try await Task.detached(priority: .utility) {
                     try CaptionWhisper.verify(file)
                     _ = try CaptionWhisper.run(Array(repeating: 0, count: 16000), language: "en", file: file)
@@ -150,7 +147,7 @@ struct CaptionModelSettings: View {
                 guard !busy else { throw CancellationError() }
                 try Data(contentsOf: file, options: .mappedIfSafe).write(to: target, options: .atomic)
                 installed = true
-                message = t("Ready", "已就绪")
+                message = controls.ready
             } catch {
                 message = error.localizedDescription
             }
