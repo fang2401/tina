@@ -659,6 +659,11 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     private func teardown(endingWith terminalPhase: Phase) {
+        // A failed start token also invalidates the candidate's own cleanup.
+        cancelSourceCheck()
+        waitingForSystemSound = false
+        queuedSource = nil
+        switching = false
         silenceTimer?.invalidate()
         silenceTimer = nil
         recognizer?.stop()

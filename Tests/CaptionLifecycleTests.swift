@@ -166,6 +166,9 @@ enum CaptionLifecycleTests {
     struct Recording { let url: URL }
     struct CaptionAudioLibrary {
         static let shared = CaptionAudioLibrary()
+        func create(session: CaptionSession, offset: TimeInterval, source: String) throws -> Recording {
+            Recording(url: URL(fileURLWithPath: "/tmp/\(session.id).caf"))
+        }
         func finished() {}
     }
     class Fixture: @unchecked Sendable {
@@ -308,11 +311,28 @@ enum CaptionLifecycleTests {
                      "old partial, final, failure and reader-loss cannot mutate the replacement")
         service.recognizer?.onPartial?("current")
         suite.expect(service.liveText == "current", "current recognizer callbacks still work")
+        service.selectAudio(CaptionAudioSource(app: .init()))
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        let silentSwitch = RecorderSystemAudioTap()
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: silentSwitch)
+        guard await waitFor({ service.waitingForSystemSound }) else { return }
         service.recognizer?.accept([.init(start: 0, end: 1, text: "queued before failure")])
         service.recognizer?.onFailure?(.unavailable)
         _ = await waitFor { service.phase == .failed(.speechUnavailable) }
         suite.expect(service.finished.last?.segments.isEmpty == true,
                      "failure rejects queued callbacks and discards the speculative partial")
+        suite.expect(!service.isTransitioning && !service.waitingForSystemSound &&
+                     service.queuedSource == nil && silentSwitch.stops == 1,
+                     "failure during silent preflight clears the switch and releases its candidate")
+        service.start()
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: .init())
+        guard await waitFor({ service.phase == .listening }) else { return }
+        service.toggleAudioRecording()
+        suite.expect(service.isRecordingAudio && service.recording != nil,
+                     "next session can start recording after a failed source check")
+        service.stop()
+        _ = await waitFor { service.phase == .idle }
 
         for returnsTap in [false, true] {
             let cancelled = Service()
