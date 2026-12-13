@@ -223,19 +223,13 @@ enum ScreenshotWorkspaceAction: String, CaseIterable {
         remove.keyEquivalent = ""
         alert.addButton(withTitle: FeatureStrings.screenshot(language).cancel).keyEquivalent = "\r"
         guard present(alert) else { completion?("cancelled"); return }
-        let ids = Set(targets.map(\.id))
-        for entry in targets { history.remove(entry) }
-        guard let completion else { return }
-        Task { @MainActor in
-            for _ in 0..<100 {
-                guard AppFeature.screenshot.isAvailable else { completion("cancelled"); return }
-                if !history.entries.contains(where: { ids.contains($0.id) }) {
-                    completion("success")
-                    return
-                }
-                try? await Task.sleep(nanoseconds: 50_000_000)
+        history.removeScreenshots(targets) { removed in
+            guard AppFeature.screenshot.isAvailable else { completion?("cancelled"); return }
+            if !removed {
+                QuickToolHUD.show(icon: "exclamationmark.triangle",
+                                  message: Self.clearHistory.title(language: language) + " ✗")
             }
-            completion("failed")
+            completion?(removed ? "success" : "failed")
         }
     }
 

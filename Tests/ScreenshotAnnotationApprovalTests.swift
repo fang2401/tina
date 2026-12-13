@@ -11,8 +11,11 @@ enum ScreenshotAnnotationApprovalTests {
 
         suite.expect(approval.outputOverride == nil, "automatic shelf and copy remain eligible")
         suite.expect(!approval.confirmPin(autoCopy: true, copy: copy, pin: pin), "failed pin retains editor")
-        suite.expect(copies == 1 && approval.copied, "auto-copy succeeds independently")
-        suite.expect(approval.confirmPin(autoCopy: true, copy: copy, pin: pin), "retry accepts visible pin")
+        suite.expect(copies == 0 && !approval.copied, "failed approval cannot expose an earlier raster")
+        var copiedRevision = 0
+        suite.expect(approval.confirmPin(autoCopy: true, copy: { copiedRevision = 2; return copy() }, pin: pin),
+                     "retry accepts visible pin")
+        suite.expect(copiedRevision == 2, "only the newly confirmed redacted revision reaches the clipboard")
         suite.expect(!approval.confirmPin(autoCopy: true, copy: copy, pin: pin), "duplicate confirmation ignored")
         suite.expect(copies == 1 && pins == 2, "retry preserves clipboard and creates only one visible pin")
 

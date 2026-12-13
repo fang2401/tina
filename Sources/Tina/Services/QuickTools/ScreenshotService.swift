@@ -698,7 +698,7 @@ final class ScreenshotService: ObservableObject {
         }
     }
 
-    private func pinCapture(_ capture: ScreenshotSelectionController.Capture, group: Int? = nil,
+    func pinCapture(_ capture: ScreenshotSelectionController.Capture, group: Int? = nil,
                             position: Int? = nil) -> Bool {
         let input = ScreenshotPinInput(image: capture.image, scale: capture.scale)
         guard ScreenshotPinController.shared.pin(input: input, refreshOrigin: capture.refreshOrigin,

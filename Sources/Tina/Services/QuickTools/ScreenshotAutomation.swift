@@ -51,6 +51,7 @@ final class ScreenshotAutomation: ObservableObject {
     private var layout: [ScreenshotTriggerRegion]?
     private var retryExpiry: DispatchWorkItem?
     private var externalTask: UUID?
+    private var windowCompletion: ((String) -> Void)?
     private var history: [ScreenshotPresetTask] = []
     private var timeoutTimer: Timer?
     private weak var outputEditor: ScreenshotEditorController?
@@ -142,6 +143,26 @@ final class ScreenshotAutomation: ObservableObject {
             showPresets()
             return
         }
+    }
+
+    // Continue the workspace job with the same task ID. The window is
+    // already captured, so the destination preset must not acquire it again.
+    func deliverWindow(_ capture: Capture, completion: @escaping (String) -> Void) {
+        guard let id = active, activePreset?.workspace == "window", externalTask == nil,
+              let plan = config.presets.first(where: { $0.valid && $0.workspace == nil }) else {
+            completion("failed")
+            return
+        }
+        var image = capture
+        if image.outputOverride == nil && UserDefaults.standard.bool(forKey: DefaultsKey.screenshotAnnotateFirst) {
+            image.outputOverride = .edit
+        }
+        windowCompletion = completion
+        activePreset = plan
+        deadline = .infinity
+        layout = ScreenshotTriggerRegion.layout
+        latest = ScreenshotPresetTask(plan, id: id)
+        deliver(image, id, plan)
     }
 
     /// Call for successful, fresh region selections only. Never retain the image.
@@ -450,15 +471,21 @@ final class ScreenshotAutomation: ObservableObject {
             image: image.image, scale: image.scale, refreshOrigin: image.refreshOrigin,
             onConfirm: { [weak self] flattened, scale in
                 guard let self, self.check(id, plan), let editor = self.outputEditor else { return false }
-                editor.onOutputCancel = nil
-                self.outputEditor = nil
-                self.latest?.record(self.resultPrefix + "edit", success: true)
                 var approved = Capture(image: flattened, scale: scale, anchorRect: .zero)
                 approved.naming = naming
                 if plan.finalOutputs.contains("pin") {
                     approved.pinDocument = PinDocument(editor.model, withBackdrop: true)
                     if approved.pinDocument != nil { approved.refreshOrigin = editor.refreshOrigin }
+                    let group = self.pinGroup(plan)
+                    guard !plan.needsPinGroup || group != nil,
+                          ScreenshotService.shared.pinCapture(approved, group: group, position: plan.pinPosition)
+                    else { return false }
+                    guard self.active == id else { return false }
+                    self.latest?.record(self.resultPrefix + "pin", success: true)
                 }
+                editor.onOutputCancel = nil
+                self.outputEditor = nil
+                self.latest?.record(self.resultPrefix + "edit", success: true)
                 self.dispatchApproved(approved, id, plan)
                 return true
             }) else { finish("failed"); return }
@@ -474,8 +501,9 @@ final class ScreenshotAutomation: ObservableObject {
         guard check(id, plan) else { return }
         // From here a copy destination may itself advance the pasteboard.
         clipboardRevision = nil
-        let first = plan.finalOutputs.subtracting(["ocr"])
-        output(image, id, plan, keys: first.isEmpty ? plan.finalOutputs : first)
+        let pending = latest?.pendingOutputs(plan, prefix: resultPrefix) ?? []
+        let first = pending.subtracting(["ocr"])
+        output(image, id, plan, keys: first.isEmpty ? pending : first)
     }
 
     private func output(_ image: Capture, _ id: UUID, _ plan: ScreenshotPreset, keys: Set<String>) {
@@ -743,5 +771,8 @@ final class ScreenshotAutomation: ObservableObject {
             history = Array(history.prefix(64))
         }
         externalTask = nil
+        let completion = windowCompletion
+        windowCompletion = nil
+        completion?(reason)
     }
 }

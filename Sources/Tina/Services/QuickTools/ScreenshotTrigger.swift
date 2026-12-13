@@ -38,7 +38,10 @@ final class ScreenshotTrigger: ObservableObject {
     private static var front: String? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
 
     func sync(_ owner: ScreenshotAutomation) {
-        stop()
+        // A hot corner can change the shortcut configuration while the
+        // pointer is still inside it. Only a fresh visit may fire again.
+        let sameOwner = self.owner === owner
+        stop(resetVisit: !sameOwner)
         self.owner = owner
         let config = owner.config
         if config.shortcuts && config.presets.contains(where: { $0.valid && !$0.shortcut.isEmpty }) {
@@ -55,12 +58,12 @@ final class ScreenshotTrigger: ObservableObject {
         }
     }
 
-    func stop() {
+    func stop(resetVisit: Bool = true) {
         if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observer = nil
         timer?.invalidate()
         timer = nil
-        visit = ScreenshotTriggerVisit()
+        if resetVisit { visit = ScreenshotTriggerVisit() }
         hotkeys.forEach { $0.onPress = nil; $0.unregister() }
         hotkeys.removeAll()
         failures = []

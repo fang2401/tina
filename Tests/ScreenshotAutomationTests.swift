@@ -42,6 +42,19 @@ enum ScreenshotAutomationTests {
         batch.finish("cancelled")
         suite.expect(batch.results.count == 4 && batch.results["1:save"] == "success"
                      && batch.results["2:save"] == "cancelled", "batch cancellation preserves completed output")
+        let windowJob = ScreenshotPresetTask(ScreenshotPreset(name: "window", workspace: "window"))
+        let handoff = ScreenshotPreset(name: "pin", destinations: ["pin", "copy", "edit"])
+        var forwarded = ScreenshotPresetTask(handoff, id: windowJob.id)
+        suite.expect(forwarded.id == windowJob.id && forwarded.state == "running"
+                     && forwarded.pendingOutputs(handoff, prefix: "") == ["pin", "copy"],
+                     "window handoff inherits the task identity without assuming success")
+        forwarded.record("pin", success: true)
+        forwarded.record("edit", success: true)
+        suite.expect(forwarded.pendingOutputs(handoff, prefix: "") == ["copy"],
+                     "approval has already presented the pin and cannot repeat it")
+        forwarded.finish("cancelled")
+        suite.expect(forwarded.state == "cancelled" && forwarded.results["copy"] == "cancelled"
+                     && forwarded.results["pin"] == "success", "report downstream cancellation and preserve the pin")
         var dialog = ScreenshotPresetTask(ScreenshotPreset(name: "outputs", destinations: ["saveAs", "pin", "print"]))
         dialog.record("saveAs", result: .cancelled)
         dialog.record("pin", result: .success)
@@ -122,6 +135,10 @@ enum ScreenshotAutomationTests {
         }
         suite.expect(!fires(0) && !fires(0.49) && fires(0.5), "dwell threshold")
         suite.expect(!fires(1) && !fires(2, allowed: false) && !fires(3), "must leave after trigger")
+        let trigger = (try? String(contentsOfFile: "Sources/Tina/Services/QuickTools/ScreenshotTrigger.swift",
+                                   encoding: .utf8)) ?? ""
+        suite.expect(trigger.contains("stop(resetVisit: !sameOwner)") && trigger.contains("if resetVisit { visit = ScreenshotTriggerVisit() }")
+                     && !fires(3.9), "rebuilding shortcut registration preserves the current corner visit")
         suite.expect(!fires(4, nil) && !fires(5) && fires(5.5), "reenter")
         suite.expect(!fires(6, "other") && !fires(7, "other", allowed: false)
                      && !fires(7.25, "other"), "blocked dwell reset")

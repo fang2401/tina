@@ -361,6 +361,25 @@ final class RecentCaptureService: ObservableObject {
         }
     }
 
+    func removeScreenshots(_ targets: [RecentCaptureEntry], completion: @escaping (Bool) -> Void) {
+        let generation = currentScreenshotGeneration()
+        queue.async {
+            let previous = self.store.entries
+            let removed = self.generationLock.withLock {
+                guard self.screenshotGeneration == generation else { return false }
+                return self.store.removeScreenshots(targets)
+            }
+            // Cleanup can fail after the index commits. Publish the actual committed state.
+            if previous != self.store.entries {
+                for entry in targets {
+                    if let name = entry.thumbnailName { self.thumbnailCache.removeObject(forKey: name as NSString) }
+                }
+                self.publish()
+            }
+            DispatchQueue.main.async { completion(removed) }
+        }
+    }
+
     func remove(_ entry: RecentCaptureEntry) {
         sources[entry.id] = nil
         queue.async { [weak self] in

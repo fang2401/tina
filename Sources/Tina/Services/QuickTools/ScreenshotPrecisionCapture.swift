@@ -92,11 +92,11 @@ enum ScreenshotPrecisionCapture {
             let captures = await operation()
             guard !Task.isCancelled, allowed else { result = "denied"; return }
             guard !captures.isEmpty, layout == ScreenshotRegionDisplay.connected else { failed(); return }
-            // Run Preset needs the workspace job released before it can claim the capture.
-            if captures.count == 1, (captures[0].outputOverride ?? ScreenshotDefaultAction.current) == .preset {
-                callback?("success")
+            if let completion, captures.count == 1,
+               (captures[0].outputOverride ?? ScreenshotDefaultAction.current) == .preset {
                 callback = nil
-                guard !Task.isCancelled, allowed else { return }
+                ScreenshotAutomation.shared.deliverWindow(captures[0], completion: completion)
+                return
             }
             if captures.count > 1 {
                 ScreenshotService.shared.receiveDisplayCaptures(captures)

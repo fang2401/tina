@@ -178,12 +178,13 @@ enum ScreenshotOutputResult: String {
 }
 
 struct ScreenshotPresetTask: Encodable {
-    let id = UUID()
+    let id: UUID
     let preset: UUID
     var state = "running"
     var results: [String: String]
 
-    init(_ plan: ScreenshotPreset) {
+    init(_ plan: ScreenshotPreset, id: UUID = UUID()) {
+        self.id = id
         preset = plan.id
         results = Dictionary(uniqueKeysWithValues: plan.destinations.map { ($0, "pending") })
     }
@@ -223,6 +224,10 @@ struct ScreenshotPresetTask: Encodable {
         case "pending": return " …"
         default: return " ✗"
         }
+    }
+
+    func pendingOutputs(_ plan: ScreenshotPreset, prefix: String) -> Set<String> {
+        plan.finalOutputs.filter { results[prefix + $0] == "pending" }
     }
 
     var failedDestinations: Set<String> {

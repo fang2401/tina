@@ -16,11 +16,13 @@ struct ScreenshotAnnotationApproval {
     /// A visible pin releases the editor. The recovery preview can then retry
     /// a missing copy without creating another pin.
     mutating func confirmPin(autoCopy: Bool, copy: () -> Bool, pin: () -> Bool) -> Bool {
-        guard !pinned else { return false }
-        if !copied && action.resolvingAutoCopy(outputOverride == nil && autoCopy) == .copyAndPin {
+        // Do not release a provisional raster while the document is still
+        // editable. Each retry uses the newly confirmed revision.
+        guard !pinned, pin() else { return false }
+        pinned = true
+        if action.resolvingAutoCopy(outputOverride == nil && autoCopy) == .copyAndPin {
             copied = copy()
         }
-        pinned = pin()
-        return pinned
+        return true
     }
 }

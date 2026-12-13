@@ -93,6 +93,61 @@ final class RecentCaptureStore {
         return true
     }
 
+    /// Remove only the confirmed snapshot. Never run broad orphan cleanup for this command.
+    func removeScreenshots(_ targets: [RecentCaptureEntry]) -> Bool {
+        guard loadIfNeeded(), let root = directoryURL, !targets.isEmpty,
+              targets.allSatisfy({ $0.kind == .screenshot && entries.contains($0) }) else { return false }
+        let kept = entries.filter { !targets.contains($0) }
+        let index = root.appendingPathComponent("history.json")
+        do {
+            try prepareRoot(root)
+            guard let persistedEntries, entries == persistedEntries.sorted(by: { $0.createdAt > $1.createdAt }),
+                  Self.isRegularFile(index),
+                  try JSONDecoder().decode([RecentCaptureEntry].self, from: Data(contentsOf: index)) == persistedEntries
+            else { return false }
+            var files = Set<String>()
+            for target in targets {
+                let stem = target.id.uuidString
+                guard target.screenshotName == stem + ".png",
+                      target.thumbnailName == nil || target.thumbnailName == stem + "-thumbnail.png"
+                else { return false }
+                files.insert(stem + ".png")
+                if let thumbnail = target.thumbnailName { files.insert(thumbnail) }
+            }
+            let existing = try manager.contentsOfDirectory(atPath: root.path)
+            for name in files {
+                let url = root.appendingPathComponent(name)
+                guard !kept.contains(where: {
+                    $0.screenshotName == name || $0.thumbnailName == name || $0.recordingURL == url
+                }) else { return false }
+                if existing.contains(name) {
+                    guard Self.isRegularFile(url),
+                          try url.resourceValues(forKeys: [.isUserImmutableKey]).isUserImmutable != true
+                    else { return false }
+                }
+            }
+
+            // Finish all fallible staging (including chmod) before replacing the live index.
+            let staged = root.appendingPathComponent(".history-" + UUID().uuidString)
+            defer { try? manager.removeItem(at: staged) }
+            let data = try JSONEncoder().encode(kept)
+            try Self.write(data, to: staged)
+            guard rename(staged.path, index.path) == 0 else { return false }
+            entries = kept
+            self.persistedEntries = kept
+            guard try Data(contentsOf: index) == data else { return false }
+
+            // After commit, never restore references to potentially deleted images.
+            for name in files where existing.contains(name) {
+                let url = root.appendingPathComponent(name)
+                guard Self.isRegularFile(url), unlink(url.path) == 0 else { return false }
+            }
+            return try files.isDisjoint(with: manager.contentsOfDirectory(atPath: root.path))
+        } catch {
+            return false
+        }
+    }
+
     private func prepareRoot(_ root: URL) throws {
         try manager.createDirectory(at: root, withIntermediateDirectories: true,
                                     attributes: [.posixPermissions: 0o700])
