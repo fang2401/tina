@@ -51,7 +51,7 @@ struct ScreenshotPrecisionSettings: View {
     @AppStorage(DefaultsKey.precisionLoop) private var loop = true
     @AppStorage(DefaultsKey.precisionBlur) private var blur = false
     @AppStorage(DefaultsKey.precisionAX) private var ax = false
-    @AppStorage("screenshotPrecisionExcluded") private var excluded = ""
+    @AppStorage(DefaultsKey.precisionExcluded) private var excluded = ""
     @AppStorage(DefaultsKey.precisionOff) private var off = false
     @AppStorage(DefaultsKey.precisionEnter) private var enter = ""
     @AppStorage(DefaultsKey.precisionDouble) private var double = "copy"

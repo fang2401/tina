@@ -39,14 +39,14 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
     private struct Grant: Encodable {
         let preset: ScreenshotPreset
         let region: ScreenshotTriggerRegion?
-        let save: ScreenshotPresetSaveBinding?
+        let save: ScreenshotPresetSaveGrant?
         let directory: ScreenshotAutomationTarget?
         let receiver: ScreenshotAutomationTarget?
         let displays: [ScreenshotTriggerRegion]?
         let pinGroup: Int?
     }
 
-    func grantData(region: ScreenshotTriggerRegion?, save: ScreenshotPresetSaveBinding?,
+    func grantData(region: ScreenshotTriggerRegion?, save: ScreenshotPresetSaveGrant?,
                    directory: ScreenshotAutomationTarget?, receiver: ScreenshotAutomationTarget?,
                    displays: [ScreenshotTriggerRegion]? = nil, pinGroup: Int? = nil) -> Data? {
         guard source != "each" || (displays?.isEmpty == false && displays?.allSatisfy(\.valid) == true),
@@ -270,6 +270,23 @@ struct ScreenshotTriggerRegion: Codable, Equatable {
         !display.isEmpty && rect.size.width >= 1 && rect.size.height >= 1
             && [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height].allSatisfy { $0.isFinite }
             && frame.contains(rect)
+    }
+}
+
+/// The save destination the user explicitly authorized. The dated part of the
+/// subfolder is resolved again for every save, so it must not take part in
+/// authorization: a calendar change would otherwise expire a grant the user
+/// never revoked. The binding still validates the expanded path when the grant
+/// is issued and again when a file is written.
+struct ScreenshotPresetSaveGrant: Encodable, Equatable {
+    let folder: String
+    let subfolder: String
+    let resolvedBase: String
+
+    init(_ binding: ScreenshotPresetSaveBinding) {
+        folder = binding.folder
+        subfolder = binding.subfolder
+        resolvedBase = binding.resolvedBase
     }
 }
 

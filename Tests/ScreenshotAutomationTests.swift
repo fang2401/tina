@@ -235,17 +235,28 @@ enum ScreenshotAutomationTests {
             suite.expect(plan.unavailableOutputs(directory: binding?.resolve(application: false),
                                                  receiver: receiver?.resolve(application: true)).isEmpty,
                          "both selected targets are usable")
-            let save = binding.flatMap { ScreenshotPresetSaveBinding(folder: $0.path, subfolder: "", expanded: "") }
-            let grant = plan.grantData(region: nil, save: save, directory: binding, receiver: receiver, displays: [display])
-            suite.expect(grant != nil && plan.grantData(region: nil, save: save, directory: nil, receiver: receiver, displays: [display]) == nil
-                         && plan.grantData(region: nil, save: save, directory: binding, receiver: nil, displays: [display]) == nil,
+            let saveGrant: (String, String) -> ScreenshotPresetSaveGrant? = { subfolder, expanded in
+                binding.flatMap {
+                    ScreenshotPresetSaveBinding(folder: $0.path, subfolder: subfolder, expanded: expanded)
+                }.map(ScreenshotPresetSaveGrant.init)
+            }
+            func grantFor(_ save: ScreenshotPresetSaveGrant?,
+                          directory: ScreenshotAutomationTarget? = binding,
+                          app: ScreenshotAutomationTarget? = receiver,
+                          displays: [ScreenshotTriggerRegion] = [display]) -> Data? {
+                plan.grantData(region: nil, save: save, directory: directory, receiver: app, displays: displays)
+            }
+            let save = saveGrant("%Y/%mo", "2026/01")
+            let grant = grantFor(save)
+            suite.expect(grant != nil && grantFor(save, directory: nil) == nil
+                         && grantFor(save, app: nil) == nil,
                          "external grant requires both targets")
             var changed = display
             changed.scale = 1
-            suite.expect(plan.grantData(region: nil, save: save, directory: binding, receiver: receiver,
-                                        displays: [changed]) != grant, "display changes invalidate grant")
-            let dated = binding.flatMap { ScreenshotPresetSaveBinding(folder: $0.path, subfolder: "%Y", expanded: "2026") }
-            suite.expect(plan.grantData(region: nil, save: dated, directory: binding, receiver: receiver, displays: [display]) != grant,
+            suite.expect(grantFor(save, displays: [changed]) != grant, "display changes invalidate grant")
+            suite.expect(grantFor(saveGrant("%Y/%mo", "2026/02")) == grant,
+                         "a dated subfolder that resolves to a new month does not invalidate grant")
+            suite.expect(grantFor(saveGrant("%Y", "2026")) != grant,
                          "changing subfolder invalidates external grant")
             try fm.createSymbolicLink(at: folder.appendingPathComponent("outside"), withDestinationURL: root)
             suite.expect(ScreenshotPresetSaveBinding(folder: folder.path, subfolder: "outside", expanded: "outside") == nil,

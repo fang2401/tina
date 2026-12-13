@@ -81,11 +81,14 @@ final class ScreenshotTrigger: ObservableObject {
         hotkeys.removeAll()
         failures = []
         guard let owner, owner.config.shortcuts, !ShortcutCapture.isCapturing else { return }
-        let system = SymbolicHotKeys.liveEntries()
         for (index, plan) in owner.config.presets.enumerated() where plan.valid && !plan.shortcut.isEmpty {
             guard owner.config.shortcutEnabled(plan, app: Self.front) else { continue }
+            // The shared check falls back to the symbolic-hotkeys plist when
+            // the private live table is unavailable or empty, and compares the
+            // function-key requirement; a private copy here failed closed and
+            // rejected every preset on such systems.
             guard let shortcut = GlobalShortcut(storageValue: plan.shortcut), shortcut.isValid,
-                  system?.contains(where: { $0.enabled && $0.shortcut == shortcut }) == false
+                  !shortcut.conflictsWithSystemShortcut
             else { failures.insert(plan.id); continue }
             let key = QuickToolHotkey(id: 0x53500000 + UInt32(index))
             key.onPress = { [weak owner] in

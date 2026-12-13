@@ -823,7 +823,6 @@ final class ScreenshotService: ObservableObject {
         func current() -> Bool {
             outputGeneration == generation && AppFeature.screenshot.isAvailable && isCurrent()
         }
-        let change = NSPasteboard.general.changeCount
         var saved: URL?
         for output in ["save", "copy", "pin", "shelf", "saveAs", "print"]
             where destinations.contains(output) {
@@ -831,8 +830,10 @@ final class ScreenshotService: ObservableObject {
             defer { progress(output, results[output] ?? .failed) }
             switch output {
             case "copy":
-                results[output] = ScreenshotOutputResult(NSPasteboard.general.changeCount == change
-                    && copyDirect(capture, savedFile: saved, silent: ScreenshotAutomation.shared.activePreset?.silent))
+                // The write's own result decides; an unrelated clipboard change
+                // earlier in the pipeline (a slow save, for example) must not.
+                results[output] = ScreenshotOutputResult(copyDirect(
+                    capture, savedFile: saved, silent: ScreenshotAutomation.shared.activePreset?.silent))
             case "pin": results[output] = ScreenshotOutputResult(pinCapture(capture, group: pinGroup, position: pinPosition))
             case "save":
                 saved = savePreset(capture, base: directory, current: current)?.url
@@ -907,7 +908,8 @@ final class ScreenshotService: ObservableObject {
                                                      removeLineBreaks: false, fallbackLanguages: languages)
             DispatchQueue.main.async {
                 var final = initialResults
-                if current(), AppFeature.screenOCR.isAvailable, NSPasteboard.general.changeCount == change,
+                // Vision can run for seconds; only its own write's result counts.
+                if current(), AppFeature.screenOCR.isAvailable,
                    case .text(let value) = outcome, !value.isEmpty {
                     final["ocr"] = ScreenshotOutputResult(ScreenTextService.copyAndConfirm(value))
                 }

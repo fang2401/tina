@@ -257,14 +257,15 @@ final class ScreenshotAutomation: ObservableObject {
         guard plan.permitsGrant, plan.source != "fixed" || ready(plan) else { return nil }
         let base = directory(plan)
         guard plan.unavailableOutputs(directory: base, receiver: receiver(plan)).isEmpty else { return nil }
-        var save: ScreenshotPresetSaveBinding?
+        var save: ScreenshotPresetSaveGrant?
         if plan.destinations.contains("save") {
             let defaults = UserDefaults.standard
             let folder = base?.path ?? defaults.string(forKey: DefaultsKey.screenshotSaveFolder) ?? ""
             let pattern = defaults.string(forKey: DefaultsKey.screenshotSaveSubfolder) ?? ""
             let expanded = ScreenshotSupport.expandSaveSubfolder(pattern, date: Date())
-            save = ScreenshotPresetSaveBinding(folder: folder, subfolder: pattern, expanded: expanded)
-            guard save != nil else { return nil }
+            guard let binding = ScreenshotPresetSaveBinding(folder: folder, subfolder: pattern, expanded: expanded)
+            else { return nil }
+            save = ScreenshotPresetSaveGrant(binding)
         }
         return plan.grantData(region: local.regions[plan.id], save: save,
                               directory: local.directories?[plan.id], receiver: local.receivers?[plan.id],
@@ -499,7 +500,8 @@ final class ScreenshotAutomation: ObservableObject {
 
     private func dispatchApproved(_ image: Capture, _ id: UUID, _ plan: ScreenshotPreset) {
         guard check(id, plan) else { return }
-        // From here a copy destination may itself advance the pasteboard.
+        // A copy destination may itself advance the pasteboard; the clipboard
+        // source was already consumed when it was read.
         clipboardRevision = nil
         let pending = latest?.pendingOutputs(plan, prefix: resultPrefix) ?? []
         let first = pending.subtracting(["ocr"])
@@ -648,11 +650,15 @@ final class ScreenshotAutomation: ObservableObject {
                   !item.types.contains(.fileURL), board.changeCount == count else { finish("denied"); return }
             if let type = item.types.first(where: { [.png, .tiff, .init("public.jpeg"), .init("public.heic")].contains($0) }),
                let data = item.data(forType: type), board.changeCount == count {
+                // The snapshot is consumed. Later clipboard changes, including
+                // one made while an editor is open, no longer invalidate the run.
+                clipboardRevision = nil
                 decode(ScreenshotImageImport(data: data), id: id, plan: plan)
                 return
             }
             text = item.string(forType: .string) ?? ""
             guard board.changeCount == count else { finish("denied"); return }
+            clipboardRevision = nil
         }
         guard text.utf8.count <= 20000 else { finish("failed"); return }
         if plan.source == "html" { text = ScreenshotPinInput.sanitized(text).text }
