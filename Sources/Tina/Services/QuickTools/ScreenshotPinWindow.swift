@@ -5,35 +5,60 @@ import AppKit
 import Carbon.HIToolbox
 import UniformTypeIdentifiers
 
-// The editor releases its confirmation closure on cancel as well as success.
-private final class PinEditPause {
-    weak var editor: ScreenshotEditorController?
-    weak var pin: ScreenshotPinWindow?
-    let revision: UUID
-    let playing: Bool
-    let through: Bool
+// Never use the editable base for copy, export, recognition or session storage.
+struct PinDocument {
+    let base: CGImage
+    let scale: CGFloat
+    let marks: [ScreenshotSupport.Annotation]
+    let hideNotes: Bool
+    let shadows: Bool
+    let dim: CGFloat
+    let backdrop: ScreenshotSupport.BackdropStyle
+    let watermark: ScreenshotSupport.WatermarkStyle
 
-    init(_ pin: ScreenshotPinWindow) {
-        self.pin = pin
-        revision = pin.revision
-        playing = pin.movie?.playing ?? false
-        through = pin.layout.through
+    var pixels: [CGImage] { [base] + marks.compactMap { $0.imageAsset?.image } }
+
+    init?(_ model: ScreenshotEditorModel, knownRaster: CGImage? = nil, withBackdrop: Bool = true) {
+        guard !model.outputBlocked else { return nil }
+        if let knownRaster, model.baseImage === knownRaster {
+            base = knownRaster
+        } else {
+            // A cropped CGImage can retain the entire original screen.
+            guard let detached = ScreenshotPinPixels.raster(model.baseImage) else { return nil }
+            base = detached
+        }
+        scale = model.scale
+        marks = model.annotations
+        hideNotes = model.hideNotes
+        shadows = model.annotationShadowsEnabled
+        dim = model.spotlightDimStrength
+        var style = model.backdropStyle
+        if !withBackdrop { style.kind = .none }
+        backdrop = style
+        watermark = model.watermarkStyle
     }
 
-    deinit {
-        DispatchQueue.main.async { [weak pin, revision, playing, through] in
-            guard let pin, pin.revision == revision, pin.owner.pins.contains(pin) else { return }
-            pin.layout.through = through
-            pin.movie?.playing = playing
-            pin.owner.refresh()
-        }
+    func restore(_ model: ScreenshotEditorModel) {
+        model.annotations = marks
+        model.hideNotes = hideNotes
+        model.annotationShadowsEnabled = shadows
+        model.spotlightDimStrength = dim
+        model.backdropStyle = backdrop
+        model.watermarkStyle = watermark
+        model.markExported()
     }
 }
 
 final class ScreenshotPinWindow: OverlayPanel {
     let id = UUID()
     let number: Int
-    var revision = UUID()
+    var document: PinDocument?
+    private(set) var editor: ScreenshotEditorController?
+    private weak var attached: NSWindow?
+    var editing: Bool { editor != nil }
+    var revision = UUID() {
+        didSet { MainActor.assumeIsolated { ScreenshotRecognition.shared.cancel() } }
+    }
     var refreshOrigin: ScreenshotRefreshOrigin?
     var layout: ScreenshotPinLayout
     var image: CGImage
@@ -53,7 +78,7 @@ final class ScreenshotPinWindow: OverlayPanel {
     var resizing = true
     let canvas = PinCanvas()
     var owner: ScreenshotPinController { .shared }
-    var pixels: [CGImage] { past + future + [image, result] }
+    var pixels: [CGImage] { past + future + [image, result] + (document?.pixels ?? []) }
     var label: String { "#\(number) · \(image.width)×\(image.height)" }
     override var canBecomeKey: Bool { true }
 
@@ -77,6 +102,7 @@ final class ScreenshotPinWindow: OverlayPanel {
 
     func load(_ input: ScreenshotPinInput, _ raster: CGImage) {
         revision = UUID()
+        document = nil
         refreshOrigin = nil
         movie = input.animation.flatMap(ScreenshotPinMovie.init)
         if input.animation != nil && movie == nil { pinWarning("GIF / APNG · \(pinText(.failed))") }
@@ -98,6 +124,7 @@ final class ScreenshotPinWindow: OverlayPanel {
 
     func apply(_ show: Bool) {
         if !show {
+            editor?.discardAndClose()
             timer?.invalidate()
             timer = nil
             if isVisible { orderOut(nil) }
@@ -117,6 +144,7 @@ final class ScreenshotPinWindow: OverlayPanel {
     }
 
     func updateHit() {
+        if editing { ignoresMouseEvents = false; return }
         ignoresMouseEvents =
             layout.through || (layout.background == 0 && canvas.transparent(mouseLocationOutsideOfEventStream))
     }
@@ -124,14 +152,14 @@ final class ScreenshotPinWindow: OverlayPanel {
     func schedule() {
         timer?.invalidate()
         timer = nil
-        guard isVisible, isOnActiveSpace, let movie, movie.playing else { return }
+        guard !editing, isVisible, isOnActiveSpace, let movie, movie.playing, movie.canAdvance else { return }
         timer = Timer.scheduledTimer(withTimeInterval: movie.delay, repeats: false) { [weak self] _ in
             self?.advance(1)
         }
     }
 
     func advance(_ step: Int) {
-        guard let movie, isVisible, isOnActiveSpace else { return }
+        guard !editing, let movie, movie.canAdvance, isVisible, isOnActiveSpace else { return }
         if movie.playing && !movie.loop && movie.index + step == movie.count {
             movie.playing = false
             schedule()
@@ -152,12 +180,15 @@ final class ScreenshotPinWindow: OverlayPanel {
         -> Bool
     {
         guard let output = ScreenshotPinPixels.render(base, gray: mono, invert: negative),
-            owner.fits([base, output] + undo + redo, replacing: self)
+            owner.fits([base, output] + undo + redo + (base === image ? document?.pixels ?? [] : []), replacing: self)
         else {
             pinWarning(pinText(.memory))
             return false
         }
-        refreshOrigin = nil
+        if base !== image {
+            document = nil
+            refreshOrigin = nil
+        }
         revision = UUID()
         past = undo
         future = redo
@@ -196,40 +227,113 @@ final class ScreenshotPinWindow: OverlayPanel {
         resize(to: frame.width / oldWidth)
     }
 
-    func edit(refresh: Bool = false) {
-        let pause = PinEditPause(self)
+    func edit(refresh: Bool = false, inPlace: Bool = false) {
+        guard !editing, !owner.locked, owner.pins.contains(self), AppFeature.screenshot.isAvailable,
+            !canvas.cropping, !canvas.sampling, isVisible, isOnActiveSpace
+        else { return }
+        revision = UUID()
+        let through = layout.through
+        let capture = ScreenshotSelectionController.Capture(
+            image: document?.base ?? result, scale: document?.scale ?? layout.scale,
+            anchorRect: frame, refreshOrigin: refreshOrigin)
+        let controller = ScreenshotEditorController(capture: capture)
+        document?.restore(controller.model)
+        controller.sourcePin = self
+        editor = controller
+        WindowActivationPolicy.retain()
         layout.through = false
-        movie?.playing = false
         schedule()
-        owner.refresh()
-        let editor = ScreenshotService.shared.editForOutput(
-            image: result, scale: layout.scale, refreshOrigin: refreshOrigin
-        ) { [weak self] image, scale in
-            guard let self, pause.revision == self.revision, self.owner.pins.contains(self),
-                AppFeature.screenshot.isAvailable
-            else { return false }
-            let input = ScreenshotPinInput(image: image, scale: scale)
+        controller.onOutputCancel = { [weak self] in self?.finishEditing(through) }
+        controller.onConfirm = { [weak self, weak controller] output, scale in
+            guard let self, let controller, self.editor === controller, !self.owner.locked,
+                self.owner.pins.contains(self), AppFeature.screenshot.isAvailable,
+                !controller.model.outputBlocked else { return false }
+            var separate = self.movie != nil
+            if !inPlace && !separate {
+                let choice = NSAlert()
+                choice.messageText = pinStrings.pinButton + " · " + self.label
+                choice.addButton(withTitle: "↺ " + self.label)
+                choice.addButton(withTitle: "+ " + pinStrings.pinButton)
+                choice.addButton(withTitle: pinStrings.cancel)
+                switch choice.runModal() {
+                case .alertFirstButtonReturn: break
+                case .alertSecondButtonReturn: separate = true
+                default: return false
+                }
+                guard self.editor === controller, !controller.model.outputBlocked,
+                    !self.owner.locked, self.owner.pins.contains(self), AppFeature.screenshot.isAvailable
+                else { return false }
+            }
+            let input = ScreenshotPinInput(image: output, scale: scale)
+            guard let next = PinDocument(controller.model, knownRaster: capture.image) else {
+                pinWarning(pinText(.memory))
+                return false
+            }
+            if separate {
+                guard self.owner.pin(input: input, refreshOrigin: controller.refreshOrigin, document: next)
+                else { return false }
+                self.finishEditing(through)
+                return true
+            }
             guard let raster = self.owner.prepare(input, replacing: self) else { return false }
+            guard self.owner.fits(next.pixels + [raster], replacing: self) else {
+                pinWarning(pinText(.memory))
+                return false
+            }
             self.load(input, raster)
-            self.refreshOrigin = pause.editor?.outputOrigin(for: image)
-            self.layout.through = pause.through
+            self.document = next
+            self.refreshOrigin = controller.refreshOrigin
             self.edited = true
-            self.owner.refresh()
+            self.finishEditing(through)
             return true
         }
-        pause.editor = editor
-        editor?.sourcePin = self
-        if refresh { editor?.refresh(held: true) }
+        controller.show()
+        owner.refresh()
+        guard editor === controller else { return }
+        if movie != nil { QuickToolHUD.show(icon: "film", message: pinText(.frame)) }
+        if inPlace {
+            // Keep the editor's own event monitors, sheets and F5 exclusion window.
+            guard let surface = NSApp.windows.first(where: { $0.delegate === controller }),
+                let screen else {
+                controller.discardAndClose()
+                return
+            }
+            let area = screen.visibleFrame
+            var box = surface.frame
+            box.origin.x = max(area.minX, min(area.maxX - box.width, frame.midX - box.width / 2))
+            box.origin.y = max(area.minY, min(area.maxY - box.height, frame.midY - box.height / 2))
+            surface.isMovable = false
+            surface.setFrame(box, display: true)
+            addChildWindow(surface, ordered: .above)
+            attached = surface
+            canvas.isHidden = true
+            surface.makeKeyAndOrderFront(nil)
+        }
+        if refresh { controller.refresh(held: true) }
+    }
+
+    private func finishEditing(_ through: Bool) {
+        guard editing else { return }
+        if let attached, attached.parent === self { removeChildWindow(attached) }
+        attached = nil
+        canvas.isHidden = false
+        editor = nil
+        layout.through = through
+        WindowActivationPolicy.release()
+        schedule()
+        updateHit()
+        DispatchQueue.main.async { [weak self] in self?.owner.refresh() }
     }
 
     func replace(_ files: Bool, urls: [URL] = [], string: String? = nil, configure: Bool = false) {
+        guard !editing else { return }
         let token = revision
         let receive: (ScreenshotPinInput) -> Void = { [weak self] input in
-            guard let self, self.revision == token, self.owner.pins.contains(self),
+            guard let self, !self.editing, !self.owner.locked, self.revision == token, self.owner.pins.contains(self),
                 AppFeature.screenshot.isAvailable
             else { return }
             guard !self.edited || pinPrompt("\(L10n.shared.s.menuPaste) · \(self.label)") != nil,
-                self.revision == token, self.owner.pins.contains(self),
+                !self.editing, !self.owner.locked, self.revision == token, self.owner.pins.contains(self),
                 let raster = self.owner.prepare(input, replacing: self)
             else { return }
             self.load(input, raster)
@@ -260,12 +364,17 @@ final class ScreenshotPinWindow: OverlayPanel {
     }
 
     func save(_ output: CGImage, scale: CGFloat) {
+        guard !editing else { return }
+        let frozen = movie
+        frozen?.freeze()
+        schedule()
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = ScreenshotSupport.fileName(prefix: pinStrings.fileNamePrefix, date: Date())
         let token = revision
         panel.begin { [weak self] response in
-            guard let self, self.revision == token, self.owner.pins.contains(self),
+            defer { frozen?.thaw(); self?.schedule() }
+            guard let self, !self.editing, !self.owner.locked, self.revision == token, self.owner.pins.contains(self),
                 AppFeature.screenshot.isAvailable, response == .OK, let url = panel.url
             else { return }
             do {
@@ -321,6 +430,7 @@ final class ScreenshotPinWindow: OverlayPanel {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard !editing else { return false }
         guard event.modifierFlags.contains(.command), !event.isARepeat else {
             return super.performKeyEquivalent(with: event)
         }
@@ -336,8 +446,13 @@ final class ScreenshotPinWindow: OverlayPanel {
     }
 
     override func keyDown(with event: NSEvent) {
+        guard !editing else { return }
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 12 : 1
         switch event.keyCode {
+        case UInt16(kVK_Space):
+            if !event.isARepeat && event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+                edit(inPlace: true)
+            }
         case UInt16(kVK_F5):
             if !event.isARepeat && !canvas.cropping && !canvas.sampling { edit(refresh: true) }
         case 53:

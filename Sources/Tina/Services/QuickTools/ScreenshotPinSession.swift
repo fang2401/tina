@@ -19,7 +19,7 @@ extension ScreenshotPinSession {
 
 extension ScreenshotPinController {
     private typealias Store = ScreenshotPinSession
-    private var enabled: Bool { FileManager.default.fileExists(atPath: Store.index.path) }
+    private var hasIndex: Bool { FileManager.default.fileExists(atPath: Store.index.path) }
 
     private func writeIndex() throws {
         try FileManager.default.createDirectory(
@@ -29,6 +29,7 @@ extension ScreenshotPinController {
     }
 
     func clearStoredPins() {
+        persistenceEnabled = false
         if FileManager.default.fileExists(atPath: Store.folder.path) {
             do { try FileManager.default.removeItem(at: Store.folder) } catch { pinWarning(pinText(.failed)) }
         }
@@ -40,13 +41,21 @@ extension ScreenshotPinController {
         let size = Store.files.reduce(Store.size(Store.index)) { $0 + Store.size($1) }
         let title =
             "\(pinText(.storage)) · \(session.days) · \(ByteCountFormatter.string(fromByteCount:Int64(size),countStyle:.binary)) / 512 MiB"
-        menu.pinAction(pinText(.session), enabled) {
-            if self.enabled {
+        menu.pinAction(pinText(.session), persistenceEnabled) {
+            if self.persistenceEnabled {
                 self.clearStoredPins()
                 return
             }
-            guard pinPrompt(pinText(.session) + "\n" + title, accept: pinText(.session)) != nil else { return }
-            do { try self.writeIndex() } catch { pinWarning(pinText(.failed)) }
+            let scope = self.session.scope.map { ids in
+                self.order.filter(ids.contains).map(self.groupName).joined(separator: ", ")
+            } ?? app.menuSelectAll
+            let prompt = pinText(.session) + "\n" + title + "\n" + pinText(.group) + " · " + scope
+            guard pinPrompt(prompt, accept: pinText(.session)) != nil else { return }
+            guard !self.locked, AppFeature.screenshot.isAvailable else { return }
+            do {
+                try self.writeIndex()
+                self.persistenceEnabled = true
+            } catch { pinWarning(pinText(.failed)) }
         }
         menu.pinAction(title) {
             if let raw = pinPrompt(pinText(.storage), String(self.session.days)), let days = Int(raw),
@@ -75,7 +84,7 @@ extension ScreenshotPinController {
 
     func shutdown() {
         defer { closeAll() }
-        guard enabled, restored, AppFeature.screenshot.isAvailable else { return }
+        guard persistenceEnabled, restored, AppFeature.screenshot.isAvailable else { return }
         session.saved = Date()
         session.active = active
         session.order = order.filter { session.scope?.contains($0) ?? true }
@@ -85,7 +94,7 @@ extension ScreenshotPinController {
             for url in Store.files { try FileManager.default.removeItem(at: url) }
             try writeIndex()
             var remaining = Store.limit - Store.size(Store.index)
-            for pin in pins where session.order.contains(pin.layout.group) {
+            for pin in pins where !pin.editing && session.order.contains(pin.layout.group) {
                 autoreleasepool {
                     var layout = pin.layout
                     layout.rect = pin.full ?? layout.rect
@@ -124,7 +133,7 @@ extension ScreenshotPinController {
         watch()
         guard !locked else { return }
         restored = true
-        guard enabled else {
+        guard hasIndex else {
             clearStoredPins()
             return
         }
@@ -137,12 +146,11 @@ extension ScreenshotPinController {
             pinWarning(pinText(.failed))
             return
         }
-        session = saved
         let files = Store.files
         let token = generation
         let expired = saved.isExpired(at: Date())
         let approved =
-            !expired && !files.isEmpty
+            !expired && !files.isEmpty && !saved.order.isEmpty
             && pinPrompt(
                 "\(pinText(.session)) × \(files.count)", accept: pinText(.show), cancel: L10n.shared.s.actionClear)
                 != nil
@@ -151,17 +159,15 @@ extension ScreenshotPinController {
             restored = false
             return
         }
+        guard saved.permitsRestore(at: Date(), files: files.count, approved: approved) else {
+            clearStoredPins()
+            return
+        }
+        session = saved
         defer {
             for file in files {
                 do { try FileManager.default.removeItem(at: file) } catch { pinWarning(pinText(.failed)) }
             }
-        }
-        guard approved else {
-            session.groups = [:]
-            session.order = []
-            session.scope = nil
-            do { try writeIndex() } catch { pinWarning(pinText(.failed)) }
-            return
         }
         groups = saved.groups
         groups[0] = ""
@@ -181,7 +187,7 @@ extension ScreenshotPinController {
             autoreleasepool {
                 guard let data = try? Data(contentsOf: url),
                     let record = try? PropertyListDecoder().decode(Store.Snapshot.self, from: data),
-                    record.layout.valid, order.contains(record.layout.group),
+                    record.layout.valid, saved.order.contains(record.layout.group),
                     let source = CGImageSourceCreateWithData(record.png as CFData, nil),
                     CGImageSourceGetCount(source) == 1,
                     let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -199,6 +205,8 @@ extension ScreenshotPinController {
                 if record.soloHidden, let id = pins.last?.id { excluded.insert(id) }
             }
         }
+        persistenceEnabled = skipped < files.count
+        if !persistenceEnabled { clearStoredPins() }
         if !excluded.isEmpty { solo = Set(pins.map(\.id)).subtracting(excluded) }
         refresh()
         if skipped > 0 { pinWarning("\(pinText(.failed)) × \(skipped)") }

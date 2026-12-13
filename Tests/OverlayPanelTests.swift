@@ -33,7 +33,7 @@ enum OverlayPanelTests {
             "Sources/Tina/Services/QuickTools/RecentCaptureService.swift",
             "Sources/Tina/Services/QuickTools/ScreenshotSelectionController.swift",
             "Sources/Tina/Services/QuickTools/ScreenshotQuickPreviewController.swift",
-            "Sources/Tina/Services/QuickTools/ScreenshotPinController.swift",
+            "Sources/Tina/Services/QuickTools/ScreenshotPinWindow.swift",
             "Sources/Tina/Services/QuickTools/QRResultController.swift",
             "Sources/Tina/Services/QuickTools/ScratchpadService.swift",
             "Sources/Tina/Services/Snippets/SnippetLibraryService.swift",

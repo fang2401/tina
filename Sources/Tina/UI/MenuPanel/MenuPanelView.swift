@@ -1013,6 +1013,7 @@ struct UtilitiesSection: View {
             if !editing {
                 ScreenshotWorkspaceMenu()
                     .menuStyle(.borderlessButton)
+                    .fixedSize()
                     .panelRowInsets()
             }
         case .screenRecorder:

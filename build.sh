@@ -660,6 +660,7 @@ if (( TEST )); then
         Sources/Tina/Services/QuickTools/ScreenshotRegionGeometry.swift
         Sources/Tina/Services/QuickTools/ScreenshotRefreshOrigin.swift
         Sources/Tina/Services/QuickTools/ScreenshotWorkspaceEntry.swift
+        Sources/Tina/Services/Recorder/RecorderWindowIsolation.swift
         Sources/Tina/Services/QuickTools/ScreenshotPreset.swift
         Sources/Tina/Services/QuickTools/ScreenshotWorkspaceExportCodec.swift
         Sources/Tina/Services/QuickTools/ScreenshotSupport.swift

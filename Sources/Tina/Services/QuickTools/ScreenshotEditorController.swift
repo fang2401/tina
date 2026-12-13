@@ -11,11 +11,11 @@ import Vision
 /// SwiftUI editor view observes this model; geometry is in image pixels.
 final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     @Published var pen = ScreenshotAnnotationStyle() { didSet { applyPen() } }
-    @Published var hideNotes = false { didSet { selectedID = nil; extraSelection = [] } }
+    @Published var hideNotes = false { didSet { revise(); selectedID = nil; extraSelection = [] } }
     @Published var erasing = false
     @Published var polyline = false
     @Published var extraSelection = Set<UUID>()
-    @Published var refreshing = false
+    @Published var refreshing = false { didSet { if refreshing != oldValue { revise() } } }
     @Published var previousFrame: (image: CGImage, annotations: [ScreenshotSupport.Annotation])?
     @Published var review = ScreenshotRefreshReview(remaining: [])
     @Published var nibs: [(ScreenshotSupport.ColorID, ScreenshotSupport.StrokeID, ScreenshotAnnotationStyle)] = []
@@ -32,35 +32,40 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     fileprivate var lineID: UUID?
     private var groupDrag: [ScreenshotSupport.Annotation] = []
     var invalidateRecognition: (() -> Void)?
-    @Published private(set) var baseImage: CGImage {
-        didSet {
-            textWords = []
-            qrReading = nil
-            clearTextSelection()
-            invalidateRecognition?()
+    fileprivate var output = ScreenshotEditorOutputPolicy()
+
+    fileprivate func revise() {
+        output.revise()
+        textWords = []
+        qrReading = nil
+        clearTextSelection()
+        invalidateRecognition?()
+        // Coalesce continuous edits. Only geometry (textRuns) is retained for
+        // text-only blur, never recognized strings or selectable word boxes.
+        let revision = output.revision
+        guard !revision.isCancelled else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, !revision.isCancelled, !self.outputBlocked,
+                  self.cropDraft == nil, self.expansionDraft == nil, self.draftID == nil else { return }
+            if !self.hasMasks || self.textRuns == nil { self.recognizeText() }
+            self.recognizeQRCodes()
         }
     }
-    @Published var annotations: [ScreenshotSupport.Annotation] = [] {
-        didSet {
-            if hasMasks {
-                textWords = []
-                qrReading = nil
-                clearTextSelection()
-                if !oldValue.contains(where: \.protectsPixels) { invalidateRecognition?() }
-            }
-        }
-    }
+
+    @Published private(set) var baseImage: CGImage { didSet { revise() } }
+    @Published var annotations: [ScreenshotSupport.Annotation] = [] { didSet { revise() } }
     /// How dark a spotlight turns everything outside its regions,
     /// remembered between captures like the blur strength.
     @Published var spotlightDimStrength: CGFloat {
         didSet {
+            revise()
             UserDefaults.standard.set(Double(spotlightDimStrength),
                                       forKey: DefaultsKey.screenshotSpotlightDim)
             refreshDirtyState()
         }
     }
     @Published var expansionFill = ScreenshotCanvasSupport.Fill.white
-    @Published private(set) var expansionDraft: CGRect?
+    @Published private(set) var expansionDraft: CGRect? { didSet { if expansionDraft != oldValue { revise() } } }
     @Published private(set) var expansionRejected = false
     private var expansionHandle: ScreenshotSupport.Handle?
     private var expansionStartPoint: CGPoint?
@@ -74,7 +79,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             } ?? ""
         }
     }
-    @Published var editingText = ""
+    @Published var editingText = "" { didSet { revise() } }
     @Published var tool: ScreenshotSupport.Tool {
         didSet {
             if oldValue != tool {
@@ -172,6 +177,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     }
     @Published var annotationShadowsEnabled: Bool {
         didSet {
+            revise()
             UserDefaults.standard.set(annotationShadowsEnabled,
                                       forKey: DefaultsKey.screenshotAnnotationShadows)
             refreshDirtyState()
@@ -181,6 +187,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     /// corner sliders), persisted as JSON and applied live on the canvas.
     @Published var backdropStyle: ScreenshotSupport.BackdropStyle {
         didSet {
+            revise()
             UserDefaults.standard.set(backdropStyle.encoded(),
                                       forKey: DefaultsKey.screenshotBackdropStyle)
             reloadBackdropImageIfNeeded()
@@ -197,11 +204,12 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     }
     /// Loaded image for an image-kind backdrop; nil when missing on disk,
     /// which quietly renders as no backdrop.
-    @Published private(set) var backdropImage: CGImage?
+    @Published private(set) var backdropImage: CGImage? { didSet { revise() } }
     /// A mark of your own over the capture, persisted as JSON like the
     /// backdrop and applied live on the canvas.
     @Published var watermarkStyle: ScreenshotSupport.WatermarkStyle {
         didSet {
+            revise()
             UserDefaults.standard.set(watermarkStyle.encoded(),
                                       forKey: DefaultsKey.screenshotWatermarkStyle)
             reloadWatermarkImageIfNeeded()
@@ -210,7 +218,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     }
     /// Loaded picture for an image-kind watermark; nil when missing on disk,
     /// which quietly draws nothing.
-    @Published private(set) var watermarkImage: CGImage?
+    @Published private(set) var watermarkImage: CGImage? { didSet { revise() } }
     /// Watermarks the user chose to keep.
     @Published private(set) var watermarkPresets: [ScreenshotSupport.WatermarkStyle] {
         didSet {
@@ -219,7 +227,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
                 forKey: DefaultsKey.screenshotWatermarkPresets)
         }
     }
-    @Published var cropDraft: CGRect?
+    @Published var cropDraft: CGRect? { didSet { if cropDraft != oldValue { revise() } } }
     /// Exact image pixel under a crop resize grip. Nil while moving the
     /// whole crop so the loupe appears only when it adds precision.
     @Published private(set) var cropLoupePoint: CGPoint?
@@ -277,7 +285,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     // Gesture state, in image pixels.
     private var dragStart: CGPoint = .zero
     /// The shape a drag is drawing, until it lands.
-    @Published private(set) var draftID: UUID?
+    @Published private(set) var draftID: UUID? { didSet { if draftID != oldValue { revise() } } }
     private var moveOrigin: CGRect = .zero
     private var movePoints: [CGPoint] = []
     private var activeHandle: ScreenshotSupport.Handle?
@@ -513,7 +521,8 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     /// Word-level recognition of the base capture, off the main thread; the
     /// boxes land in image pixels with their line index.
     func recognizeText() {
-        guard AppFeature.screenOCR.isAvailable, !outputBlocked else { return }
+        guard AppFeature.screenshot.isAvailable, AppFeature.screenOCR.isAvailable, !outputBlocked else { return }
+        let revision = output.revision
         let image = baseImage
         let width = CGFloat(image.width)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -524,7 +533,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             var reads: [[ScreenshotSupport.BandWord]?] = []
             var lineOffset = 0
             for band in tiles {
-                guard let current = self, image === current.baseImage else { return }
+                guard !revision.isCancelled else { return }
                 let tileY = band.rect.minY
                 let currentHeight = band.rect.height
                 guard let tile = image.cropping(to: band.rect) else { break }
@@ -534,6 +543,9 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
                 request.automaticallyDetectsLanguage = true
                 let handler = VNImageRequestHandler(cgImage: tile, options: [:])
                 do {
+                    revision.cancellationHandler = { request.cancel() }
+                    defer { revision.cancellationHandler = nil }
+                    guard !revision.isCancelled else { return }
                     try handler.perform([request])
                 } catch {
                     reads.append(nil)
@@ -576,9 +588,12 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             }
             let merged = ScreenshotSupport.mergedRecognition(reads, tiles: tiles)
             DispatchQueue.main.async { [weak self] in
-                guard let self, image === self.baseImage else { return }
-                self.textWords = self.hasMasks || self.outputBlocked || !AppFeature.screenOCR.isAvailable ? [] : merged.words
-                self.textRuns = merged.runs.map { $0 + (self.carriedRuns[ObjectIdentifier(image)] ?? []) }
+                guard let self, !revision.isCancelled, AppFeature.screenshot.isAvailable,
+                      AppFeature.screenOCR.isAvailable, !self.outputBlocked else { return }
+                self.textWords = self.hasMasks ? [] : merged.words
+                let runs = merged.runs.map { $0 + (self.carriedRuns[ObjectIdentifier(image)] ?? []) }
+                if self.hasMasks, runs != self.textRuns { self.invalidateRecognition?() }
+                self.textRuns = runs
             }
         }
     }
@@ -587,14 +602,16 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     /// the copy or open action in the toolbar. Re-run whenever the base image
     /// changes (crop, undo) so a cropped out code stops being offered.
     func recognizeQRCodes() {
-        guard !hasMasks, !outputBlocked, AppFeature.screenOCR.isAvailable else { return }
+        guard !hasMasks, !outputBlocked, AppFeature.screenshot.isAvailable, AppFeature.screenOCR.isAvailable else { return }
+        let revision = output.revision
         let image = baseImage
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let current = self, image === current.baseImage else { return }
+            guard !revision.isCancelled else { return }
             let reading = BarcodeDetector.read(image)
             DispatchQueue.main.async { [weak self] in
-                guard let self, image === self.baseImage else { return }
-                guard !self.hasMasks, !self.outputBlocked, AppFeature.screenOCR.isAvailable else { return }
+                guard let self, !revision.isCancelled, AppFeature.screenshot.isAvailable,
+                      AppFeature.screenOCR.isAvailable, !self.outputBlocked else { return }
+                guard !self.hasMasks else { return }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     self.qrReading = reading
                 }
@@ -674,8 +691,6 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
         cropDraft = nil
         pruneCarriedRuns()
         ensureBlurSamplesForAnnotations()
-        recognizeText()
-        recognizeQRCodes()
         return true
     }
 
@@ -722,14 +737,14 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     }
 
     func undo() {
-        guard let last = undoStack.popLast() else { return }
+        guard !outputBlocked, let last = undoStack.popLast() else { return }
         redoStack.append((baseImage, annotations))
         trimHistory(afterUndo: true)
         restore(last)
     }
 
     func redo() {
-        guard let next = redoStack.popLast() else { return }
+        guard !outputBlocked, let next = redoStack.popLast() else { return }
         undoStack.append((baseImage, annotations))
         trimHistory(afterUndo: false)
         restore(next)
@@ -751,8 +766,6 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             // of themselves until this one is read.
             textRuns = nil
             clearTextSelection()
-            recognizeText()
-            recognizeQRCodes()
         }
         annotations = state.annotations
         ensureBlurSamplesForAnnotations()
@@ -1462,13 +1475,6 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
         pixelated = [:]
         softBlurred = [:]
         clearTextSelection()
-        let croppedBounds = CGRect(origin: .zero, size: CGSize(width: cropped.width,
-                                                               height: cropped.height))
-        textWords = textWords.compactMap { word in
-            let moved = word.rect.offsetBy(dx: -cropRect.minX, dy: -cropRect.minY)
-            guard moved.intersects(croppedBounds) else { return nil }
-            return ScreenshotSupport.RecognizedWord(text: word.text, rect: moved, line: word.line)
-        }
         // Moved runs still cover the cropped capture's text, including what
         // the words alone miss, and stay once it is read again. If the old
         // one was never read, text only areas keep waiting for recognition.
@@ -1491,14 +1497,24 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
         cropDraft = nil
         selectedID = nil
         tool = .select
-        recognizeText()
-        recognizeQRCodes()
     }
 
     // MARK: - Output
 
     func exportImage(withBackdrop: Bool = true, native: Bool = false) -> ScreenshotRenderer.Export? {
-        guard !outputBlocked, draftID == nil else { return nil }
+        guard allowsSecondaryOutput else { return nil }
+        return renderImage(withBackdrop: withBackdrop, native: native)
+    }
+
+    fileprivate var incomplete: Bool {
+        outputBlocked || draftID != nil || cropDraft != nil || expansionDraft != nil || hasPendingTextChanges
+    }
+
+    fileprivate var allowsSecondaryOutput: Bool {
+        output.permits(blocked: incomplete) && AppFeature.screenshot.isAvailable
+    }
+
+    fileprivate func renderImage(withBackdrop: Bool = true, native: Bool = false) -> ScreenshotRenderer.Export? {
         ensureBlurSamplesForAnnotations()
         let downscale = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotDownscale)
         return ScreenshotRenderer.renderExport(
@@ -1551,7 +1567,15 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
 /// Hosts one editor window per capture and owns everything with a side
 /// effect: clipboard, files, pins, text recognition and the close-confirm.
 final class ScreenshotEditorController: NSObject, NSWindowDelegate {
-    var onConfirm: ((CGImage, CGFloat) -> Bool)?
+    var onOutputCancel: (() -> Void)?
+    var onConfirm: ((CGImage, CGFloat) -> Bool)? {
+        didSet {
+            model.output.requiresConfirmation = onConfirm != nil
+            if onConfirm != nil { model.revise() }
+        }
+    }
+    private let recognitionOwner = UUID()
+    private var presentedQR = false
     weak var sourcePin: ScreenshotPinWindow?
     private let captureOrigin: ScreenshotRefreshOrigin?
     // Undo can restore an earlier capture. Do not retain its pixels past the undo budget
@@ -1584,7 +1608,16 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         sourceFormat = capture.sourceFormat
         super.init()
         if captureOrigin != nil { sourceFrames.add(capture.image) }
-        model.invalidateRecognition = { MainActor.assumeIsolated { ScreenshotRecognition.shared.cancel() } }
+        model.invalidateRecognition = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                ScreenshotRecognition.shared.cancel(owner: self.recognitionOwner)
+                if self.presentedQR {
+                    self.presentedQR = false
+                    QRResultController.shared.close()
+                }
+            }
+        }
     }
 
     func show() {
@@ -1629,8 +1662,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         // Let the window appear before starting competing Vision workloads.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.window?.isVisible == true else { return }
-            self.model.recognizeText()
-            self.model.recognizeQRCodes()
+            self.model.revise()
         }
     }
 
@@ -1854,6 +1886,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
             completion(nil)
             return
         }
+        let revision = model.output.revision
         Task { @MainActor [weak self] in
             guard let self else {
                 completion(nil)
@@ -1869,7 +1902,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
             }
             // Rendering may outlive the editor or the feature. Recheck before
             // transmitting the capture, not only when the server answers.
-            guard self.window != nil,
+            guard self.window != nil, !revision.isCancelled, self.model.allowsSecondaryOutput,
                   AppFeature.screenshot.isAvailable,
                   UserDefaults.standard.bool(forKey: DefaultsKey.screenshotSharingEnabled) else {
                 completion(nil)
@@ -1878,7 +1911,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
             do {
                 let record = try await ScreenshotShareService.shared.createLink(
                     pngData: data, duration: duration)
-                guard self.window != nil,
+                guard self.window != nil, !revision.isCancelled, self.model.allowsSecondaryOutput,
                       AppFeature.screenshot.isAvailable,
                       UserDefaults.standard.bool(forKey: DefaultsKey.screenshotSharingEnabled) else {
                     try? await ScreenshotShareService.shared.delete(record)
@@ -2028,12 +2061,14 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     func saveAs() {
         guard let window, let export = model.exportImage(),
               let file = ScreenshotImageFile.encode(export, preferredFormat: sourceFormat) else { return }
+        let revision = model.output.revision
         let panel = NSSavePanel()
         panel.allowedContentTypes = [file.format.contentType]
         panel.nameFieldStringValue = ScreenshotSupport.fileName(
             prefix: strings.fileNamePrefix, date: Date(), fileExtension: file.format.fileExtension)
         panel.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .OK, let url = panel.url else { return }
+            guard let self, !revision.isCancelled, self.model.allowsSecondaryOutput,
+                  response == .OK, let url = panel.url else { return }
             do {
                 try file.data.write(to: url, options: .atomic)
                 self.model.markExported()
@@ -2061,15 +2096,22 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         window?.close()
     }
 
-    /// Pinning snapshots the current export and leaves the editor open.
     func confirm() {
-        guard !confirming, let onConfirm, let export = model.exportImage() else { return }
+        guard !confirming, let onConfirm, AppFeature.screenshot.isAvailable,
+              model.output.permits(blocked: model.incomplete, confirming: true),
+              let export = model.renderImage() else { return }
         confirming = true
-        guard onConfirm(export.image, export.scale) else {
-            confirming = false
+        // The callback can synchronously close the editor. Resolve cancellation
+        // only once its return value is known.
+        let accepted = onConfirm(export.image, export.scale)
+        confirming = false
+        guard accepted else {
+            if model.output.closed { deliverCancellation() }
             NSSound.beep()
             return
         }
+        onOutputCancel = nil
+        model.output.close()
         self.onConfirm = nil
         model.markExported()
         close()
@@ -2077,19 +2119,11 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
 
     @MainActor func recognize(codes: Bool) {
         guard AppFeature.screenOCR.isAvailable, let export = model.exportImage() else { return }
-        ScreenshotRecognition.shared.recognize(image: export.image, codes: codes)
-    }
-
-    func outputOrigin(for image: CGImage, withBackdrop: Bool = true) -> ScreenshotRefreshOrigin? {
-        refreshOrigin?.forOutput(source: model.imageSize,
-            output: CGSize(width: image.width, height: image.height),
-            flattened: !model.annotations.isEmpty || model.showsWatermark || (withBackdrop && model.showsBackdrop))
+        ScreenshotRecognition.shared.recognize(image: export.image, codes: codes, owner: recognitionOwner)
     }
 
     func pin(withBackdrop: Bool = false) {
-        guard let export = model.exportImage(withBackdrop: withBackdrop),
-              ScreenshotPinController.shared.pin(image: export.image, scale: export.scale,
-                  refreshOrigin: outputOrigin(for: export.image, withBackdrop: withBackdrop)) else {
+        guard ScreenshotPinController.shared.pin(editor: self, withBackdrop: withBackdrop) else {
             NSSound.beep()
             return
         }
@@ -2098,7 +2132,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
 
     /// Copies the words selected on the canvas as plain text.
     func copySelectedText() {
-        guard !model.hasMasks, !model.outputBlocked, AppFeature.screenOCR.isAvailable else { return }
+        guard !model.hasMasks, model.allowsSecondaryOutput, AppFeature.screenOCR.isAvailable else { return }
         let text = model.selectedText
         guard !text.isEmpty else { return }
         ScreenTextService.copyAndConfirm(text)
@@ -2107,8 +2141,9 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     /// Shows the detected code's content in the shared result panel; the
     /// editor stays open behind it so the capture can still be worked on.
     func showQRResult() {
-        guard !model.hasMasks, !model.outputBlocked, AppFeature.screenOCR.isAvailable else { return }
+        guard !model.hasMasks, model.allowsSecondaryOutput, AppFeature.screenOCR.isAvailable else { return }
         guard let reading = model.qrReading else { return }
+        presentedQR = true
         QRResultController.shared.show(reading: reading)
     }
 
@@ -2187,6 +2222,8 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         refreshTask?.cancel()
+        model.output.close()
+        model.revise()
         onConfirm = nil
         if let pointerMonitor {
             NSEvent.removeMonitor(pointerMonitor)
@@ -2203,6 +2240,13 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         window?.delegate = nil
         window = nil
         ScreenshotService.shared.editorDidClose(self)
+        if !confirming { deliverCancellation() }
+    }
+
+    private func deliverCancellation() {
+        let cancel = onOutputCancel
+        onOutputCancel = nil
+        cancel?()
     }
 }
 
@@ -2212,7 +2256,7 @@ extension ScreenshotEditorModel {
     }
 
     var hasMasks: Bool { annotations.contains(where: \.protectsPixels) }
-    var outputBlocked: Bool { previousFrame != nil || refreshing }
+    var outputBlocked: Bool { output.closed || previousFrame != nil || refreshing }
 
     func stageFrame(_ image: CGImage) {
         if previousFrame == nil { previousFrame = (baseImage, annotations) }
@@ -2238,9 +2282,8 @@ extension ScreenshotEditorModel {
             restore(previousFrame)
         }
         self.previousFrame = nil
+        revise()
         selectedID = nil
-        recognizeText()
-        recognizeQRCodes()
     }
 
     func nudgeReview(_ dx: CGFloat, _ dy: CGFloat) {

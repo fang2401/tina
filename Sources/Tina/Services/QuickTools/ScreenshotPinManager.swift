@@ -186,12 +186,23 @@ extension ScreenshotPinController {
     }
 
     func export(_ items: [ScreenshotPinWindow]) {
+        let frozen = items.map { ($0, $0.movie, $0.revision) }
+        for (item, movie, _) in frozen {
+            movie?.freeze()
+            item.schedule()
+        }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         let token = generation
         panel.begin { response in
-            guard response == .OK, let folder = panel.url, token == self.generation,
+            defer {
+                for (item, movie, _) in frozen {
+                    movie?.thaw()
+                    item.schedule()
+                }
+            }
+            guard !self.locked, response == .OK, let folder = panel.url, token == self.generation,
                 AppFeature.screenshot.isAvailable
             else { return }
             var failed = [ScreenshotPinWindow]()
@@ -201,8 +212,8 @@ extension ScreenshotPinController {
                 defaults.string(forKey: DefaultsKey.screenshotFileNamePattern)?.trimmingCharacters(
                     in: .whitespacesAndNewlines) ?? ""
             let numbered = ScreenshotSupport.fileNamePatternUsesNumber(pattern)
-            for item in items {
-                guard self.pins.contains(item) else {
+            for (item, _, revision) in frozen {
+                guard self.pins.contains(item), item.revision == revision, !item.editing else {
                     rows.append("– " + item.label)
                     continue
                 }

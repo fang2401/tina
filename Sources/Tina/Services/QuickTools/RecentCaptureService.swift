@@ -24,6 +24,15 @@ final class RecentCaptureService: ObservableObject {
     private let thumbnailCache = NSCache<NSString, NSImage>()
     private lazy var store = RecentCaptureStore(directoryURL: root)
     private var clearGeneration = 0
+    private var screenshotGeneration = 0
+
+    func invalidatePendingScreenshots() {
+        generationLock.withLock { screenshotGeneration &+= 1 }
+    }
+
+    private func currentScreenshotGeneration() -> Int {
+        generationLock.withLock { screenshotGeneration }
+    }
     private var panel: NSPanel?
     private var panelKeyMonitor: Any?
     private var panelLocalClickMonitor: Any?
@@ -219,8 +228,9 @@ final class RecentCaptureService: ObservableObject {
     }
 
     func recordScreenshot(_ capture: ScreenshotSelectionController.Capture,
+                          isCurrent: (() -> Bool)? = nil,
                           completion: ((Bool) -> Void)? = nil) {
-        let generation = currentClearGeneration()
+        let generation = currentScreenshotGeneration()
         let id = UUID()
         let screenshotName = "\(id.uuidString).png"
         let thumbnailName = "\(id.uuidString)-thumbnail.png"
@@ -247,13 +257,19 @@ final class RecentCaptureService: ObservableObject {
                     DispatchQueue.main.async { completion(result) }
                 }
             }
-            guard let self, let root = self.root, self.currentClearGeneration() == generation else { return }
+            guard let self, let root = self.root, self.currentScreenshotGeneration() == generation else { return }
+            func valid() -> Bool {
+                guard self.currentScreenshotGeneration() == generation else { return false }
+                guard let isCurrent else { return true }
+                return DispatchQueue.main.sync(execute: isCurrent)
+            }
             guard self.store.loadIfNeeded() else { return }
             do {
                 guard let full = ScreenshotRenderer.pngData(from: image, scale: scale),
                       let smallImage = Self.thumbnail(from: image),
                       let small = ScreenshotRenderer.pngData(from: smallImage, scale: 1)
                 else { return }
+                guard valid() else { return }
                 try RecentCaptureStore.write(full, to: root.appendingPathComponent(screenshotName))
                 do {
                     try RecentCaptureStore.write(small, to: root.appendingPathComponent(thumbnailName))
@@ -262,7 +278,7 @@ final class RecentCaptureService: ObservableObject {
                     try? self.manager.removeItem(at: root.appendingPathComponent(thumbnailName))
                     throw error
                 }
-                guard self.currentClearGeneration() == generation else {
+                guard valid() else {
                     try? self.manager.removeItem(at: root.appendingPathComponent(screenshotName))
                     try? self.manager.removeItem(at: root.appendingPathComponent(thumbnailName))
                     return
@@ -346,6 +362,7 @@ final class RecentCaptureService: ObservableObject {
 
     func clear() {
         generationLock.lock()
+        screenshotGeneration &+= 1
         clearGeneration &+= 1
         generationLock.unlock()
         queue.async { [weak self] in
@@ -387,7 +404,7 @@ final class RecentCaptureService: ObservableObject {
 
     func restoreScreenshot(_ entry: RecentCaptureEntry, pin: Bool = false) {
         guard AppFeature.screenshot.isAvailable else { return }
-        let generation = currentClearGeneration()
+        let generation = currentScreenshotGeneration()
         if pin { hideHistoryWindow() }
         queue.async { [weak self] in
             guard let self, let capture = self.loadScreenshot(entry) else {
@@ -400,7 +417,7 @@ final class RecentCaptureService: ObservableObject {
             DispatchQueue.main.async {
                 appDelegate()?.closePopover()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    guard AppFeature.screenshot.isAvailable, self.currentClearGeneration() == generation else { return }
+                    guard AppFeature.screenshot.isAvailable, self.currentScreenshotGeneration() == generation else { return }
                     if pin {
                         ScreenshotWorkspaceAction.pin(.init(image: capture.image, scale: capture.scale))
                     } else {

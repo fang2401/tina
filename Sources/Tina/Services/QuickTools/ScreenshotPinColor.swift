@@ -38,7 +38,8 @@ struct ScreenshotPinColor {
         let bytes = [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
         let hex = bytes.map { String(format: uppercase ? "%02X" : "%02x", $0) }.joined()
         return [prefix + hex, "RGB(\(bytes.map(String.init).joined(separator: ", ")))",
-                String(format: "HSV(%.0f°, %.0f%%, %.0f%%)", (color.hueComponent * 360).rounded().truncatingRemainder(dividingBy: 360),
+                String(format: "HSV(%.0f°, %.0f%%, %.0f%%)", locale: Locale(identifier: "en_US_POSIX"),
+                       (color.hueComponent * 360).rounded().truncatingRemainder(dividingBy: 360),
                        color.saturationComponent * 100, color.brightnessComponent * 100)]
     }
 

@@ -27,6 +27,12 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
         return source != "clipboard" && source != "last"
     }
 
+    func requiresEditor(overrideEdit: Bool) -> Bool {
+        overrideEdit || destinations.contains("edit")
+    }
+
+    var finalOutputs: Set<String> { destinations.subtracting(["edit"]) }
+
     var allowsMultipleFiles: Bool {
         source == "file" && destinations.isDisjoint(with: ["copy", "ocr"])
     }
@@ -124,6 +130,11 @@ struct ScreenshotPresetTask: Encodable {
         }
     }
 
+    mutating func record(_ key: String, success: Bool) {
+        guard state == "running", results[key] == "pending" else { return }
+        results[key] = success ? "success" : "failed"
+    }
+
     var failedDestinations: Set<String> {
         Set(results.compactMap { $0.value == "failed" ? $0.key : nil })
     }
@@ -149,5 +160,37 @@ struct ScreenshotTriggerRegion: Codable {
         !display.isEmpty && rect.size.width >= 1 && rect.size.height >= 1
             && [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height].allSatisfy { $0.isFinite }
             && frame.contains(rect)
+    }
+}
+
+/// Only stored in local grants. Resolve existing ancestors even when a dated
+/// output directory has not yet been created.
+struct ScreenshotPresetSaveBinding: Encodable, Equatable {
+    let folder: String
+    let subfolder: String
+    let resolvedBase: String
+    let resolvedDestination: String
+
+    init?(folder: String, subfolder: String, expanded: String) {
+        let fm = FileManager.default
+        let base = folder.isEmpty
+            ? fm.urls(for: .desktopDirectory, in: .userDomainMask).first ?? fm.homeDirectoryForCurrentUser
+            : URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
+        var directory: ObjCBool = false
+        guard fm.fileExists(atPath: base.path, isDirectory: &directory), directory.boolValue else { return nil }
+        self.folder = folder
+        self.subfolder = subfolder
+        resolvedBase = base.resolvingSymlinksInPath().path
+        var destination = URL(fileURLWithPath: resolvedBase)
+        for part in expanded.split(separator: "/") {
+            destination.appendPathComponent(String(part))
+            if fm.fileExists(atPath: destination.path, isDirectory: &directory) {
+                guard directory.boolValue else { return nil }
+                destination = destination.resolvingSymlinksInPath()
+            } else if (try? fm.destinationOfSymbolicLink(atPath: destination.path)) != nil {
+                return nil
+            }
+        }
+        resolvedDestination = destination.path
     }
 }

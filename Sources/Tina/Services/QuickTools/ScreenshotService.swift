@@ -190,6 +190,7 @@ final class ScreenshotService: ObservableObject {
     /// all leave the screen.
     private func teardownSurfaces() {
         outputGeneration &+= 1
+        RecentCaptureService.shared.invalidatePendingScreenshots()
         ScreenshotAutomation.shared.stop()
         cancelPresetWork()
         ScreenshotWhiteboard.shared.stop()
@@ -261,6 +262,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     func receiveUnifiedCapture(_ capture: ScreenshotSelectionController.Capture) {
+        guard AppFeature.screenshot.isAvailable else { return }
         route(capture)
     }
 
@@ -360,6 +362,10 @@ final class ScreenshotService: ObservableObject {
             self.scrollingRegionGuide.hide()
             QuickToolHUD.dismissScrollingCapture()
             self.presetScrolling = false
+            guard !Task.isCancelled, CGPreflightScreenCaptureAccess(), AppFeature.screenshot.isAvailable else {
+                completion?(nil)
+                return
+            }
             if let completion {
                 switch result {
                 case .success(let capture), .partial(let capture), .limited(let capture): completion(capture)
@@ -679,7 +685,7 @@ final class ScreenshotService: ObservableObject {
         if presetScrolling { scrollingTask?.cancel() }
     }
 
-    func requestPresetCapture(source: String,
+    func requestPresetCapture(source: String, target: ScreenshotWorkspaceTarget? = nil,
                               completion: @escaping (ScreenshotSelectionController.Capture?) -> Void) {
         guard AppFeature.screenshot.isAvailable, !hasActiveCapture,
               !ScreenshotSelectionController.isSessionOnScreen,
@@ -706,7 +712,7 @@ final class ScreenshotService: ObservableObject {
             selection.begin { [weak self, weak selection] outcome in
                 guard let self, let selection, self.presetSelection === selection else { return }
                 self.presetSelection = nil
-                guard AppFeature.screenshot.isAvailable, Permissions.shared.screenRecording else {
+                guard AppFeature.screenshot.isAvailable, Permissions.shared.screenRecording, CGPreflightScreenCaptureAccess() else {
                     completion(nil)
                     return
                 }
@@ -719,34 +725,22 @@ final class ScreenshotService: ObservableObject {
         case "screen", "window":
             presetTask = Task { @MainActor [weak self] in
                 guard let self, !Task.isCancelled else { return }
-                let capture = await self.capturePresetTarget(window: source == "window", includePointer: pointer)
+                let capture: ScreenshotSelectionController.Capture?
+                if source == "window" {
+                    capture = await target?.capture()
+                } else {
+                    capture = await self.capturePresetDisplay(includePointer: pointer)
+                }
                 guard !Task.isCancelled else { return }
                 self.presetTask = nil
-                completion(Permissions.shared.screenRecording && AppFeature.screenshot.isAvailable ? capture : nil)
+                completion(CGPreflightScreenCaptureAccess() && AppFeature.screenshot.isAvailable ? capture : nil)
             }
         default: completion(nil)
         }
     }
 
     @MainActor
-    private func capturePresetTarget(window: Bool, includePointer: Bool) async -> ScreenshotSelectionController.Capture? {
-        if window {
-            let targets = ScreenshotCaptureEngine.pickableWindows(hideTinaWindows: true,
-                                                                   protectedWindowIDs: protectedWindowIDs)
-            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            guard let target = targets.first(where: { candidate in
-                let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, candidate.id) as? [[String: Any]]
-                guard let pid = info?.first?[kCGWindowOwnerPID as String] as? pid_t,
-                      NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular else { return false }
-                return front == getpid() || front == pid
-            }) else { return nil }
-            let rect = CGRect(x: target.bounds.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - target.bounds.maxY,
-                              width: target.bounds.width, height: target.bounds.height)
-            guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(rect) }),
-                  let output = await ScreenshotCaptureEngine.captureWindow(target.id, scale: screen.backingScaleFactor)
-            else { return nil }
-            return .init(image: output.image, scale: output.scale, anchorRect: rect)
-        }
+    private func capturePresetDisplay(includePointer: Bool) async -> ScreenshotSelectionController.Capture? {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) else { return nil }
         let frame = screen.frame
         let scale = screen.backingScaleFactor
@@ -760,9 +754,11 @@ final class ScreenshotService: ObservableObject {
 
     func performOutputs(_ capture: ScreenshotSelectionController.Capture, destinations: Set<String>,
                         isCurrent: @escaping () -> Bool = { true },
+                        progress: @escaping (String, Bool) -> Void = { _, _ in },
                         completion: @escaping ([String: Bool]) -> Void) {
         var results = Dictionary(uniqueKeysWithValues: destinations.map { ($0, false) })
-        guard !destinations.isSuperset(of: ["copy", "ocr"]), AppFeature.screenshot.isAvailable,
+        guard !destinations.contains("edit"), capture.outputOverride != .edit,
+              !destinations.isSuperset(of: ["copy", "ocr"]), AppFeature.screenshot.isAvailable,
               isCurrent() else { completion(results); return }
         let generation = outputGeneration
         func current() -> Bool {
@@ -770,15 +766,16 @@ final class ScreenshotService: ObservableObject {
         }
         let change = NSPasteboard.general.changeCount
         var saved: URL?
-        for output in ["save", "copy", "pin", "shelf", "saveAs", "print", "edit"]
+        for output in ["save", "copy", "pin", "shelf", "saveAs", "print"]
             where destinations.contains(output) {
             guard current() else { completion(results); return }
+            defer { progress(output, results[output] == true) }
             switch output {
             case "copy":
                 results[output] = NSPasteboard.general.changeCount == change && copyDirect(capture, savedFile: saved)
             case "pin": results[output] = pinCapture(capture)
             case "save":
-                saved = saveDirect(capture)?.url
+                saved = savePreset(capture, current: current)?.url
                 results[output] = saved != nil
             case "shelf":
                 guard AppFeature.shelf.isAvailable, let export = flatten(capture),
@@ -793,15 +790,13 @@ final class ScreenshotService: ObservableObject {
                 let view = NSImageView(image: NSImage(cgImage: export.image, size: .zero))
                 view.frame.size = view.image?.size ?? .zero
                 results[output] = NSPrintOperation(view: view).run()
-            case "edit":
-                openEditor(with: capture)
-                results[output] = true
             default: break
             }
         }
         if destinations.contains("history"), current() {
             let otherResults = results
-            RecentCaptureService.shared.recordScreenshot(capture) { saved in
+            RecentCaptureService.shared.recordScreenshot(capture, isCurrent: current) { saved in
+                progress("history", saved)
                 var final = otherResults
                 final["history"] = saved
                 completion(final)
@@ -824,6 +819,7 @@ final class ScreenshotService: ObservableObject {
                    case .text(let value) = outcome, !value.isEmpty {
                     final["ocr"] = ScreenTextService.copyAndConfirm(value)
                 }
+                progress("ocr", final["ocr"] == true)
                 completion(final)
             }
         }
@@ -1184,6 +1180,35 @@ final class ScreenshotService: ObservableObject {
         }
         QuickToolHUD.show(icon: "camera.viewfinder", message: strings.copiedHUD)
         return true
+    }
+
+    /// Presets must not redirect a missing folder or failed subfolder to Desktop.
+    private func savePreset(_ capture: ScreenshotSelectionController.Capture, current: () -> Bool) -> SaveOutcome? {
+        let defaults = UserDefaults.standard
+        let folder = defaults.string(forKey: DefaultsKey.screenshotSaveFolder) ?? ""
+        let pattern = defaults.string(forKey: DefaultsKey.screenshotSaveSubfolder) ?? ""
+        let expanded = ScreenshotSupport.expandSaveSubfolder(pattern, date: Date())
+        guard let binding = ScreenshotPresetSaveBinding(folder: folder, subfolder: pattern, expanded: expanded),
+              let export = flatten(capture),
+              let bytes = ScreenshotRenderer.pngData(from: export.image, scale: export.scale), current() else { return nil }
+        let directory = URL(fileURLWithPath: binding.resolvedDestination, isDirectory: true)
+        let manager = FileManager.default
+        do {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch { return nil }
+        guard binding == ScreenshotPresetSaveBinding(folder: folder, subfolder: pattern, expanded: expanded),
+              current() else { return nil }
+        let (name, sequence) = Self.fileName(strings: strings, fileExtension: "png")
+        let unique = ScreenshotSupport.uniqueFileName(name) { manager.fileExists(atPath: directory.appendingPathComponent($0).path) }
+        let url = directory.appendingPathComponent(unique)
+        do {
+            try bytes.write(to: url, options: .withoutOverwriting)
+            ScreenshotSupport.markAsScreenCapture(url)
+            return SaveOutcome(url: url, consumedNumber: sequence)
+        } catch {
+            if let sequence { Self.rewindNumberSequence(toReuse: sequence) }
+            return nil
+        }
     }
 
     private func saveDirect(_ capture: ScreenshotSelectionController.Capture) -> SaveOutcome? {

@@ -45,6 +45,9 @@ extension ScreenshotPinWindow {
         }
         menu.pinAction(s.copyButton) { self.copy(self.result) }
         menu.pinAction(s.saveAsButton) { self.save(self.result, scale: self.layout.scale) }
+        menu.pinAction(s.editButton + " · ␣" + (movie == nil ? "" : " · " + pinText(.frame))) {
+            self.edit(inPlace: true)
+        }
         menu.pinAction(s.editButton + (movie == nil ? "" : " · " + pinText(.frame))) { self.edit() }
         if AppFeature.screenOCR.isAvailable {
             for codes in [false, true] {

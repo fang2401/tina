@@ -27,6 +27,16 @@ enum ScreenshotPinWorkspaceTests {
         suite.expect(a.reachable(on: [rect]), "negative screen coordinates work")
         suite.expect(!a.reachable(on: [rect.offsetBy(dx: 90, dy: 0)]), "thin sliver cannot be dragged")
         suite.expect(a.valid, "ordinary layout restores")
+        suite.expect(a.presented(locked: false, visible: true, onActiveSpace: true, screens: [rect]),
+                     "reachable, presented pin succeeds")
+        suite.expect(!a.presented(locked: true, visible: true, onActiveSpace: true, screens: [rect]),
+                     "screen lock rejects a visible window")
+        suite.expect(!a.presented(locked: false, visible: false, onActiveSpace: true, screens: [rect]),
+                     "unpresented window fails")
+        suite.expect(!a.presented(locked: false, visible: true, onActiveSpace: false, screens: [rect]),
+                     "wrong Space fails")
+        suite.expect(!a.presented(locked: false, visible: true, onActiveSpace: true, screens: []),
+                     "disconnected screen fails")
         a.scale = .infinity
         suite.expect(!a.valid, "corrupt scale rejected")
         let anchor = CGPoint(x: 0, y: 35)
@@ -72,6 +82,16 @@ enum ScreenshotPinWorkspaceTests {
         let movie = ScreenshotPinMovie(gif as Data)
         suite.expect(movie?.count == 2 && movie?.frame(1, matching: image) != nil, "on-demand second frame")
         suite.expectClose(movie?.delay ?? -1, 0.25, "source delay")
+        movie?.freeze()
+        movie?.freeze()
+        movie?.thaw()
+        suite.expect(movie?.canAdvance == false && movie?.index == 0, "second save keeps frame frozen")
+        movie?.thaw()
+        suite.expect(movie?.canAdvance == true && movie?.playing == true, "last save releases playback")
+        movie?.playing = false
+        movie?.freeze()
+        movie?.thaw()
+        suite.expect(movie?.playing == false, "save never starts a paused movie")
         movie?.speed = 2
         suite.expectClose(movie?.delay ?? -1, 0.125, "double speed")
         suite.expect(
@@ -91,6 +111,23 @@ enum ScreenshotPinWorkspaceTests {
         let session = ScreenshotPinSession()
         suite.expect(!session.isExpired(at: session.saved.addingTimeInterval(604799)), "session within seven days")
         suite.expect(session.isExpired(at: session.saved.addingTimeInterval(604800)), "expires on day seven")
+        var scoped = session
+        scoped.scope = [4]
+        scoped.groups = [4: "test"]
+        scoped.order = [4]
+        suite.expect(scoped.permitsRestore(at: session.saved, files: 1, approved: true), "scoped approval")
+        suite.expect(!scoped.permitsRestore(at: session.saved, files: 1, approved: false), "decline disables saves")
+        suite.expect(!scoped.permitsRestore(at: session.saved, files: 0, approved: true), "no snapshots disables saves")
+        suite.expect(!scoped.permitsRestore(at: session.saved.addingTimeInterval(604800), files: 1, approved: true),
+                     "expired consent cannot resume")
+        scoped.groups[0] = ""
+        scoped.order.append(0)
+        suite.expect(!scoped.permitsRestore(at: session.saved, files: 1, approved: true),
+                     "injected default group cannot broaden scope")
+        scoped.scope = nil
+        suite.expect(scoped.permitsRestore(at: session.saved, files: 2, approved: true), "explicit all groups")
+        scoped.order = []
+        suite.expect(!scoped.permitsRestore(at: session.saved, files: 1, approved: true), "empty index rejected")
         let snapshot = ScreenshotPinSession.Snapshot(layout: b, png: Data(), soloHidden: false, edited: true)
         do {
             let encoded = try PropertyListEncoder().encode(snapshot)

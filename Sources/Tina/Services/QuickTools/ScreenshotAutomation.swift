@@ -39,7 +39,9 @@ final class ScreenshotAutomation: ObservableObject {
     private var retryExpiry: DispatchWorkItem?
     private var externalTask: UUID?
     private var history: [ScreenshotPresetTask] = []
-    private var timeoutWork: DispatchWorkItem?
+    private var timeoutTimer: Timer?
+    private weak var outputEditor: ScreenshotEditorController?
+    private var clipboardRevision: Int?
     private var deadline = 0.0
     private var files: [URL] = []
     private var fileIndex = 0
@@ -119,8 +121,7 @@ final class ScreenshotAutomation: ObservableObject {
     private struct Grant: Encodable {
         let preset: ScreenshotPreset
         let region: ScreenshotTriggerRegion?
-        let folder: String?
-        let subfolder: String?
+        let save: ScreenshotPresetSaveBinding?
     }
 
     /// Call for successful, fresh region selections only. Never retain the image.
@@ -147,11 +148,16 @@ final class ScreenshotAutomation: ObservableObject {
         // Set encoding has no ordering guarantee. Encode a canonical destination list separately.
         var copy = plan
         copy.destinations = []
-        let grant = Grant(preset: copy, region: local.regions[plan.id],
-                          folder: plan.destinations.contains("save")
-                            ? UserDefaults.standard.string(forKey: DefaultsKey.screenshotSaveFolder) : nil,
-                          subfolder: plan.destinations.contains("save")
-                            ? UserDefaults.standard.string(forKey: DefaultsKey.screenshotSaveSubfolder) : nil)
+        var save: ScreenshotPresetSaveBinding?
+        if plan.destinations.contains("save") {
+            let defaults = UserDefaults.standard
+            let folder = defaults.string(forKey: DefaultsKey.screenshotSaveFolder) ?? ""
+            let pattern = defaults.string(forKey: DefaultsKey.screenshotSaveSubfolder) ?? ""
+            let expanded = ScreenshotSupport.expandSaveSubfolder(pattern, date: Date())
+            save = ScreenshotPresetSaveBinding(folder: folder, subfolder: pattern, expanded: expanded)
+            guard save != nil else { return nil }
+        }
+        let grant = Grant(preset: copy, region: local.regions[plan.id], save: save)
         guard var bytes = try? encoder.encode(grant) else { return nil }
         bytes.append(Data(plan.destinations.sorted().joined(separator: ",").utf8))
         return bytes
@@ -198,7 +204,7 @@ final class ScreenshotAutomation: ObservableObject {
               !external || (local.external && authorized(plan) && capture == nil && region == nil),
               capture != nil || region != nil || ready(plan),
               capture != nil || ScreenshotTrigger.permits(workspace: plan.workspace) else { return false }
-        let target = region ?? (plan.source == "last" ? lastRegion : local.regions[plan.id])
+        let captureRegion = region ?? (plan.source == "last" ? lastRegion : local.regions[plan.id])
         clearRetry()
         if let key = plan.workspace {
             guard region == nil, capture == nil, let action = ScreenshotWorkspaceAction(rawValue: key),
@@ -212,17 +218,24 @@ final class ScreenshotAutomation: ObservableObject {
             if active == job.id { finish("success") }
             return true
         }
+        let windowJob = capture == nil && region == nil && plan.source == "window"
+        let target = windowJob ? ScreenshotWorkspaceTarget.front() : nil
+        guard !windowJob || target != nil else { return false }
+        if capture == nil && region == nil && plan.source == "clipboard" {
+            clipboardRevision = NSPasteboard.general.changeCount
+        }
         panel?.orderOut(nil)
         let job = ScreenshotPresetTask(plan)
         active = job.id
         externalTask = external ? job.id : nil
         latest = job
         deadline = ProcessInfo.processInfo.systemUptime + timeout
-        let expire = DispatchWorkItem { [weak self] in
+        let expire = Timer(timeInterval: timeout, repeats: false) { [weak self] _ in
             if self?.active == job.id { self?.finish("timeout") }
         }
-        timeoutWork = expire
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: expire)
+        timeoutTimer = expire
+        RunLoop.main.add(expire, forMode: .common)
+        RunLoop.main.add(expire, forMode: .modalPanel)
         DispatchQueue.main.asyncAfter(deadline: .now() + (capture == nil ? plan.delay : 0)) { [weak self] in
             guard let self, self.check(job.id, plan) else { return }
             if let capture { self.deliver(capture, job.id, plan); return }
@@ -236,7 +249,8 @@ final class ScreenshotAutomation: ObservableObject {
                     return
                 }
                 self.captureWork = Task { @MainActor in
-                    guard let image = await ScreenshotTriggerRegion.capture(target, all: region == nil && plan.source == "all")
+                    guard self.check(job.id, plan) else { return }
+                    guard let image = await ScreenshotTriggerRegion.capture(captureRegion, all: region == nil && plan.source == "all")
                     else {
                         if self.active == job.id { self.finish("failed") }
                         return
@@ -247,7 +261,7 @@ final class ScreenshotAutomation: ObservableObject {
                     self.deliver(image, job.id, plan)
                 }
             } else {
-                ScreenshotService.shared.requestPresetCapture(source: plan.source) { image in
+                ScreenshotService.shared.requestPresetCapture(source: plan.source, target: target) { image in
                     guard self.check(job.id, plan) else { return }
                     guard let image else {
                         self.finish(Permissions.shared.screenRecording ? "cancelled" : "denied")
@@ -264,6 +278,10 @@ final class ScreenshotAutomation: ObservableObject {
     private func check(_ id: UUID, _ plan: ScreenshotPreset) -> Bool {
         guard active == id else { return false }
         guard ProcessInfo.processInfo.systemUptime < deadline else { finish("timeout"); return false }
+        if let clipboardRevision, NSPasteboard.general.changeCount != clipboardRevision {
+            finish("denied")
+            return false
+        }
         guard running, AppFeature.screenshot.isAvailable, !ScreenshotTrigger.locked,
               externalTask == nil || (local.external && authorized(plan)) else { finish("denied"); return false }
         return true
@@ -287,23 +305,52 @@ final class ScreenshotAutomation: ObservableObject {
             alert = nil
             guard response == .alertFirstButtonReturn else { finish("cancelled"); return }
         }
-        // OCR can finish much later. Record the synchronous batch first so
-        // a timeout during recognition preserves the output already delivered.
-        let first = plan.destinations.subtracting(["ocr"])
-        output(image, id, plan, keys: first.isEmpty ? ["ocr"] : first)
+        guard plan.requiresEditor(overrideEdit: image.outputOverride == .edit) else {
+            dispatchApproved(image, id, plan)
+            return
+        }
+        guard let editor = ScreenshotService.shared.editForOutput(
+            image: image.image, scale: image.scale, refreshOrigin: image.refreshOrigin,
+            onConfirm: { [weak self] flattened, scale in
+                guard let self, self.check(id, plan), let editor = self.outputEditor else { return false }
+                editor.onOutputCancel = nil
+                self.outputEditor = nil
+                self.latest?.record(self.resultPrefix + "edit", success: true)
+                let approved = Capture(image: flattened, scale: scale, anchorRect: .zero)
+                self.dispatchApproved(approved, id, plan)
+                return true
+            }) else { finish("failed"); return }
+        outputEditor = editor
+        editor.onOutputCancel = { [weak self] in
+            guard let self, self.active == id else { return }
+            self.outputEditor = nil
+            self.finish("cancelled")
+        }
+    }
+
+    private func dispatchApproved(_ image: Capture, _ id: UUID, _ plan: ScreenshotPreset) {
+        guard check(id, plan) else { return }
+        // From here a copy destination may itself advance the pasteboard.
+        clipboardRevision = nil
+        let first = plan.finalOutputs.subtracting(["ocr"])
+        output(image, id, plan, keys: first.isEmpty ? plan.finalOutputs : first)
     }
 
     private func output(_ image: Capture, _ id: UUID, _ plan: ScreenshotPreset, keys: Set<String>) {
+        let prefix = resultPrefix
+        var completed = false
         ScreenshotService.shared.performOutputs(image, destinations: keys,
-            isCurrent: { [weak self] in
-                guard let self else { return false }
-                return self.active == id && ProcessInfo.processInfo.systemUptime < self.deadline
+            isCurrent: { [weak self] in !completed && self?.check(id, plan) == true },
+            progress: { [weak self] key, success in
+                guard let self, !completed, self.active == id, keys.contains(key) else { return }
+                self.latest?.record(prefix + key, success: success)
+                _ = self.check(id, plan)
             }) { results in
-            guard self.active == id else { return }
+            guard !completed, self.check(id, plan), prefix == self.resultPrefix else { return }
+            completed = true
             for key in keys {
-                self.latest?.results[self.resultPrefix + key] = results[key] == true ? "success" : "failed"
+                self.latest?.record(prefix + key, success: results[key] == true)
             }
-            guard self.check(id, plan) else { return }
             if self.latest?.results[self.resultPrefix + "ocr"] == "pending" {
                 self.output(image, id, plan, keys: ["ocr"])
                 return
@@ -384,7 +431,7 @@ final class ScreenshotAutomation: ObservableObject {
         var text = field.stringValue
         if plan.source == "clipboard" {
             let board = NSPasteboard.general
-            let count = board.changeCount
+            guard let count = clipboardRevision, board.changeCount == count else { finish("denied"); return }
             guard let types = board.types, ScreenshotPinInput.permits(types.map(\.rawValue)),
                   let items = board.pasteboardItems, items.count == 1, let item = items.first,
                   ScreenshotPinInput.permits(item.types.map(\.rawValue)),
@@ -451,6 +498,7 @@ final class ScreenshotAutomation: ObservableObject {
     private func decode(_ input: ScreenshotImageImport?, id: UUID, plan: ScreenshotPreset) {
         guard let input else { finish("failed"); return }
         captureWork = Task { @MainActor in
+            guard check(id, plan) else { return }
             let result = await Task.detached(priority: .userInitiated) { input.decode() }.value
             guard check(id, plan) else { return }
             guard let result else { finish("failed"); return }
@@ -470,8 +518,12 @@ final class ScreenshotAutomation: ObservableObject {
         }
         picker?.cancel(nil)
         picker = nil
-        timeoutWork?.cancel()
-        timeoutWork = nil
+        timeoutTimer?.invalidate()
+        timeoutTimer = nil
+        clipboardRevision = nil
+        outputEditor?.onOutputCancel = nil
+        outputEditor?.discardAndClose()
+        outputEditor = nil
         captureWork?.cancel()
         captureWork = nil
         if let alert {

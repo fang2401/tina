@@ -190,7 +190,7 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate, @u
 
     func start(frameRate: Int,
                capturesSystemAudio: Bool,
-               excludedWindowNumbers: [Int]) async -> RecorderFailure? {
+               isolation: RecorderWindowIsolation) async -> RecorderFailure? {
         guard startGate.begin() else { return .streamFailed }
         var started = false
         defer {
@@ -246,7 +246,7 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate, @u
             if let failure = await engine.start(region: region,
                                                 frameRate: frameRate,
                                                 capturesSystemAudio: capturesSystemAudio,
-                                                excludedWindowNumbers: excludedWindowNumbers,
+                                                isolation: isolation,
                                                 willStartCapture: { [writerQueue, writer] time in
                                                     writerQueue.sync { writer.beginSession(at: time) }
                                                 },
@@ -882,9 +882,6 @@ final class ScreenRecorderService: ObservableObject {
         self.session = session
 
         if let region, session.capturesKeystrokes {
-            // Created with the capture chrome rather than on the first press:
-            // the filter can only leave out windows that already exist, and a
-            // row that appeared later would land in the video twice.
             let overlay = RecorderKeystrokeOverlay()
             overlay.prepare(on: NSScreen.screens.first { $0.displayID == region.displayID },
                             region: region,
@@ -905,10 +902,6 @@ final class ScreenRecorderService: ObservableObject {
             }
         }
 
-        // The indicator goes up BEFORE the stream is asked to start, because
-        // the capture filter names the windows it leaves out and can only name
-        // the ones that already exist. Everything else this app shows stays in
-        // the picture.
         let indicator = indicator ?? RecorderIndicator(
             onPause: { [weak self] in self?.togglePause() },
             onStop: { [weak self] in self?.stop() })
@@ -936,20 +929,21 @@ final class ScreenRecorderService: ObservableObject {
             }
             guard self.session === session, !self.isFinishing,
                   self.pendingStartIsAuthorized(generation) else { return }
-            var chrome = Set(ScreenshotService.shared
+            var protected = ScreenshotService.shared
                 .protectedWindowIDsForCapture(honoursVisibilityPreference: false)
-                .map(Int.init))
-            if let ink { chrome.remove(Int(ink)) }
-            chrome.formUnion(whiteboard.recordingExclusions(consent: ink).map(Int.init))
-            chrome.formUnion(indicator.excludedWindowNumbers)
+            if let ink { protected.remove(ink) }
+            protected.formUnion(whiteboard.recordingExclusions(consent: ink))
+            protected.formUnion(indicator.excludedWindowNumbers.compactMap { CGWindowID(exactly: $0) })
             if let overlay = self.keyOverlay {
-                chrome.formUnion(overlay.excludedWindowNumbers)
+                protected.formUnion(overlay.excludedWindowNumbers.compactMap { CGWindowID(exactly: $0) })
             }
-            if let number = cameraBubble?.windowNumber { chrome.insert(number) }
-            if let number = QuickToolHUD.currentWindowNumber { chrome.insert(number) }
+            for case let number? in [cameraBubble?.windowNumber, QuickToolHUD.currentWindowNumber] {
+                if let id = CGWindowID(exactly: number) { protected.insert(id) }
+            }
+            let isolation = RecorderWindowIsolation(consentedInk: ink, protectedIDs: protected)
             let failure = await session.start(frameRate: frameRate,
                                               capturesSystemAudio: capturesSystemAudio,
-                                              excludedWindowNumbers: Array(chrome))
+                                              isolation: isolation)
             guard self.session === session, !self.isFinishing,
                   self.pendingStartIsAuthorized(generation) else { return }
             if let failure {

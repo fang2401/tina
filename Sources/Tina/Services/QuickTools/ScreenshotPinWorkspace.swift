@@ -35,6 +35,10 @@ struct ScreenshotPinLayout: Codable {
         }
     }
 
+    func presented(locked: Bool, visible: Bool, onActiveSpace: Bool, screens: [CGRect]) -> Bool {
+        !locked && visible && onActiveSpace && valid && reachable(on: screens)
+    }
+
     static func zoom(_ rect: CGRect, by factor: CGFloat, around point: CGPoint) -> CGRect {
         let size = CGSize(width: rect.width * factor, height: rect.height * factor)
         guard factor > 0, max(size.width, size.height) <= 65536, min(size.width, size.height) >= 1 else {
@@ -125,6 +129,11 @@ final class ScreenshotPinMovie {
         guard (2...10000).contains(count) else { return nil }
     }
 
+    private var holds = 0
+    var canAdvance: Bool { holds == 0 }
+    func freeze() { holds += 1 }
+    func thaw() { holds = max(0, holds - 1) }
+
     var delay: TimeInterval {
         let info = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
         let gif = info?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
@@ -158,6 +167,11 @@ struct ScreenshotPinSession: Codable {
     static let limit = 512 * 1024 * 1024
     func isExpired(at date: Date) -> Bool {
         date.timeIntervalSince(saved) >= Double(days) * 86400
+    }
+
+    func permitsRestore(at date: Date, files: Int, approved: Bool) -> Bool {
+        approved && files > 0 && !isExpired(at: date) && !order.isEmpty
+            && order.allSatisfy { groups[$0] != nil && (scope?.contains($0) ?? true) }
     }
 
     struct Snapshot: Codable {

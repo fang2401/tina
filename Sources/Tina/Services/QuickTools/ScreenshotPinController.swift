@@ -18,6 +18,7 @@ final class ScreenshotPinController: NSObject {
     var thumbnail: CGFloat = 120
     var shortSide = false
     var locked = false
+    var persistenceEnabled = false
     var restored = false
     var session = ScreenshotPinSession()
     var generation = UUID()
@@ -31,7 +32,11 @@ final class ScreenshotPinController: NSObject {
     private override init() { super.init() }
 
     var protectedWindowIDs: Set<CGWindowID> {
-        Set(pins.compactMap { $0.isVisible && $0.windowNumber > 0 ? CGWindowID($0.windowNumber) : nil })
+        var ids = Set(pins.compactMap { $0.isVisible && $0.windowNumber > 0 ? CGWindowID($0.windowNumber) : nil })
+        for pin in pins {
+            if let editor = pin.editor { ids.formUnion(editor.protectedWindowIDs) }
+        }
+        return ids
     }
 
     func watch() {
@@ -62,10 +67,25 @@ final class ScreenshotPinController: NSObject {
         pin(input: ScreenshotPinInput(image: image, scale: scale), refreshOrigin: refreshOrigin)
     }
 
-    @discardableResult func pin(input: ScreenshotPinInput, refreshOrigin: ScreenshotRefreshOrigin? = nil) -> Bool {
+    // Standalone editors can pass the document alongside their guarded export.
+    func pin(editor: ScreenshotEditorController, withBackdrop: Bool) -> Bool {
+        guard !locked, AppFeature.screenshot.isAvailable,
+            let export = editor.model.exportImage(withBackdrop: withBackdrop),
+            let document = PinDocument(editor.model, withBackdrop: withBackdrop)
+        else { return false }
+        return pin(input: ScreenshotPinInput(image: export.image, scale: export.scale),
+                   refreshOrigin: editor.refreshOrigin, document: document)
+    }
+
+    @discardableResult func pin(input: ScreenshotPinInput, refreshOrigin: ScreenshotRefreshOrigin? = nil,
+                                document: PinDocument? = nil) -> Bool {
         guard AppFeature.screenshot.isAvailable else { return false }
         watch()
-        guard let image = prepare(input) else { return false }
+        guard !locked, !NSScreen.screens.isEmpty, let image = prepare(input) else { return false }
+        if let document, !fits(document.pixels + [image], replacing: nil) {
+            pinWarning(pinText(.memory))
+            return false
+        }
         let screen = NSScreen.pointerVisibleFrame
         let size = CGSize(width: CGFloat(image.width) / input.scale, height: CGFloat(image.height) / input.scale)
         let ratio = min(1, screen.width * 0.65 / size.width, screen.height * 0.65 / size.height)
@@ -73,17 +93,30 @@ final class ScreenshotPinController: NSObject {
         var rect = CGRect(
             origin: .zero, size: CGSize(width: max(1, size.width * ratio), height: max(1, size.height * ratio)))
         rect.origin = CGPoint(x: screen.midX - rect.midX + offset, y: screen.midY - rect.midY - offset)
-        add(input, image, ScreenshotPinLayout(group: active, rect: rect, scale: input.scale), refreshOrigin: refreshOrigin)
+        let pin = add(input, image, ScreenshotPinLayout(group: active, rect: rect, scale: input.scale), refreshOrigin: refreshOrigin)
+        pin.document = document
+        pin.edited = document != nil
         refresh()
+        guard pins.contains(pin), AppFeature.screenshot.isAvailable, pin.windowNumber > 0,
+            pin.layout.presented(locked: locked, visible: pin.isVisible, onActiveSpace: pin.isOnActiveSpace,
+                                 screens: NSScreen.screens.map(\.visibleFrame))
+        else {
+            pin.apply(false)
+            pins.removeAll { $0 === pin }
+            solo?.remove(pin.id)
+            refresh()
+            return false
+        }
         return true
     }
 
-    func add(_ input: ScreenshotPinInput, _ image: CGImage, _ layout: ScreenshotPinLayout, refreshOrigin: ScreenshotRefreshOrigin? = nil) {
+    @discardableResult func add(_ input: ScreenshotPinInput, _ image: CGImage, _ layout: ScreenshotPinLayout, refreshOrigin: ScreenshotRefreshOrigin? = nil) -> ScreenshotPinWindow {
         serial += 1
         let pin = ScreenshotPinWindow(input, image, layout, serial)
         pin.refreshOrigin = refreshOrigin
         pins.append(pin)
         solo?.insert(pin.id)
+        return pin
     }
 
     func prepare(_ input: ScreenshotPinInput, replacing pin: ScreenshotPinWindow? = nil) -> CGImage? {
@@ -112,7 +145,7 @@ final class ScreenshotPinController: NSObject {
     }
 
     var visible: [ScreenshotPinWindow] { pins.filter { $0.layout.visible(id: $0.id, active: active, solo: solo) } }
-    var chosen: [ScreenshotPinWindow] { visible.filter { selected.contains($0.id) } }
+    var chosen: [ScreenshotPinWindow] { visible.filter { !$0.editing && selected.contains($0.id) } }
     var canUndo: Bool { !closed.isEmpty }
 
     @objc func refresh() {
@@ -155,7 +188,7 @@ final class ScreenshotPinController: NSObject {
 
     private func escape(_ event: NSEvent) {
         guard event.modifierFlags.contains(.option) else { return }
-        for pin in pins where pin.isVisible && pin.isOnActiveSpace && pin.frame.contains(NSEvent.mouseLocation) {
+        for pin in pins where !pin.editing && pin.isVisible && pin.isOnActiveSpace && pin.frame.contains(NSEvent.mouseLocation) {
             pin.layout.through = false
         }
         refresh()
@@ -192,16 +225,18 @@ final class ScreenshotPinController: NSObject {
             unlockAll()
             return
         }
+        guard !pin.editing else { return }
         pin.layout.through.toggle()
         refresh()
     }
 
     func unlockAll() {
-        pins.forEach { $0.layout.through = false }
+        pins.filter { !$0.editing }.forEach { $0.layout.through = false }
         refresh()
     }
 
     func toggleVisibility() {
+        guard !pins.contains(where: \.editing) else { return }
         let restore = pins.contains { $0.layout.suspended }
         for pin in restore ? pins : visible { pin.layout.suspended = !restore }
         refresh()
@@ -213,7 +248,7 @@ final class ScreenshotPinController: NSObject {
         if destroy || batch || targets.count > 1 {
             guard pinPrompt("\(label) · \(scope) × \(targets.count)", accept: label) != nil else { return }
         }
-        guard targets.allSatisfy({ pins.contains($0) }) else { return }
+        guard targets.allSatisfy({ pins.contains($0) && !$0.editing }) else { return }
         for pin in targets {
             pin.apply(false)
             pin.revision = UUID()
@@ -256,12 +291,13 @@ final class ScreenshotPinController: NSObject {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         watching = false
         restored = false
+        persistenceEnabled = false
     }
 
     func showManager() {
         guard AppFeature.screenshot.isAvailable else { return }
         watch()
-        guard !locked else { return }
+        guard !locked, !pins.contains(where: \.editing) else { return }
         let menu = managerMenu()
         manager = menu
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)

@@ -32,6 +32,24 @@ enum ScreenshotAnnotationSafetyTests {
         review.approve(second)
         suite.expect(review.ready, "all covers checked")
         suite.expect(ScreenshotRefreshReview(remaining: []).ready, "unmasked replacement")
+        var output = ScreenshotEditorOutputPolicy()
+        suite.expect(output.permits(blocked: false), "normal editor allows secondary output")
+        suite.expect(!output.permits(blocked: true), "pending review blocks normal editor")
+        output.requiresConfirmation = true
+        for change in ["first mask", "second mask", "move", "crop", "undo", "redo", "remove"] {
+            let pending = output.revision
+            output.revise()
+            suite.expect(pending.isCancelled && !output.revision.isCancelled, "invalidate OCR on " + change)
+            suite.expect(!output.permits(blocked: false), "no secondary output after " + change)
+        }
+        suite.expect(!output.permits(blocked: true, confirming: true), "cannot confirm during refresh")
+        suite.expect(output.permits(blocked: false, confirming: true), "allow explicit confirmation")
+        let pending = output.revision
+        output.close()
+        output.requiresConfirmation = false
+        output.revise()
+        suite.expect(pending.isCancelled && output.revision.isCancelled, "late edits cannot revive closed OCR")
+        suite.expect(!output.permits(blocked: false), "clearing callback on close cannot release output")
         let square = ScreenshotAnnotationStyle.constrained(CGPoint(x: -3, y: 7), from: .zero, square: true)
         suite.expect(square == CGPoint(x: -7, y: 7), "shift square preserves direction")
         let line = ScreenshotAnnotationStyle.constrained(CGPoint(x: 10, y: 1), from: .zero, square: false)

@@ -36,6 +36,8 @@ enum ScreenshotSpotlightEditingTests {
         var polyline = false
         var hideNotes = false
         var outputBlocked = false
+        private var output = ScreenshotEditorOutputPolicy()
+        func revise() { output.revise() }
         var extraSelection = Set<UUID>()
         var groupDrag: [ScreenshotSupport.Annotation] = []
         var selectedID: UUID?

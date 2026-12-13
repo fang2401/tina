@@ -12,6 +12,7 @@ final class ScreenshotTrigger: ObservableObject {
     private var timer: Timer?
     private var visit = ScreenshotTriggerVisit()
     private var tap: CFMachPort?
+    private var tapSource: CFRunLoopSource?
     private var down: CGEvent?
     private var start: CGPoint?
     private var dragDisplay: ScreenshotTriggerRegion?
@@ -63,7 +64,9 @@ final class ScreenshotTrigger: ObservableObject {
         hotkeys.forEach { $0.onPress = nil; $0.unregister() }
         hotkeys.removeAll()
         failures = []
-        if let tap { CFMachPortInvalidate(tap) }
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        MainHandledTap.retire(tap, source: tapSource)
+        tapSource = nil
         tap = nil
         dragFailed = false
         resetDrag()
@@ -117,16 +120,17 @@ final class ScreenshotTrigger: ObservableObject {
     private func installDrag() {
         let events: [CGEventType] = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .keyDown]
         let mask = events.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
-        guard AXIsProcessTrusted(), let port = CGEvent.tapCreate(
+        guard AXIsProcessTrusted(), let port = MainHandledTap.create(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
             eventsOfInterest: mask, callback: { proxy, type, event, data in
-                guard let data else { return .passUnretained(event) }
+                guard let data, let proxy else { return .passUnretained(event) }
                 let trigger = Unmanaged<ScreenshotTrigger>.fromOpaque(data).takeUnretainedValue()
                 return trigger.consume(proxy, type, event) ? nil : .passUnretained(event)
             }, userInfo: Unmanaged.passUnretained(self).toOpaque())
         else { dragFailed = true; return }
         tap = port
-        CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
+        tapSource = CFMachPortCreateRunLoopSource(nil, port, 0)
+        MainHandledTap.serve(tapSource)
         CGEvent.tapEnable(tap: port, enable: true)
     }
 
@@ -173,7 +177,7 @@ final class ScreenshotTrigger: ObservableObject {
         if outline == nil && (hypot(rect.width, rect.height) < 6 ||
             GlobalShortcutModifiers(cgFlags: event.flags).rawValue != config.dragFlags) {
             if type == .leftMouseUp || GlobalShortcutModifiers(cgFlags: event.flags).rawValue != config.dragFlags {
-                down?.tapPostEvent(proxy)
+                if let down { _ = MainHandledTap.post(down, through: proxy) }
                 resetDrag()
                 return false
             }

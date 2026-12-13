@@ -25,6 +25,16 @@ enum ScreenshotAutomationTests {
             suite.expect(plan.valid && plan.localInput, "local input requires review")
         }
         suite.expect(plan.allowsMultipleFiles && plan.permitsGrant, "foreground file selection permits batch save")
+        suite.expect(!plan.requiresEditor(overrideEdit: false) && plan.requiresEditor(overrideEdit: true),
+                     "selection override forces review even without an edit destination")
+        var review = plan
+        review.destinations.insert("edit")
+        suite.expect(review.requiresEditor(overrideEdit: false) && review.finalOutputs == plan.destinations,
+                     "edit gates every output and never runs again as a destination")
+        review.destinations = ["edit"]
+        suite.expect(review.requiresEditor(overrideEdit: true) && review.finalOutputs.isEmpty,
+                     "edit alone cannot implicitly copy or save")
+        testSaveBinding(suite)
         var batch = ScreenshotPresetTask(plan)
         batch.beginBatch(count: 2)
         batch.results["1:save"] = "success"
@@ -85,13 +95,44 @@ enum ScreenshotAutomationTests {
             suite.expect(ScreenshotAutomationCommand(invalid) == nil, "reject malformed command")
         }
         var job = ScreenshotPresetTask(plan)
-        job.results["save"] = "success"
+        job.record("save", success: true)
+        job.record("save", success: false)
+        job.record("copy", success: true)
+        suite.expect(job.results == ["save": "success", "history": "pending"],
+                     "progress records only the first result of a requested destination")
         var partial = job
-        partial.results["history"] = "failed"
+        partial.record("history", success: false)
         suite.expect(partial.failedDestinations == ["history"], "retry only failed destinations")
         job.finish("timeout")
+        job.record("history", success: true)
         job.finish("success")
         suite.expect(job.results == ["save": "success", "history": "timeout"] && job.state == "timeout",
                      "late completion cannot overwrite terminal result")
+    }
+
+    private static func testSaveBinding(_ suite: TestSuite) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let link = root.appendingPathComponent("out")
+        func binding() -> ScreenshotPresetSaveBinding? {
+            ScreenshotPresetSaveBinding(folder: root.path, subfolder: "out/new", expanded: "out/new")
+        }
+        do {
+            try fm.createDirectory(at: root, withIntermediateDirectories: false)
+            defer { try? fm.removeItem(at: root) }
+            for name in ["a", "b"] {
+                try fm.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: false)
+            }
+            try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "a")
+            let original = binding()
+            suite.expect(original != nil && original == binding(), "stable grant with missing dated child")
+            try fm.removeItem(at: link)
+            try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "b")
+            suite.expect(binding() != nil && original != binding(), "retargeted ancestor invalidates grant")
+            try fm.removeItem(at: root.appendingPathComponent("b"))
+            suite.expect(binding() == nil, "dangling directory link cannot receive a grant")
+        } catch {
+            suite.expect(false, "could not prepare local grant fixture")
+        }
     }
 }

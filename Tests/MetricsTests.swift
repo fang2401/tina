@@ -140,6 +140,7 @@ struct MetricsTests {
                 ScreenshotPinWorkspaceTests.run(suite)
                 ScreenshotRegionGeometryTests.run(suite)
                 screenshotRefreshOriginTests(suite)
+                testRecorderWindowIsolation(suite)
                 ScreenshotWhiteboardTests.run(suite)
                 ScreenshotAutomationTests.run(suite)
                 ScreenshotWorkspaceExportTests.run(suite)

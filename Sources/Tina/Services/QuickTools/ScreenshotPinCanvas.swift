@@ -4,7 +4,10 @@
 import AppKit
 
 final class PinCanvas: NSView {
-    var pin: ScreenshotPinWindow? { window as? ScreenshotPinWindow }
+    var pin: ScreenshotPinWindow? {
+        guard let pin = window as? ScreenshotPinWindow, !pin.editing else { return nil }
+        return pin
+    }
     var cropping = false
     private var start = CGPoint.zero
     var sampling = false

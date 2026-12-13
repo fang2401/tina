@@ -10,6 +10,38 @@ extension ScreenshotRegionDisplay {
     }
 }
 
+/// A window selection is bound to its owner before any delay or activation.
+struct ScreenshotWorkspaceTarget {
+    let id: CGWindowID
+    let owner: pid_t
+
+    static func front() -> Self? {
+        guard AppFeature.screenshot.isAvailable, CGPreflightScreenCaptureAccess(),
+              let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid(),
+              NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular,
+              let window = ScreenshotCaptureEngine.pickableWindows(hideTinaWindows: true, protectedWindowIDs: [])
+                .first(where: { ScreenshotPrecisionCapture.owner($0.id) == pid }) else { return nil }
+        return .init(id: window.id, owner: pid)
+    }
+
+    @MainActor
+    func capture(action: ScreenshotDefaultAction? = nil) async -> ScreenshotSelectionController.Capture? {
+        guard !Task.isCancelled, CGPreflightScreenCaptureAccess(), AppFeature.screenshot.isAvailable,
+              ScreenshotPrecisionCapture.owner(id) == owner,
+              let target = ScreenshotCaptureEngine.pickableWindows(hideTinaWindows: true, protectedWindowIDs: [])
+                .first(where: { $0.id == id }) else { return nil }
+        let anchor = CGRect(x: target.bounds.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - target.bounds.maxY,
+                            width: target.bounds.width, height: target.bounds.height)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }),
+              let result = await ScreenshotCaptureEngine.captureWindow(id, scale: screen.backingScaleFactor),
+              let origin = ScreenshotRefreshOrigin.verifiedWindow(id, before: owner,
+                after: ScreenshotPrecisionCapture.owner(id), scale: result.scale),
+              !Task.isCancelled, CGPreflightScreenCaptureAccess(), AppFeature.screenshot.isAvailable else { return nil }
+        return .init(image: result.image, scale: result.scale, anchorRect: anchor,
+                     outputOverride: action, refreshOrigin: origin)
+    }
+}
+
 @MainActor
 enum ScreenshotPrecisionCapture {
     private static var pending: Task<Void, Never>?
@@ -64,25 +96,19 @@ enum ScreenshotPrecisionCapture {
             if !Permissions.shared.screenRecording { Permissions.shared.requestScreenRecording() }
             return
         }
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        guard let target = windows.first(where: { item in
-            guard let pid = owner(item.id), NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular else { return false }
-            return front == getpid() || pid == front
-        }) else { failed(); return }
-        captureWindow(target.id)
+        guard let target = ScreenshotWorkspaceTarget.front() else { failed(); return }
+        capture(target)
     }
 
     static func captureWindow(_ id: CGWindowID, action: ScreenshotDefaultAction? = nil) {
-        guard AppFeature.screenshot.isAvailable, let pid = owner(id) else { return }
+        guard let pid = owner(id) else { failed(); return }
+        capture(ScreenshotWorkspaceTarget(id: id, owner: pid), action: action)
+    }
+
+    private static func capture(_ target: ScreenshotWorkspaceTarget, action: ScreenshotDefaultAction? = nil) {
         run(delay: nil) {
-            guard owner(id) == pid, let target = windows.first(where: { $0.id == id }) else { return [] }
-            let anchor = CGRect(x: target.bounds.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - target.bounds.maxY,
-                                width: target.bounds.width, height: target.bounds.height)
-            guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }),
-                  let result = await ScreenshotCaptureEngine.captureWindow(id, scale: screen.backingScaleFactor),
-                  owner(id) == pid else { return [] }
-            return [.init(image: result.image, scale: result.scale, anchorRect: anchor, outputOverride: action,
-                          refreshOrigin: .verifiedWindow(id, before: pid, after: owner(id), scale: result.scale))]
+            guard let output = await target.capture(action: action) else { return [] }
+            return [output]
         }
     }
 

@@ -8,6 +8,8 @@ import Foundation
 enum ScreenshotShareCompletionTests {
     typealias DispatchQueue = NotchScreenRefreshContract.DispatchQueue
     final class Model {
+        var output = ScreenshotEditorOutputPolicy()
+        var allowsSecondaryOutput: Bool { output.permits(blocked: false) }
         var deletingShare = false
         var sharing = false
         var sharedRecord: ScreenshotShareRecord?

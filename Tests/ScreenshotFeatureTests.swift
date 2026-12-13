@@ -2901,7 +2901,9 @@ enum ScreenshotFeatureTests {
                 && ScreenshotSupport.mergedRecognition([upperBand, middleBand], tiles: mergeTiles).runs == nil,
                "a band recognition could not read keeps text only areas covering all of themselves")
         suite.expect(screenshotEditorSource.contains("ScreenshotSupport.mergedRecognition(reads, tiles: tiles)")
-                && screenshotEditorSource.contains("self.textRuns = merged.runs")
+                && screenshotEditorSource.contains("self.textWords = self.hasMasks ? [] : merged.words")
+                && screenshotEditorSource.contains("let runs = merged.runs.map")
+                && screenshotEditorSource.contains("self.textRuns = runs")
                 && screenshotEditorSource.contains("reads.append(nil)"),
                "the editor publishes the merged words and runs, and marks a band recognition failed on")
         suite.expect(screenshotEditorSource.contains("annotations[index].blurStyle = blurStyle")

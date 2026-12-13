@@ -56,12 +56,12 @@ final class RecorderCaptureEngine: NSObject {
 
     // MARK: - Lifecycle
 
-    /// Builds the filter and starts the stream. Existing ordinary Tina
-    /// windows remain recordable, while new app chrome stays excluded.
+    /// Builds the filter and starts the stream. Only an explicitly selected
+    /// window or consented ink may appear from this process.
     func start(region: RecorderSupport.Region?,
                frameRate: Int,
                capturesSystemAudio: Bool,
-               excludedWindowNumbers: [Int],
+               isolation: RecorderWindowIsolation,
                willStartCapture: (CMTime) -> Void,
                isCancelled: @escaping () -> Bool) async -> RecorderFailure? {
         guard lifecycleLock.withLock({ self.stream == nil }), !isCancelled() else {
@@ -82,7 +82,7 @@ final class RecorderCaptureEngine: NSObject {
         // this expression sits inside the larger async start routine.
         let preparedFilter: SCContentFilter?
         if let region {
-            preparedFilter = Self.filter(for: region, in: content, excluding: excludedWindowNumbers)
+            preparedFilter = Self.filter(for: region, in: content, isolation: isolation)
         } else {
             preparedFilter = content.displays.first.map {
                 SCContentFilter(display: $0, excludingWindows: [])
@@ -203,26 +203,25 @@ final class RecorderCaptureEngine: NSObject {
 
     private static func filter(for region: RecorderSupport.Region,
                                in content: SCShareableContent,
-                               excluding windowNumbers: [Int]) -> SCContentFilter? {
-        if let windowID = region.windowID,
-           let window = content.windows.first(where: { $0.windowID == windowID }) {
-            return SCContentFilter(desktopIndependentWindow: window)
+                               isolation: RecorderWindowIsolation) -> SCContentFilter? {
+        if let windowID = region.windowID {
+            let target = content.windows.first { $0.windowID == windowID }
+            guard isolation.allowsSelection(windowID, availableID: target?.windowID),
+                  let target else { return nil }
+            return SCContentFilter(desktopIndependentWindow: target)
         }
         guard let display = content.displays.first(where: { $0.displayID == region.displayID })
         else { return nil }
-        let excluded = Set(windowNumbers.map { CGWindowID($0) })
-        let ownPID = NSRunningApplication.current.processIdentifier
-        let ownWindows = content.windows.filter { $0.owningApplication?.processID == ownPID }
+        let ownPID = getpid()
         guard let ownApplication = content.applications.first(where: { $0.processID == ownPID })
-                ?? ownWindows.compactMap(\.owningApplication).first else { return nil }
-        let exceptedIDs = RecorderSupport.exceptedOwnWindowIDs(
-            ownWindowIDs: Set(ownWindows.map(\.windowID)),
-            protectedWindowIDs: excluded
-        )
-        let ordinaryWindows = ownWindows.filter { exceptedIDs.contains($0.windowID) }
+                ?? content.windows.first(where: { $0.owningApplication?.processID == ownPID })?.owningApplication
+        else { return nil }
+        let ink = content.windows.filter {
+            isolation.includesInk($0.windowID, ownedByTina: $0.owningApplication?.processID == ownPID)
+        }
         return SCContentFilter(display: display,
                                excludingApplications: [ownApplication],
-                               exceptingWindows: ordinaryWindows)
+                               exceptingWindows: ink)
     }
 
     /// The recorded area inside the display, in points with a top-left origin,

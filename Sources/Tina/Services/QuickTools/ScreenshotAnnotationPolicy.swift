@@ -69,3 +69,24 @@ extension ScreenshotAnnotationStyle {
         return CGPoint(x: start.x + cos(angle) * hypot(x, y), y: start.y + sin(angle) * hypot(x, y))
     }
 }
+
+/// Undo may restore the same CGImage. Each revision still needs a fresh identity.
+struct ScreenshotEditorOutputPolicy {
+    private(set) var revision = Progress(totalUnitCount: 1)
+    private(set) var closed = false
+    var requiresConfirmation = false
+
+    mutating func revise() {
+        revision.cancel()
+        if !closed { revision = Progress(totalUnitCount: 1) }
+    }
+
+    mutating func close() {
+        closed = true
+        revise()
+    }
+
+    func permits(blocked: Bool, confirming: Bool = false) -> Bool {
+        !closed && !blocked && requiresConfirmation == confirming
+    }
+}

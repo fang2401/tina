@@ -7,18 +7,28 @@ import SwiftUI
 @MainActor
 final class ScreenshotRecognition: NSObject, NSWindowDelegate, ObservableObject {
     static let shared = ScreenshotRecognition()
+    private var owner: UUID?
+    fileprivate private(set) var session = UUID()
     private var panel: NSPanel?
     private var request: VNImageBasedRequest?
     @Published fileprivate var rows = [String]()
     @Published fileprivate var status = ""
     @Published fileprivate var busy = false
 
+    func cancel(owner: UUID) {
+        if self.owner == owner { cancel() }
+    }
+
     func cancel() {
+        session = UUID()
+        owner = nil
         request?.cancel()
         request = nil
         panel?.delegate = nil
+        panel?.contentView = nil
         panel?.close()
         panel = nil
+        status = ""
         rows.removeAll()
         busy = false
     }
@@ -28,19 +38,20 @@ final class ScreenshotRecognition: NSObject, NSWindowDelegate, ObservableObject 
         cancel()
     }
 
-    func recognize(image: CGImage, codes: Bool) {
+    func recognize(image: CGImage, codes: Bool, owner: UUID? = nil) {
         cancel()
         guard AppFeature.screenshot.isAvailable, AppFeature.screenOCR.isAvailable else { return }
         let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 510),
                              styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
                              backing: .buffered, defer: false)
+        self.owner = owner
         panel = window
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.level = .floating
         window.hidesOnDeactivate = false
         window.title = codes ? L10n.shared.s.qrScanName : L10n.shared.s.ocrName
-        window.contentView = NSHostingView(rootView: ScanResults(service: self, image: image, codes: codes))
+        window.contentView = NSHostingView(rootView: ScanResults(service: self, session: session, image: image, codes: codes))
         window.center()
         window.makeKeyAndOrderFront(nil)
         scan(image, codes: codes)
@@ -105,6 +116,7 @@ final class ScreenshotRecognition: NSObject, NSWindowDelegate, ObservableObject 
 
 private struct ScanResults: View {
     @ObservedObject var service: ScreenshotRecognition
+    let session: UUID
     let image: CGImage
     let codes: Bool
     @State private var box = CGRect.zero
@@ -129,6 +141,7 @@ private struct ScanResults: View {
                                 let scale = CGFloat(image.width) / proxy.size.width
                                 guard box.width > 1, box.height > 1,
                                       let crop = image.cropping(to: box.applying(.init(scaleX: scale, y: scale))) else { return }
+                                guard service.session == session else { return }
                                 service.scan(crop, codes: codes)
                             })
                     }
@@ -137,6 +150,7 @@ private struct ScanResults: View {
                 .accessibilityLabel(labels.area)
             HStack {
                 Button(labels.area + " · 100%") {
+                    guard service.session == session else { return }
                     box = .zero
                     service.scan(image, codes: codes)
                 }
@@ -144,27 +158,28 @@ private struct ScanResults: View {
                 if service.busy { ProgressView().controlSize(.small) }
                 Text(service.status)
             }
-            List(service.rows.indices, id: \.self) { index in
-                let value = service.rows[index]
+            List(Array(service.rows.enumerated()), id: \.offset) { _, value in
                 HStack {
                     Text(verbatim: value).textSelection(.enabled)
                     Spacer()
                     if let url = QuickToolsSupport.openableURL(from: value) {
                         Button(L10n.shared.s.qrResultOpen) { link = url }
                     }
-                    Button(L10n.shared.s.menuCopy) { service.copy(value) }
+                    Button(L10n.shared.s.menuCopy) { if service.session == session { service.copy(value) } }
                 }.buttonStyle(.borderless)
             }
             HStack {
-                Button(L10n.shared.s.menuClose) { service.cancel() }.keyboardShortcut(.cancelAction)
+                Button(L10n.shared.s.menuClose) { if service.session == session { service.cancel() } }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(labels.copyAll) { service.copy(service.rows.joined(separator: "\n")) }
+                Button(labels.copyAll) {
+                    if service.session == session { service.copy(service.rows.joined(separator: "\n")) }
+                }
                     .disabled(service.rows.isEmpty)
             }
         }.padding()
         .alert(L10n.shared.s.qrResultOpen, isPresented: Binding(get: { link != nil },
                set: { if !$0 { link = nil } }), presenting: link) { url in
-            Button(L10n.shared.s.qrResultOpen) { NSWorkspace.shared.open(url) }
+            Button(L10n.shared.s.qrResultOpen) { if service.session == session { NSWorkspace.shared.open(url) } }
             Button(FeatureStrings.screenshot(L10n.shared.language).cancel, role: .cancel) {}
         } message: { url in Text(verbatim: url.absoluteString) }
     }
