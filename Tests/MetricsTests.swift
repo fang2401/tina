@@ -135,6 +135,8 @@ struct MetricsTests {
                 ScreenshotPreviewHoverTests.run(suite)
                 ScreenshotWatermarkTests.run(suite)
                 ScreenshotFeatureTests.run(suite)
+                ScreenshotNamingTests.run(suite)
+                ScreenshotLocalShortcutTests.run(suite)
                 ScreenshotAnnotationSafetyTests.run(suite)
                 ScreenshotPinInputTests.run(suite)
                 ScreenshotPinWorkspaceTests.run(suite)

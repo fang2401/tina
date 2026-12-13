@@ -141,6 +141,29 @@ final class WhiteboardCanvas: NSView {
             return
         }
         guard lastPoint == nil else { return }
+        let bindings = ScreenshotLocalShortcut.Bindings(
+            UserDefaults.standard.string(forKey: ScreenshotLocalShortcut.storageKey))
+        let input = GlobalShortcut(keyCode: Int64(event.keyCode), modifiers: .init(eventFlags: event.modifierFlags))
+        let custom = bindings.owner(input, in: .editor)
+        let original = ScreenshotLocalShortcut.original(input, in: .editor)
+        if custom == nil, bindings.displaced(original, by: input),
+           [.thinner, .thicker, .toggleLine, .increment, .decrement].contains(original) { return }
+        let action = custom ?? original
+        switch action {
+        case .thinner, .thicker:
+            model.cycleNib(action == .thinner ? -1 : 1)
+            return
+        case .toggleLine where model.tool == .line || model.tool == .arrow:
+            model.tool = model.tool == .line ? .arrow : .line
+            return
+        case .decrement, .increment:
+            if model.tool == .counter {
+                let step = action == .decrement ? -1 : 1
+                model.pen.start = min(9999, max(1, model.pen.start + step))
+                return
+            }
+        default: break
+        }
         if [51, 117].contains(event.keyCode) { model.deleteSelected(); return }
         let defaults = UserDefaults.standard
         if let tool = ScreenshotSupport.Tool.shortcutTool(
@@ -158,6 +181,7 @@ final class WhiteboardCanvas: NSView {
 struct WhiteboardBar: View {
     @ObservedObject var owner: ScreenshotWhiteboard
     @ObservedObject var model: ScreenshotEditorModel
+    @State private var inspecting = false
     private var s: ScreenshotFeatureStrings { owner.strings }
     private var labels: ScreenshotWhiteboardStrings { owner.labels }
 
@@ -175,6 +199,19 @@ struct WhiteboardBar: View {
                     .labelStyle(.iconOnly)
             }
             tools.frame(width: 118)
+            Button(ScreenshotBrushStrings.current.styles, systemImage: "slider.horizontal.3") {
+                inspecting.toggle()
+            }
+            .labelStyle(.iconOnly)
+            .help(ScreenshotBrushStrings.current.styles)
+            .popover(isPresented: $inspecting, arrowEdge: .bottom) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ScreenshotBrushInspector(model: model, strings: s, whiteboard: true)
+                        Button(s.done) { inspecting = false }
+                    }.padding()
+                }.frame(width: 390, height: 510)
+            }
             Group {
                 Button(L10n.shared.s.menuUndo, systemImage: "arrow.uturn.backward", action: model.undo)
                     .disabled(!model.canUndo)
@@ -196,52 +233,7 @@ struct WhiteboardBar: View {
         }
         .padding(8)
         .fixedSize()
-    }
-
-    @ViewBuilder private var options: some View {
-        let tool = model.picked.first?.tool ?? model.tool
-        if tool == .line { Toggle("⦿—⦿—⦿", isOn: $model.polyline) }
-        if tool == .arrow {
-            Picker(s.arrowStyleLabel, selection: $model.arrowStyle) {
-                ForEach(ScreenshotSupport.ArrowStyleID.allCases, id: \.self) { style in
-                    Text(s.arrowStyleTitle(style)).tag(style)
-                }
-            }
-        }
-        if tool == .highlight {
-            Picker(s.strokeLabel, selection: $model.pen.shape) {
-                Text(s.toolRect).tag(ScreenshotAnnotationStyle.Shape.box)
-                Text(s.toolEllipse).tag(ScreenshotAnnotationStyle.Shape.oval)
-                Text(s.toolFreehand).tag(ScreenshotAnnotationStyle.Shape.brush)
-            }
-        }
-        if tool == .counter {
-            Picker(s.toolCounter, selection: $model.pen.group) {
-                ForEach(1...9, id: \.self) { group in Text("#\(group)").tag(group) }
-            }
-        }
-        if tool == .text {
-            Picker(s.fontSizeLabel, selection: $model.textSize) {
-                ForEach(ScreenshotSupport.textSizes, id: \.self) { size in Text("\(size)").tag(size) }
-            }
-            Picker(s.watermarkRotationLabel, selection: $model.pen.rotation) {
-                ForEach(Array(stride(from: -180, through: 180, by: 15)), id: \.self) { angle in
-                    Text("\(angle)°").tag(CGFloat(angle))
-                }
-            }
-        }
-        Menu(s.toolFreehand) {
-            Button("[ + ]") { model.nibs.append((model.color, model.stroke, model.pen)) }
-                .disabled(model.nibs.count >= 5)
-            ForEach(model.nibs.indices, id: \.self) { index in
-                Button("#\(index + 1)") {
-                    let nib = model.nibs[index]
-                    model.color = nib.0
-                    model.stroke = nib.1
-                    model.pen = nib.2
-                }
-            }
-        }
+        .modifier(ScreenshotBrushMemory(model: model))
     }
 
     private var tools: some View {
@@ -256,11 +248,10 @@ struct WhiteboardBar: View {
             Toggle(s.blurStyleErase, isOn: $model.erasing)
             Button("⌘D", systemImage: "plus.square.on.square") { model.pasteMarks(model.picked) }
                 .disabled(model.picked.isEmpty)
-            options
             if !owner.transparent { Button(s.pastedImage, action: owner.importImage) }
             Divider()
             Picker(s.colorLabel, selection: $model.color) {
-                ForEach(ScreenshotSupport.ColorID.allCases, id: \.self) { color in
+                ForEach(model.palette.colors.compactMap(ScreenshotSupport.ColorID.init(rawValue:)), id: \.self) { color in
                     Text(s.watermarkColorName(color)).tag(color)
                 }
             }

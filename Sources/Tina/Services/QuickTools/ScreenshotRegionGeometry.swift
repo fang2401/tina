@@ -100,6 +100,10 @@ struct ScreenshotRegionHistory {
     mutating func record(_ region: ScreenshotRegion, limit: Int) {
         items.removeAll { $0 == region }
         items.insert(region, at: 0)
+        trim(to: limit)
+    }
+
+    mutating func trim(to limit: Int) {
         items = Array(items.prefix(max(1, min(limit, 100))))
     }
 
@@ -159,5 +163,60 @@ struct ScreenshotRegionForm: Codable, Identifiable {
             .applying(.init(scaleX: 1 / display.scale, y: 1 / display.scale))
         guard let region = ScreenshotRegion(display.desktop(rect), on: display, layout: layout) else { return nil }
         return (region, values[4])
+    }
+}
+
+/// Backup-safe whitelist. A template always needs a new display choice.
+struct ScreenshotSizeTemplate: Codable {
+    let id: UUID
+    let name: String
+    let width: String
+    let height: String
+    let radius: String
+    let pixels: Bool
+    let ratio: String
+    let pointer: Bool
+    let delay: Int
+    let action: String
+
+    init?(_ form: ScreenshotRegionForm) {
+        guard form.fields.count == 5 else { return nil }
+        id = form.id
+        name = form.name
+        width = form.fields[2]
+        height = form.fields[3]
+        radius = form.fields[4]
+        pixels = form.pixels
+        ratio = form.ratio
+        pointer = form.pointer
+        delay = form.delay
+        action = form.action
+    }
+}
+
+extension ScreenshotRegionForm {
+    init(template: ScreenshotSizeTemplate) {
+        id = template.id
+        name = template.name
+        displayID = 0
+        fields = ["0", "0", template.width, template.height, template.radius]
+        pixels = template.pixels
+        ratio = template.ratio
+        pointer = template.pointer
+        delay = template.delay
+        action = template.action
+    }
+}
+
+extension ScreenshotRegion {
+    /// Native pixel crops are local to one display, even on a spanning desktop.
+    static func crop(displayID: CGDirectDisplayID, pixels: CGRect, scale: CGFloat,
+                     layout: [ScreenshotRegionDisplay]) -> Self? {
+        guard let display = layout.first(where: { $0.id == displayID }),
+              display.scale == scale, scale > 0, !pixels.isEmpty, pixels.integral == pixels else { return nil }
+        let local = pixels.applying(.init(scaleX: 1 / scale, y: 1 / scale))
+        let rect = display.desktop(local)
+        guard display.frame.contains(rect) else { return nil }
+        return Self(rect, on: display, layout: layout)
     }
 }

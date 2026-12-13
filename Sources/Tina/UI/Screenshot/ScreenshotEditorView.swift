@@ -90,6 +90,7 @@ struct ScreenshotEditorView: View {
             Button(recentCapturesTitle) { RecentCaptureService.shared.showHistoryWindow() }
             Button(strings.done, role: .cancel) {}
         }
+        .modifier(ScreenshotBrushMemory(model: model))
         .onAppear { keyboard.start() }
         .onDisappear { keyboard.stop() }
         .sheet(item: $sharedRecord) { record in
@@ -1340,8 +1341,9 @@ struct ScreenshotEditorView: View {
             .scaleEffect(selected ? 1.05 : 1)
         }
         .buttonStyle(.borderless)
-        .onHover { model.hoverColor = $0 }
-        .accessibilityLabel(strings.colorLabel)
+        .onHover { model.hoverColor = $0 && (model.picked.first?.tool ?? model.tool) != .redact }
+        .onDisappear { model.hoverColor = false }
+        .accessibilityLabel(strings.watermarkColorName(colorID))
     }
 
     /// Line-weight glyphs with three increasing stroke widths.
@@ -1367,7 +1369,8 @@ struct ScreenshotEditorView: View {
         .buttonStyle(.borderless)
         .screenshotSafeHelp(strings.strokeLabel)
         .onHover { model.hoverStroke = $0 }
-        .accessibilityLabel(strings.strokeLabel)
+        .onDisappear { model.hoverStroke = false }
+        .accessibilityLabel("\(strings.strokeLabel) \(Int(stroke.width)) pt")
     }
 
     /// Smaller and larger buttons step through the presets; the menu jumps

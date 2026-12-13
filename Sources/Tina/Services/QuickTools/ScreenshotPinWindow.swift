@@ -441,42 +441,55 @@ final class ScreenshotPinWindow: OverlayPanel {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard !editing else { return false }
-        guard event.modifierFlags.contains(.command), !event.isARepeat else {
-            return super.performKeyEquivalent(with: event)
-        }
-        switch event.charactersIgnoringModifiers?.lowercased() {
-        case "a": owner.selectAll()
-        case "c": copy(result)
-        case "v": replace(false)
-        case "w": owner.remove([self])
-        case "z": transform(redo: event.modifierFlags.contains(.shift))
-        default: return super.performKeyEquivalent(with: event)
-        }
-        return true
+        if handleLocalKey(event, equivalent: true) { return true }
+        return super.performKeyEquivalent(with: event)
     }
 
     override func keyDown(with event: NSEvent) {
         guard !editing else { return }
+        if !handleLocalKey(event, equivalent: false) { super.keyDown(with: event) }
+    }
+
+    private func handleLocalKey(_ event: NSEvent, equivalent: Bool) -> Bool {
+        guard !ScreenshotLocalShortcut.paused(in: self, recording: ShortcutCapture.isCapturing,
+                                               editing: editing) else { return false }
+        let bindings = ScreenshotLocalShortcut.Bindings(
+            UserDefaults.standard.string(forKey: ScreenshotLocalShortcut.storageKey))
+        let input = GlobalShortcut(keyCode: Int64(event.keyCode), modifiers: .init(eventFlags: event.modifierFlags))
+        let custom = bindings.owner(input, in: .pin)
+        let original = ScreenshotLocalShortcut.original(input, in: .pin,
+                                                       pinCharacter: event.charactersIgnoringModifiers ?? "")
+        guard let action = custom ?? original else { return false }
+        if custom == nil {
+            // Leave ordinary key-downs with the responder chain as before.
+            guard equivalent == action.standard.modifiers.contains(.command) else { return false }
+            if bindings.displaced(action, by: input) { return true }
+            if equivalent && event.isARepeat { return false }
+        }
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 12 : 1
-        switch event.keyCode {
-        case UInt16(kVK_Space):
-            if !event.isARepeat && event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
-                edit(inPlace: true)
-            }
-        case UInt16(kVK_F5):
-            if !event.isARepeat && !canvas.cropping && !canvas.sampling { edit(refresh: true) }
-        case 53:
+        if event.isARepeat && ![.left, .right, .up, .down, .escape].contains(action) { return true }
+        switch action {
+        case .selectAll: owner.selectAll()
+        case .pinCopy: copy(result)
+        case .replace: replace(false)
+        case .close: owner.remove([self])
+        case .pinUndo, .pinRedo: transform(redo: action == .pinRedo)
+        case .edit: edit(inPlace: true)
+        case .pinRefresh:
+            if !canvas.cropping && !canvas.sampling { edit(refresh: true) }
+        case .escape:
             if canvas.cropping || canvas.sampling {
                 canvas.cropping = false
                 canvas.sampling = false
             } else {
                 owner.remove([self])
             }
-        case 123: canvas.move(-step, 0)
-        case 124: canvas.move(step, 0)
-        case 125: canvas.move(0, -step)
-        case 126: canvas.move(0, step)
-        default: super.keyDown(with: event)
+        case .left: canvas.move(-step, 0)
+        case .right: canvas.move(step, 0)
+        case .down: canvas.move(0, -step)
+        case .up: canvas.move(0, step)
+        default: return false
         }
+        return true
     }
 }

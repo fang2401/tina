@@ -23,11 +23,14 @@ final class RecentCaptureService: ObservableObject {
     private let generationLock = NSLock()
     private let thumbnailCache = NSCache<NSString, NSImage>()
     private lazy var store = RecentCaptureStore(directoryURL: root)
+    // Provenance never enters the on-disk index. An old UI anchor cannot authorize a capture.
+    @Published private var sources: [UUID: ScreenshotRefreshOrigin] = [:]
     private var clearGeneration = 0
     private var screenshotGeneration = 0
 
     func invalidatePendingScreenshots() {
         generationLock.withLock { screenshotGeneration &+= 1 }
+        sources.removeAll()
     }
 
     private func currentScreenshotGeneration() -> Int {
@@ -246,15 +249,20 @@ final class RecentCaptureService: ObservableObject {
             anchorY: Double(capture.anchorRect.origin.y),
             anchorWidth: Double(capture.anchorRect.width),
             anchorHeight: Double(capture.anchorRect.height))
+        let origin = capture.pinDocument == nil ? capture.refreshOrigin : nil
         let image = capture.image
         let scale = capture.scale
 
         queue.async { [weak self] in
             var persisted = false
             defer {
-                if let completion {
-                    let result = persisted
-                    DispatchQueue.main.async { completion(result) }
+                let result = persisted
+                DispatchQueue.main.async { [weak self] in
+                    if result, let self, let origin, self.currentScreenshotGeneration() == generation,
+                       self.entries.contains(entry), AppFeature.screenshot.isAvailable {
+                        self.sources[id] = origin
+                    }
+                    completion?(result)
                 }
             }
             guard let self, let root = self.root, self.currentScreenshotGeneration() == generation else { return }
@@ -354,6 +362,7 @@ final class RecentCaptureService: ObservableObject {
     }
 
     func remove(_ entry: RecentCaptureEntry) {
+        sources[entry.id] = nil
         queue.async { [weak self] in
             guard let self else { return }
             guard self.store.loadIfNeeded() else { return }
@@ -365,6 +374,7 @@ final class RecentCaptureService: ObservableObject {
     }
 
     func clear() {
+        sources.removeAll()
         generationLock.lock()
         screenshotGeneration &+= 1
         clearGeneration &+= 1
@@ -386,6 +396,55 @@ final class RecentCaptureService: ObservableObject {
         guard let image = NSImage(contentsOf: root.appendingPathComponent(name)) else { return nil }
         thumbnailCache.setObject(image, forKey: key)
         return image
+    }
+
+    @MainActor
+    func original(_ entry: RecentCaptureEntry) async -> CGImage? {
+        guard AppFeature.screenshot.isAvailable, entries.contains(entry) else { return nil }
+        let generation = currentScreenshotGeneration()
+        let image: CGImage? = await withCheckedContinuation { continuation in
+            queue.async {
+                let valid = self.currentScreenshotGeneration() == generation && self.store.entries.contains(entry)
+                continuation.resume(returning: valid ? self.loadScreenshot(entry)?.image : nil)
+            }
+        }
+        guard !Task.isCancelled, generation == currentScreenshotGeneration(),
+              AppFeature.screenshot.isAvailable, entries.contains(entry) else { return nil }
+        return image
+    }
+
+    func hasSource(_ entry: RecentCaptureEntry) -> Bool {
+        sources[entry.id] != nil && entries.contains(entry)
+    }
+
+    @MainActor
+    func recapture(_ entry: RecentCaptureEntry) {
+        guard AppFeature.screenshot.isAvailable, hasSource(entry) else { return }
+        guard CGPreflightScreenCaptureAccess() else { Permissions.shared.requestScreenRecording(); return }
+        hideHistoryWindow()
+        appDelegate()?.closePopover()
+        let generation = currentScreenshotGeneration()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            guard AppFeature.screenshot.isAvailable, generation == self.currentScreenshotGeneration(),
+                  self.entries.contains(entry), let source = self.sources[entry.id],
+                  CGPreflightScreenCaptureAccess() else { return }
+            let layout = ScreenshotRegionDisplay.connected
+            switch source {
+            case let .region(id, pixels, scale):
+                if let region = ScreenshotRegion.crop(displayID: id, pixels: pixels, scale: scale, layout: layout) {
+                    ScreenshotPrecisionCapture.captureFixed(region.rect, displayID: id)
+                    return
+                }
+            case let .precision(region, radius, _) where region.layout == layout:
+                ScreenshotPrecisionCapture.captureFixed(region.rect, displayID: region.display.id, radius: radius)
+                return
+            case let .window(id, owner, _, _) where ScreenshotPrecisionCapture.owner(id) == owner:
+                ScreenshotPrecisionCapture.captureWindow(id)
+                return
+            default: break
+            }
+            QuickToolHUD.show(icon: "camera.viewfinder", message: FeatureStrings.screenshot(L10n.shared.language).captureFailed)
+        }
     }
 
     func open(_ entry: RecentCaptureEntry) {
@@ -438,6 +497,7 @@ final class RecentCaptureService: ObservableObject {
               let name = entry.screenshotName,
               Self.isSafeName(name),
               let root,
+              RecentCaptureStore.isRegularFile(root.appendingPathComponent(name)),
               let scale = entry.scale,
               scale.isFinite, scale > 0,
               let source = CGImageSourceCreateWithURL(
@@ -513,6 +573,7 @@ final class RecentCaptureService: ObservableObject {
     private func publish() {
         let value = store.entries
         DispatchQueue.main.async { [weak self] in
+            self?.sources = self?.sources.filter { id, _ in value.contains { $0.id == id } } ?? [:]
             self?.entries = value
             DispatchQueue.main.async { [weak self] in self?.refreshPanelLayout() }
         }

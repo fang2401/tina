@@ -5,8 +5,8 @@ import Foundation
 import CoreGraphics
 
 struct ScreenshotPreset: Codable, Identifiable, Equatable {
-    static let sources = ["region", "window", "screen", "scrolling", "last", "fixed", "all", "clipboard", "file", "text", "html"]
-    static let outputs = ["copy", "pin", "save", "history", "shelf", "print", "saveAs", "ocr", "edit"]
+    static let sources = ["region", "window", "screen", "scrolling", "last", "fixed", "all", "each", "clipboard", "file", "text", "html"]
+    static let outputs = ["copy", "pin", "save", "history", "shelf", "print", "saveAs", "ocr", "edit", "open"]
     var id = UUID()
     var name: String
     var workspace: String?
@@ -15,6 +15,13 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
     var delay = 0.0
     var confirm = false
     var destinations: Set<String> = ["copy"]
+    // Absent options preserve the encoded form of previously authorized plans.
+    var fixedRatio: String?
+    var customDirectory: Bool?
+    var includePointer: Bool?
+    var includeShadow: Bool?
+    var freeze: Bool?
+    var silent: Bool?
     var shortcut = ""
     var excluded = ""
 
@@ -27,6 +34,36 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
         return source != "clipboard" && source != "last"
     }
 
+    private struct Grant: Encodable {
+        let preset: ScreenshotPreset
+        let region: ScreenshotTriggerRegion?
+        let save: ScreenshotPresetSaveBinding?
+        let directory: ScreenshotAutomationTarget?
+        let receiver: ScreenshotAutomationTarget?
+        let displays: [ScreenshotTriggerRegion]?
+    }
+
+    func grantData(region: ScreenshotTriggerRegion?, save: ScreenshotPresetSaveBinding?,
+                   directory: ScreenshotAutomationTarget?, receiver: ScreenshotAutomationTarget?,
+                   displays: [ScreenshotTriggerRegion]? = nil) -> Data? {
+        guard source != "each" || (displays?.isEmpty == false && displays?.allSatisfy(\.valid) == true),
+              permitsGrant, !destinations.contains("save") || save != nil,
+              !needsDirectory || (directory != nil && directory?.path == save?.folder && directory?.bundleID == nil),
+              !destinations.contains("open") || receiver?.bundleID != nil else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        // Preserve existing grants by appending sorted keys separately from the encoded set.
+        var copy = self
+        copy.destinations = []
+        let grant = Grant(preset: copy, region: region, save: save,
+                          directory: needsDirectory ? directory : nil,
+                          receiver: destinations.contains("open") ? receiver : nil,
+                          displays: source == "each" ? displays : nil)
+        guard var bytes = try? encoder.encode(grant) else { return nil }
+        bytes.append(Data(destinations.sorted().joined(separator: ",").utf8))
+        return bytes
+    }
+
     func requiresEditor(overrideEdit: Bool) -> Bool {
         overrideEdit || destinations.contains("edit")
     }
@@ -37,8 +74,25 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
         source == "file" && destinations.isDisjoint(with: ["copy", "ocr"])
     }
 
+    var aspect: CGFloat? {
+        guard let parts = fixedRatio?.split(separator: ":", omittingEmptySubsequences: false),
+              parts.count == 2, let w = Double(parts[0]), let h = Double(parts[1]),
+              w > 0, h > 0, (w / h).isFinite, w / h > 0 else { return nil }
+        return CGFloat(w / h)
+    }
+
+    var needsDirectory: Bool { customDirectory == true && destinations.contains("save") }
+
+    func unavailableOutputs(directory: URL?, receiver: URL?) -> Set<String> {
+        var missing = Set<String>()
+        if needsDirectory && directory == nil { missing.insert("save") }
+        if destinations.contains("open") && receiver == nil { missing.insert("open") }
+        return missing
+    }
+
     var valid: Bool {
-        enabled && Self.sources.contains(source) && (0...60).contains(delay)
+        enabled && (source != "fixed" || fixedRatio == nil || aspect != nil)
+            && (source != "each" || destinations.isDisjoint(with: ["copy", "ocr"])) && Self.sources.contains(source) && (0...60).contains(delay)
             && !finalOutputs.isEmpty && destinations.isSubset(of: Self.outputs)
             && !destinations.isSuperset(of: ["copy", "ocr"])
     }
@@ -147,13 +201,28 @@ struct ScreenshotPresetTask: Encodable {
 }
 
 /// Coordinates are Cocoa points. A fixed binding belongs only to its original display layout.
-struct ScreenshotTriggerRegion: Codable {
+struct ScreenshotTriggerRegion: Codable, Equatable {
     let display: String
     let frame: CGRect
     var rect: CGRect
+    var scale: CGFloat?
 
-    func matches(display id: String, frame current: CGRect) -> Bool {
-        !display.isEmpty && id == display && current == frame
+    mutating func linkDimensions(_ aspect: CGFloat?, widthChanged: Bool) {
+        guard let aspect, aspect > 0, aspect.isFinite else { return }
+        let factor = scale ?? 1
+        let value = widthChanged ? rect.size.width / aspect : rect.size.height * aspect
+        let linked = (value * factor).rounded() / factor
+        guard linked.isFinite else { return }
+        if widthChanged { rect.size.height = linked } else { rect.size.width = linked }
+    }
+
+    func fits(_ aspect: CGFloat?) -> Bool {
+        guard let aspect else { return true }
+        return abs(rect.width - rect.height * aspect) * (scale ?? 1) <= max(1, aspect) / 2
+    }
+
+    func matches(display id: String, frame current: CGRect, scale currentScale: CGFloat? = nil) -> Bool {
+        !display.isEmpty && id == display && current == frame && (scale == nil || currentScale == scale)
     }
 
     var valid: Bool {
@@ -191,6 +260,43 @@ struct ScreenshotPresetSaveBinding: Encodable, Equatable {
                 return nil
             }
         }
+        guard destination.path == resolvedBase || destination.path.hasPrefix(resolvedBase == "/" ? "/" : resolvedBase + "/")
+        else { return nil }
         resolvedDestination = destination.path
+    }
+}
+
+/// Machine-local only. A replacement item at the same path needs a fresh selection.
+struct ScreenshotAutomationTarget: Codable, Equatable {
+    let path: String
+    let volume: UInt64
+    let inode: UInt64
+    let bundleID: String?
+
+    init?(_ selection: URL, application: Bool) {
+        guard selection.isFileURL, selection.host?.isEmpty != false else { return nil }
+        let url = selection.resolvingSymlinksInPath()
+        guard let values = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .isDirectoryKey, .isApplicationKey]),
+              values.volumeIsLocal == true, values.isDirectory == true, values.isApplication == application,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let device = attributes[.systemNumber] as? NSNumber,
+              let file = attributes[.systemFileNumber] as? NSNumber else { return nil }
+        if application {
+            guard url.pathExtension.lowercased() == "app", let bundle = Bundle(url: url),
+                  let id = bundle.bundleIdentifier, !id.isEmpty, let executable = bundle.executableURL,
+                  FileManager.default.isExecutableFile(atPath: executable.path),
+                  executable.resolvingSymlinksInPath().path.hasPrefix(url.path + "/") else { return nil }
+            bundleID = id
+        } else {
+            bundleID = nil
+        }
+        path = url.path
+        volume = device.uint64Value
+        inode = file.uint64Value
+    }
+
+    func resolve(application: Bool) -> URL? {
+        let url = URL(fileURLWithPath: path)
+        return Self(url, application: application) == self ? url : nil
     }
 }

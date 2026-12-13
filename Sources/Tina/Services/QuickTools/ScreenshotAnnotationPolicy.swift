@@ -5,8 +5,8 @@ import Foundation
 import CoreGraphics
 
 struct ScreenshotAnnotationStyle: Equatable {
-    enum Pattern: Int, CaseIterable { case solid, dashed, dotted }
-    enum Shape: Int, CaseIterable { case box, oval, brush }
+    enum Pattern: Int, CaseIterable, Codable { case solid, dashed, dotted }
+    enum Shape: Int, CaseIterable, Codable { case box, oval, brush }
     var pattern = Pattern.solid
     var shape = Shape.box
     var opacity: CGFloat = 1
@@ -33,16 +33,20 @@ struct ScreenshotAnnotationPalette: Codable, Equatable {
 
     static func decode(_ data: Data, allowed: Set<String>) throws -> Self {
         guard data.count <= 4096,
-              let palette = try? JSONDecoder().decode(Self.self, from: data),
-              (1...40).contains(palette.name.count),
-              !palette.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              palette.name.rangeOfCharacter(from: .controlCharacters) == nil,
-              (1...16).contains(palette.colors.count) else { throw Invalid(position: 0) }
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let name = object["name"] as? String,
+              (1...40).contains(name.count), name.utf8.count <= 256,
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
+              let entries = object["colors"] as? [Any], !entries.isEmpty else { throw Invalid(position: 0) }
+        guard entries.count <= 16 else { throw Invalid(position: 17) }
+        var palette = Self(name: name, colors: [])
         var seen = Set<String>()
-        for (index, color) in palette.colors.enumerated() {
-            guard allowed.contains(color), seen.insert(color).inserted else {
+        for (index, entry) in entries.enumerated() {
+            guard let color = entry as? String, allowed.contains(color), seen.insert(color).inserted else {
                 throw Invalid(position: index + 1)
             }
+            palette.colors.append(color)
         }
         return palette
     }
@@ -88,5 +92,61 @@ struct ScreenshotEditorOutputPolicy {
 
     func permits(blocked: Bool, confirming: Bool = false) -> Bool {
         !closed && !blocked && requiresConfirmation == confirming
+    }
+}
+
+/// Only reusable brush attributes travel between documents. In particular,
+/// a nib must never transplant a magnifier, counter group or mask geometry.
+struct ScreenshotAnnotationNib: Codable, Equatable {
+    var color: String
+    var stroke: String
+    var pattern: ScreenshotAnnotationStyle.Pattern
+    var opacity: CGFloat
+
+    func applying(to style: ScreenshotAnnotationStyle) -> ScreenshotAnnotationStyle {
+        var result = style
+        result.pattern = pattern
+        result.opacity = opacity
+        return result
+    }
+}
+
+struct ScreenshotAnnotationPreferences: Codable, Equatable {
+    static let key = "screenshotAnnotationPreferences"
+    static let paletteLimit = 16
+    var current: ScreenshotAnnotationPalette?
+    var saved: [ScreenshotAnnotationPalette] = []
+    var brushes: [String: ScreenshotAnnotationNib] = [:]
+    var nibs: [ScreenshotAnnotationNib] = []
+
+    static func decode(_ raw: String, colors: Set<String>, strokes: Set<String>,
+                       tools: Set<String>) -> Self? {
+        guard raw.utf8.count <= 65536,
+              let value = try? JSONDecoder().decode(Self.self, from: Data(raw.utf8)),
+              value.saved.count <= paletteLimit,
+              Set(value.saved.map(\.name)).count == value.saved.count,
+              value.nibs.count <= 5, Set(value.brushes.keys).isSubset(of: tools) else { return nil }
+        for palette in value.saved + [value.current].compactMap({ $0 }) {
+            guard let data = try? JSONEncoder().encode(palette),
+                  (try? ScreenshotAnnotationPalette.decode(data, allowed: colors)) == palette else { return nil }
+        }
+        for nib in value.nibs + value.brushes.values {
+            guard colors.contains(nib.color), strokes.contains(nib.stroke),
+                  (0.05...1).contains(nib.opacity) else { return nil }
+        }
+        return value
+    }
+
+    static func copyName(_ name: String, among saved: [ScreenshotAnnotationPalette]) -> String {
+        var candidate = name
+        var number = 2
+        while saved.contains(where: { $0.name == candidate }) {
+            let suffix = " (\(number))"
+            var base = String(name.prefix(40 - suffix.count))
+            while base.utf8.count + suffix.utf8.count > 256 { base.removeLast() }
+            candidate = base + suffix
+            number += 1
+        }
+        return candidate
     }
 }

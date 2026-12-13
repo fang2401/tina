@@ -1333,16 +1333,21 @@ enum ScreenshotSupport {
     /// Marks a saved capture the way macOS marks its own screenshots, so
     /// Spotlight and the Cleaner's forgotten screenshots treat both alike.
     /// Best effort: an unmarked file is only never offered for cleaning.
-    static func markAsScreenCapture(_ url: URL) {
-        guard let data = try? PropertyListSerialization.data(fromPropertyList: true,
-                                                             format: .binary,
-                                                             options: 0) else { return }
-        url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return }
-            _ = data.withUnsafeBytes {
-                setxattr(path, "com.apple.metadata:kMDItemIsScreenCapture",
-                         $0.baseAddress, data.count, 0, XATTR_NOFOLLOW)
+    static func markAsScreenCapture(_ url: URL,
+                                    includeCreator: Bool = UserDefaults.standard.bool(forKey: ScreenshotNaming.metadataKey)) {
+        func mark(_ key: String, _ value: Any) {
+            guard let data = try? PropertyListSerialization.data(fromPropertyList: value,
+                                                                 format: .binary, options: 0) else { return }
+            url.withUnsafeFileSystemRepresentation { path in
+                guard let path else { return }
+                _ = data.withUnsafeBytes {
+                    setxattr(path, key, $0.baseAddress, data.count, 0, XATTR_NOFOLLOW)
+                }
             }
+        }
+        mark("com.apple.metadata:kMDItemIsScreenCapture", true)
+        if includeCreator {
+            mark("com.apple.metadata:kMDItemCreator", "Tina")
         }
     }
 
@@ -1535,11 +1540,11 @@ enum ScreenshotSupport {
     /// folders or fail the write, so they become dashes. Callers are
     /// responsible for falling back to the default name when the pattern is
     /// blank, and for appending the file extension.
-    static func expandFileNamePattern(_ pattern: String, date: Date, number: Int) -> String {
+    static func expandFileNamePattern(_ pattern: String, date: Date, number: Int,
+                                      source: ScreenshotNaming = .empty,
+                                      allowTitle: Bool = UserDefaults.standard.bool(forKey: ScreenshotNaming.titleKey)) -> String {
         let withDate = applyingDateTokens(pattern, date: date)
-        return applyingNumberTokens(withDate, number: number)
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
+        return source.expand(applyingNumberTokens(withDate, number: number), allowTitle: allowTitle)
     }
     /// Whether a file name pattern actually uses the number sequence, so
     /// callers know whether to advance and persist it.

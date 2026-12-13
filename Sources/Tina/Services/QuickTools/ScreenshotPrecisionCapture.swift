@@ -25,15 +25,23 @@ struct ScreenshotWorkspaceTarget {
     }
 
     @MainActor
-    func capture(action: ScreenshotDefaultAction? = nil) async -> ScreenshotSelectionController.Capture? {
+    func capture(action: ScreenshotDefaultAction? = nil, preset: ScreenshotPreset? = nil) async -> ScreenshotSelectionController.Capture? {
         guard !Task.isCancelled, CGPreflightScreenCaptureAccess(), AppFeature.screenshot.isAvailable,
               ScreenshotPrecisionCapture.owner(id) == owner,
               let target = ScreenshotCaptureEngine.pickableWindows(hideTinaWindows: true, protectedWindowIDs: [])
                 .first(where: { $0.id == id }) else { return nil }
         let anchor = CGRect(x: target.bounds.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - target.bounds.maxY,
                             width: target.bounds.width, height: target.bounds.height)
-        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }),
-              let result = await ScreenshotCaptureEngine.captureWindow(id, scale: screen.backingScaleFactor),
+        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) else { return nil }
+        let result: (image: CGImage, scale: CGFloat)?
+        if let preset, preset.includeShadow != nil || preset.includePointer == true {
+            let scale = screen.backingScaleFactor
+            result = await ScreenshotCaptureEngine.captureIndependentWindow(id, scale: scale,
+                includeShadow: preset.includeShadow, includePointer: preset.includePointer ?? false).map { ($0, scale) }
+        } else {
+            result = await ScreenshotCaptureEngine.captureWindow(id, scale: screen.backingScaleFactor)
+        }
+        guard let result,
               let origin = ScreenshotRefreshOrigin.verifiedWindow(id, before: owner,
                 after: ScreenshotPrecisionCapture.owner(id), scale: result.scale),
               !Task.isCancelled, CGPreflightScreenCaptureAccess(), AppFeature.screenshot.isAvailable else { return nil }

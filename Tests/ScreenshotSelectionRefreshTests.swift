@@ -181,6 +181,8 @@ enum ScreenshotSelectionRefreshContract {
         var hideTinaWindows: Bool
         var sourceRefreshPending = false
         var pending = false
+        var floating: NSView?
+        var ordinary: Bool { activeTool == .screenshot && !scrollingCaptureEnabled && !requiresDraggedRegion }
         var displayP3 = false
         var draft: CGRect?
         func resetDraft() { draft = nil }

@@ -63,6 +63,13 @@ final class ScreenshotWhiteboard: ObservableObject {
         return alert.runModal()
     }
 
+    func choosePalette(_ panel: NSSavePanel) -> Bool {
+        guard isActive, dialog == nil else { return false }
+        dialog = panel
+        defer { dialog = nil }
+        return panel.runModal() == .OK && isActive && dialog === panel
+    }
+
     private func start(live: Bool) {
         guard AppFeature.screenshot.isAvailable, dialog == nil else { return }
         if isActive { finish() }

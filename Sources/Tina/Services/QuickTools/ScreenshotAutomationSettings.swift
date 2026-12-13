@@ -33,7 +33,14 @@ struct ScreenshotAutomationSettings: View {
                 if latest.state == "running" {
                     Button(t.shot.cancel) { service.cancel() }
                 } else {
-                    if service.canRetry { Button(t.retry) { service.retry() } }
+                    if service.canRetry {
+                        Button(t.retry) { service.retry() }
+                        if service.retryTargets.count > 1 {
+                            ForEach(service.retryTargets, id: \.self) { target in
+                                Button(t.retry + " · " + t.label(target)) { service.retry(target) }
+                            }
+                        }
+                    }
                     Text(latest.results.keys.sorted().map {
                         t.label($0) + (latest.results[$0] == "success" ? " ✓" : " ✗")
                     }.joined(separator: " · "))
@@ -126,35 +133,7 @@ struct ScreenshotAutomationSettings: View {
                     }
                 }
             } else {
-                Picker(t.shot.captureButton, selection: binding.source) {
-                    ForEach(ScreenshotPreset.sources, id: \.self) { Text(t.label($0)).tag($0) }
-                }
-                if plan.source == "fixed" { region(plan.id) }
-                if plan.source == "last" || plan.source == "fixed" {
-                    let area = plan.source == "last" ? service.lastRegion : service.local.regions[plan.id]
-                    if area?.screen == nil || area?.valid != true {
-                        Label(t.choose + " · " + t.fixed, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
-                    } else if plan.source == "last", let area {
-                        Text((area.screen?.localizedName ?? "") + " " + NSStringFromRect(area.rect))
-                    }
-                }
-                Stepper(t.shot.delayLabel + " \(plan.delay)s", value: binding.delay, in: 0...60, step: 0.1)
-                if !plan.localInput { Toggle(t.confirm, isOn: binding.confirm) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)]) {
-                    ForEach(ScreenshotPreset.outputs, id: \.self) { key in
-                        Toggle(t.label(key), isOn: Binding(get: { plan.destinations.contains(key) }, set: { on in
-                            var selected = plan.destinations
-                            if on {
-                                if key == "copy" { selected.remove("ocr") }
-                                if key == "ocr" { selected.remove("copy") }
-                                selected.insert(key)
-                            } else { selected.remove(key) }
-                            binding.destinations.wrappedValue = selected
-                        }))
-                    }
-                }
-                Text(t.preview(plan)).font(.caption)
+                captureEditor(binding)
             }
             HStack {
                 ShortcutRecorderButton(shortcut: GlobalShortcut(storageValue: plan.shortcut),
@@ -183,6 +162,88 @@ struct ScreenshotAutomationSettings: View {
         }
     }
 
+    @ViewBuilder private func captureEditor(_ binding: Binding<ScreenshotPreset>) -> some View {
+        let plan = binding.wrappedValue
+        Picker(t.shot.captureButton, selection: binding.source) {
+            ForEach(ScreenshotPreset.sources, id: \.self) { Text(t.label($0)).tag($0) }
+        }
+        if plan.source == "fixed" { region(binding) }
+        if plan.source == "last" || plan.source == "fixed" {
+            let area = plan.source == "last" ? service.lastRegion : service.local.regions[plan.id]
+            if area?.screen == nil || area?.valid != true
+                || (plan.source == "fixed" && (area?.fits(plan.aspect) != true
+                    || (plan.fixedRatio != nil && plan.aspect == nil))) {
+                Label(t.choose + " · " + t.fixed, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } else if plan.source == "last", let area {
+                Text((area.screen?.localizedName ?? "") + " " + NSStringFromRect(area.rect))
+            }
+        }
+        Stepper(t.shot.delayLabel + " \(plan.delay)s", value: binding.delay, in: 0...60, step: 0.1)
+        if !plan.localInput { Toggle(t.confirm, isOn: binding.confirm) }
+        options(binding)
+        outputEditor(binding)
+    }
+
+    @ViewBuilder private func outputEditor(_ binding: Binding<ScreenshotPreset>) -> some View {
+        let plan = binding.wrappedValue
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)]) {
+            ForEach(ScreenshotPreset.outputs, id: \.self) { key in
+                Toggle(t.label(key), isOn: Binding(get: { plan.destinations.contains(key) }, set: { on in
+                    var selected = plan.destinations
+                    if on {
+                        if key == "copy" { selected.remove("ocr") }
+                        if key == "ocr" { selected.remove("copy") }
+                        selected.insert(key)
+                    } else { selected.remove(key) }
+                    binding.destinations.wrappedValue = selected
+                }))
+            }
+        }
+        destinationEditor(binding)
+    }
+
+    @ViewBuilder private func destinationEditor(_ binding: Binding<ScreenshotPreset>) -> some View {
+        let plan = binding.wrappedValue
+        if plan.destinations.contains("save") {
+            HStack {
+                Button(t.shot.folderChoose) { service.chooseTarget(plan, application: false) }
+                if plan.needsDirectory {
+                    Button(t.defaultPlan) {
+                        binding.customDirectory.wrappedValue = nil
+                        service.local.directories?[plan.id] = nil
+                    }
+                } else { Text(t.defaultPlan) }
+            }
+        }
+        if plan.destinations.contains("open") {
+            Button(t.label("open")) { service.chooseTarget(plan, application: true) }
+        }
+        if plan.source == "each", !plan.destinations.isDisjoint(with: ["copy", "ocr"]) {
+            Text("⚠ \(t.label("each")) · \(t.label("copy")) / \(t.label("ocr")) ✗")
+                .foregroundStyle(.orange)
+        }
+        Text(service.preview(plan)).font(.caption)
+    }
+
+    @ViewBuilder private func options(_ binding: Binding<ScreenshotPreset>) -> some View {
+        let plan = binding.wrappedValue
+        if !plan.localInput && !["scrolling", "window"].contains(plan.source) {
+            option(t.shot.pointerToggle, binding.includePointer)
+        }
+        if plan.source == "region" { option(t.shot.freezeToggle, binding.freeze) }
+        if plan.source == "window" { option(t.shot.shadowLabel, binding.includeShadow) }
+        Toggle(t.silent, isOn: Binding(get: { plan.silent ?? true }, set: { binding.silent.wrappedValue = $0 }))
+    }
+
+    private func option(_ title: String, _ binding: Binding<Bool?>) -> some View {
+        Picker(title, selection: binding) {
+            Text(t.defaultPlan).tag(Bool?.none)
+            Text("✓").tag(Optional(true))
+            Text("✗").tag(Optional(false))
+        }.pickerStyle(.segmented)
+    }
+
     private func controls(_ plan: ScreenshotPreset) -> some View {
         HStack {
             Button(t.duplicate) {
@@ -191,7 +252,11 @@ struct ScreenshotAutomationSettings: View {
                 copy.name += " 2"
                 copy.shortcut = ""
                 service.config.presets.append(copy)
-                service.local.regions[copy.id] = service.local.regions[plan.id]
+                var local = service.local
+                local.regions[copy.id] = local.regions[plan.id]
+                local.directories?[copy.id] = service.local.directories?[plan.id]
+                local.receivers?[copy.id] = service.local.receivers?[plan.id]
+                service.local = local
             }
             if let index = service.config.presets.firstIndex(where: { $0.id == plan.id }) {
                 Button("↑") { service.config.presets.swapAt(index, index - 1) }.disabled(index == 0)
@@ -202,21 +267,37 @@ struct ScreenshotAutomationSettings: View {
                 service.config.presets.removeAll { $0.id == plan.id }
                 service.local.grants[plan.id] = nil
                 service.local.regions[plan.id] = nil
+                service.local.directories?[plan.id] = nil
+                service.local.receivers?[plan.id] = nil
                 service.local.corners = service.local.corners.filter { $0.value != plan.id }
                 if service.config.dragPreset == plan.id { service.config.dragPreset = nil }
             }
         }
     }
 
-    @ViewBuilder private func region(_ id: UUID) -> some View {
+    @ViewBuilder private func region(_ binding: Binding<ScreenshotPreset>) -> some View {
+        let plan = binding.wrappedValue
+        let id = plan.id
         Menu(service.local.regions[id]?.screen?.localizedName ?? t.choose) {
             ForEach(NSScreen.screens, id: \.displayID) { screen in
                 Button(screen.localizedName) {
-                    service.local.regions[id] = .init(screen: screen, rect: screen.frame)
+                    var area = ScreenshotTriggerRegion(screen: screen, rect: screen.frame)
+                    area.linkDimensions(plan.aspect, widthChanged: true)
+                    if area.rect.height > screen.frame.height {
+                        area.rect.size.height = screen.frame.height
+                        area.linkDimensions(plan.aspect, widthChanged: false)
+                    }
+                    service.local.regions[id] = area
                 }
             }
         }
         if let region = service.local.regions[id] {
+            TextField("W:H", text: Binding(get: { plan.fixedRatio ?? "" }, set: { value in
+                var revised = plan
+                revised.fixedRatio = value.isEmpty ? nil : value
+                binding.wrappedValue = revised
+                service.local.regions[id]?.linkDimensions(revised.aspect, widthChanged: true)
+            }))
             HStack {
                 coordinate("X", id, region, \.origin.x)
                 coordinate("Y", id, region, \.origin.y)
@@ -231,7 +312,15 @@ struct ScreenshotAutomationSettings: View {
         HStack {
             Text(label)
             TextField(label, value: Binding(get: { Double(region.rect[keyPath: key]) },
-                set: { service.local.regions[id]?.rect[keyPath: key] = CGFloat($0) }), format: .number)
+                set: { value in
+                    var area = region
+                    area.rect[keyPath: key] = CGFloat(value)
+                    if label == "W" || label == "H" {
+                        let aspect = service.config.presets.first(where: { $0.id == id })?.aspect
+                        area.linkDimensions(aspect, widthChanged: label == "W")
+                    }
+                    service.local.regions[id] = area
+                }), format: .number)
         }
     }
 }

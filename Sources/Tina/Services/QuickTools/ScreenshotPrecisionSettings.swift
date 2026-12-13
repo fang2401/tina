@@ -4,25 +4,25 @@
 import SwiftUI
 
 enum ScreenshotPrecisionText: Int {
-    case adjust, blur, history, element, exclude, grid, crosshair, coordinates, off, middle, double, invalid, all, name, step
+    case adjust, blur, history, element, exclude, grid, crosshair, coordinates, off, middle, double, invalid, all, name, step, portable, retake, actual, loop
 
     func label(_ language: AppLanguage = L10n.shared.language) -> String {
         let row: String
         switch language {
-        case .enUS: row = "Adjust after release|Cancel on focus loss|Region history|Detect controls via Accessibility|Excluded apps|Grid|Crosshair|Coordinates|Disable magnifier|Middle click|Double click|Check dimensions or reselect display|All displays|Preset name|Zoom step"
-        case .ptBR: row = "Ajustar ao soltar|Cancelar ao perder foco|Histórico de regiões|Detectar controles via Acessibilidade|Apps excluídos|Grade|Mira|Coordenadas|Desativar lupa|Clique do meio|Clique duplo|Verifique dimensões ou selecione a tela|Todas as telas|Nome da predefinição|Passo de zoom"
-        case .tr: row = "Bırakınca ayarla|Odak kaybında iptal et|Bölge geçmişi|Erişilebilirlik ile denetimleri algıla|Hariç tutulan uygulamalar|Izgara|Artı işareti|Koordinatlar|Büyüteci kapat|Orta tıklama|Çift tıklama|Boyutları kontrol edin veya ekranı seçin|Tüm ekranlar|Ön ayar adı|Yakınlaştırma adımı"
-        case .ru: row = "Настроить после отпускания|Отмена при потере фокуса|История областей|Поиск элементов через Универсальный доступ|Исключённые приложения|Сетка|Прицел|Координаты|Отключить лупу|Средняя кнопка|Двойной щелчок|Проверьте размеры или выберите экран|Все экраны|Название шаблона|Шаг масштаба"
-        case .es: row = "Ajustar al soltar|Cancelar al perder el foco|Historial de regiones|Detectar controles con Accesibilidad|Apps excluidas|Cuadrícula|Mira|Coordenadas|Desactivar lupa|Clic central|Doble clic|Verifica las medidas o selecciona la pantalla|Todas las pantallas|Nombre del ajuste|Paso de zoom"
-        case .sk: row = "Upraviť po uvoľnení|Zrušiť pri strate zamerania|História oblastí|Zistiť prvky cez Prístupnosť|Vylúčené aplikácie|Mriežka|Kríž|Súradnice|Vypnúť lupu|Stredné tlačidlo|Dvojklik|Skontrolujte rozmery alebo vyberte displej|Všetky displeje|Názov predvoľby|Krok priblíženia"
-        case .de: row = "Nach Loslassen anpassen|Bei Fokusverlust abbrechen|Bereichsverlauf|Elemente über Bedienungshilfen erkennen|Ausgeschlossene Apps|Raster|Fadenkreuz|Koordinaten|Lupe ausschalten|Mittelklick|Doppelklick|Maße prüfen oder Bildschirm wählen|Alle Bildschirme|Vorlagenname|Zoomschritt"
-        case .fr: row = "Ajuster après relâchement|Annuler à la perte du focus|Historique des zones|Détecter les contrôles via Accessibilité|Apps exclues|Grille|Réticule|Coordonnées|Désactiver la loupe|Clic central|Double clic|Vérifiez les dimensions ou choisissez un écran|Tous les écrans|Nom du préréglage|Pas du zoom"
-        case .it: row = "Regola al rilascio|Annulla alla perdita di focus|Cronologia aree|Rileva controlli con Accessibilità|App escluse|Griglia|Mirino|Coordinate|Disattiva lente|Clic centrale|Doppio clic|Verifica dimensioni o scegli lo schermo|Tutti gli schermi|Nome predefinito|Passo zoom"
-        case .ja: row = "ボタンを離してから調整|フォーカスを失うとキャンセル|範囲履歴|アクセシビリティでコントロールを検出|除外するアプリ|グリッド|十字線|座標|拡大鏡を無効化|中クリック|ダブルクリック|サイズを確認するか画面を再選択|すべての画面|プリセット名|ズーム幅"
-        case .ko: row = "놓은 후 조정|초점 상실 시 취소|영역 기록|손쉬운 사용으로 컨트롤 감지|제외 앱|격자|십자선|좌표|확대경 끄기|가운데 클릭|이중 클릭|크기 확인 또는 화면 다시 선택|모든 화면|프리셋 이름|확대 단계"
-        case .uk: row = "Змінити після відпускання|Скасувати при втраті фокуса|Історія ділянок|Пошук елементів через Доступність|Виключені програми|Сітка|Приціл|Координати|Вимкнути лупу|Середня кнопка|Подвійний клік|Перевірте розмір або виберіть екран|Усі екрани|Назва шаблону|Крок масштабу"
-        case .zhHans: row = "松手后调整|失焦取消|选区历史|通过辅助功能探测控件|排除应用|网格|十字线|坐标|关闭放大镜|中键|双击|检查尺寸或重新选择屏幕|所有屏幕|预设名称|缩放步长"
-        case .zhTW, .zhHK: row = "放開後調整|失焦取消|選區記錄|透過輔助使用偵測控制項|排除應用程式|格線|十字線|座標|關閉放大鏡|中鍵|按兩下|檢查尺寸或重新選擇螢幕|所有螢幕|預設名稱|縮放步長"
+        case .enUS: row = "Adjust after release|Cancel on focus loss|Region history|Detect controls via Accessibility|Excluded apps|Grid|Crosshair|Coordinates|Disable magnifier|Middle click|Double click|Check dimensions or reselect display|All displays|Preset name|Zoom step|Portable size template|Recapture|Actual pixels|Loop"
+        case .ptBR: row = "Ajustar ao soltar|Cancelar ao perder foco|Histórico de regiões|Detectar controles via Acessibilidade|Apps excluídos|Grade|Mira|Coordenadas|Desativar lupa|Clique do meio|Clique duplo|Verifique dimensões ou selecione a tela|Todas as telas|Nome da predefinição|Passo de zoom|Modelo de tamanho portátil|Capturar novamente|Pixels reais|Repetir"
+        case .tr: row = "Bırakınca ayarla|Odak kaybında iptal et|Bölge geçmişi|Erişilebilirlik ile denetimleri algıla|Hariç tutulan uygulamalar|Izgara|Artı işareti|Koordinatlar|Büyüteci kapat|Orta tıklama|Çift tıklama|Boyutları kontrol edin veya ekranı seçin|Tüm ekranlar|Ön ayar adı|Yakınlaştırma adımı|Taşınabilir boyut şablonu|Yeniden yakala|Gerçek pikseller|Döngü"
+        case .ru: row = "Настроить после отпускания|Отмена при потере фокуса|История областей|Поиск элементов через Универсальный доступ|Исключённые приложения|Сетка|Прицел|Координаты|Отключить лупу|Средняя кнопка|Двойной щелчок|Проверьте размеры или выберите экран|Все экраны|Название шаблона|Шаг масштаба|Переносимый шаблон размера|Снять повторно|Исходные пиксели|По кругу"
+        case .es: row = "Ajustar al soltar|Cancelar al perder el foco|Historial de regiones|Detectar controles con Accesibilidad|Apps excluidas|Cuadrícula|Mira|Coordenadas|Desactivar lupa|Clic central|Doble clic|Verifica las medidas o selecciona la pantalla|Todas las pantallas|Nombre del ajuste|Paso de zoom|Plantilla de tamaño portátil|Volver a capturar|Píxeles reales|Repetir"
+        case .sk: row = "Upraviť po uvoľnení|Zrušiť pri strate zamerania|História oblastí|Zistiť prvky cez Prístupnosť|Vylúčené aplikácie|Mriežka|Kríž|Súradnice|Vypnúť lupu|Stredné tlačidlo|Dvojklik|Skontrolujte rozmery alebo vyberte displej|Všetky displeje|Názov predvoľby|Krok priblíženia|Prenosná šablóna veľkosti|Zachytiť znova|Skutočné pixely|Opakovať"
+        case .de: row = "Nach Loslassen anpassen|Bei Fokusverlust abbrechen|Bereichsverlauf|Elemente über Bedienungshilfen erkennen|Ausgeschlossene Apps|Raster|Fadenkreuz|Koordinaten|Lupe ausschalten|Mittelklick|Doppelklick|Maße prüfen oder Bildschirm wählen|Alle Bildschirme|Vorlagenname|Zoomschritt|Übertragbare Größenvorlage|Erneut aufnehmen|Originalpixel|Wiederholen"
+        case .fr: row = "Ajuster après relâchement|Annuler à la perte du focus|Historique des zones|Détecter les contrôles via Accessibilité|Apps exclues|Grille|Réticule|Coordonnées|Désactiver la loupe|Clic central|Double clic|Vérifiez les dimensions ou choisissez un écran|Tous les écrans|Nom du préréglage|Pas du zoom|Modèle de taille portable|Recapturer|Pixels réels|En boucle"
+        case .it: row = "Regola al rilascio|Annulla alla perdita di focus|Cronologia aree|Rileva controlli con Accessibilità|App escluse|Griglia|Mirino|Coordinate|Disattiva lente|Clic centrale|Doppio clic|Verifica dimensioni o scegli lo schermo|Tutti gli schermi|Nome predefinito|Passo zoom|Modello di dimensioni portatile|Cattura di nuovo|Pixel reali|Ripeti"
+        case .ja: row = "ボタンを離してから調整|フォーカスを失うとキャンセル|範囲履歴|アクセシビリティでコントロールを検出|除外するアプリ|グリッド|十字線|座標|拡大鏡を無効化|中クリック|ダブルクリック|サイズを確認するか画面を再選択|すべての画面|プリセット名|ズーム幅|持ち運べるサイズテンプレート|再撮影|実ピクセル|ループ"
+        case .ko: row = "놓은 후 조정|초점 상실 시 취소|영역 기록|손쉬운 사용으로 컨트롤 감지|제외 앱|격자|십자선|좌표|확대경 끄기|가운데 클릭|이중 클릭|크기 확인 또는 화면 다시 선택|모든 화면|프리셋 이름|확대 단계|휴대용 크기 템플릿|다시 캡처|실제 픽셀|반복"
+        case .uk: row = "Змінити після відпускання|Скасувати при втраті фокуса|Історія ділянок|Пошук елементів через Доступність|Виключені програми|Сітка|Приціл|Координати|Вимкнути лупу|Середня кнопка|Подвійний клік|Перевірте розмір або виберіть екран|Усі екрани|Назва шаблону|Крок масштабу|Переносний шаблон розміру|Зняти повторно|Фактичні пікселі|По колу"
+        case .zhHans: row = "松手后调整|失焦取消|选区历史|通过辅助功能探测控件|排除应用|网格|十字线|坐标|关闭放大镜|中键|双击|检查尺寸或重新选择屏幕|所有屏幕|预设名称|缩放步长|可移植尺寸模板|重新截图|实际像素|循环"
+        case .zhTW, .zhHK: row = "放開後調整|失焦取消|選區記錄|透過輔助使用偵測控制項|排除應用程式|格線|十字線|座標|關閉放大鏡|中鍵|按兩下|檢查尺寸或重新選擇螢幕|所有螢幕|預設名稱|縮放步長|可攜式尺寸範本|重新截圖|實際像素|循環"
         }
         return String(row.split(separator: "|")[rawValue])
     }
@@ -75,7 +75,7 @@ struct ScreenshotPrecisionSettings: View {
             PrecisionActionPicker(label: ScreenshotPrecisionText.middle.label(), value: $middle)
             HStack {
                 Stepper("\(ScreenshotPrecisionText.history.label()) × \(limit)", value: $limit, in: 1...100)
-                Toggle("↻", isOn: $loop)
+                Toggle(ScreenshotPrecisionText.loop.label(), isOn: $loop)
             }
             Toggle(ScreenshotPrecisionText.element.label(), isOn: $ax)
             if ax {
@@ -116,8 +116,15 @@ struct ScreenshotRegionEditor: View {
     let apply: (ScreenshotRegionForm, ScreenshotRegion, CGFloat) -> Void
     let close: () -> Void
     @AppStorage("screenshotPrecisionLocalPresets") private var data = Data()
+    @AppStorage("screenshotPrecisionSizeTemplates") private var templates = Data()
+    @State private var portable = false
+
     private var presets: [ScreenshotRegionForm] {
-        ((try? JSONDecoder().decode([ScreenshotRegionForm].self, from: data)) ?? []).filter { $0.fields.count == 5 }
+        if portable {
+            return ((try? JSONDecoder().decode([ScreenshotSizeTemplate].self, from: templates)) ?? [])
+                .map(ScreenshotRegionForm.init(template:))
+        }
+        return ((try? JSONDecoder().decode([ScreenshotRegionForm].self, from: data)) ?? []).filter { $0.fields.count == 5 }
     }
 
     private func binding(_ id: CGDirectDisplayID) -> String? {
@@ -131,7 +138,10 @@ struct ScreenshotRegionEditor: View {
     }
 
     private func save(_ items: [ScreenshotRegionForm]) {
-        if let encoded = try? JSONEncoder().encode(items) { data = encoded }
+        if portable {
+            let sizes = items.compactMap { ScreenshotSizeTemplate($0) }
+            if let encoded = try? JSONEncoder().encode(sizes) { templates = encoded }
+        } else if let encoded = try? JSONEncoder().encode(items) { data = encoded }
     }
 
     private func link(_ index: Int) {
@@ -144,7 +154,8 @@ struct ScreenshotRegionEditor: View {
 
     var body: some View {
         let s = FeatureStrings.screenshot(L10n.shared.language)
-        let result = form.resolve(layout)
+        let result = ScreenshotSupport.allowedDelays.contains(form.delay)
+            && ["", "copy", "pin", "edit", "save"].contains(form.action) ? form.resolve(layout) : nil
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Picker(s.fullScreenCaptureButton, selection: $form.displayID) {
@@ -171,9 +182,9 @@ struct ScreenshotRegionEditor: View {
                 Text(form.pixels ? "px" : "pt")
             }
             HStack {
-                TextField("W:H", text: $form.ratio).onChange(of: form.ratio) { _, _ in link(2) }
+                TextField("W:H", text: Binding(get: { form.ratio }, set: { form.ratio = $0; link(2) }))
                 ForEach(["1:1","4:3","16:9","9:16"], id: \.self) { ratio in
-                    Button(ratio) { form.ratio = ratio }
+                    Button(ratio) { form.ratio = ratio; link(2) }
                 }
                 Button("W:H") { form.ratio = form.fields[2] + ":" + form.fields[3] }
                 Button("×") { form.ratio = "" }
@@ -185,13 +196,15 @@ struct ScreenshotRegionEditor: View {
                 }
             }
             PrecisionActionPicker(label: s.defaultActionLabel, value: $form.action)
+            Toggle(ScreenshotPrecisionText.portable.label(), isOn: $portable)
+                .onChange(of: portable) { _, _ in form.id = UUID() }
             HStack {
                 Menu(s.backdropSavePreset) {
                     ForEach(presets) { item in Button(item.name) { load(item) } }
                 }
                 TextField(ScreenshotPrecisionText.name.label(), text: $form.name)
                 Button(s.saveButton) {
-                    form.binding = binding(form.displayID)
+                    form.binding = portable ? nil : binding(form.displayID)
                     var items = presets
                     if let i = items.firstIndex(where: { $0.id == form.id }) { items[i] = form }
                     else { items.append(form) }
@@ -200,7 +213,11 @@ struct ScreenshotRegionEditor: View {
             }
             if let i = presets.firstIndex(where: { $0.id == form.id }) {
                 HStack {
-                    Button(s.copyButton) { form.id = UUID(); form.name += " 2" }
+                    Button(s.copyButton) {
+                        form.id = UUID()
+                        form.name += " 2"
+                        save(presets + [form])
+                    }.disabled(result == nil || form.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button("↑") { var items = presets; items.swapAt(i, i - 1); save(items) }.disabled(i == 0)
                     Button("↓") { var items = presets; items.swapAt(i, i + 1); save(items) }.disabled(i + 1 == presets.count)
                     Button(s.backdropDeletePreset) { save(presets.filter { $0.id != form.id }); form.id = UUID() }

@@ -1057,7 +1057,7 @@ enum ScreenshotFeatureTests {
         let screenshotRouteBody = ((try? String(
             contentsOfFile: "Sources/Tina/Services/QuickTools/ScreenshotService.swift",
             encoding: .utf8)) ?? "")
-            .components(separatedBy: "    private func route(_ capture:").dropFirst().first?
+            .components(separatedBy: "    private func route(_ input:").dropFirst().first?
             .components(separatedBy: "\n    }\n").first ?? ""
         suite.expect(screenshotRouteBody.contains("guard case .shown(let dismissInterval) = ScreenshotSupport.quickPreviewPresentation(")
                 && screenshotRouteBody.contains("defaults: defaults)\n        else { return }\n        presentPreview(capture,")
@@ -1489,7 +1489,7 @@ enum ScreenshotFeatureTests {
             screenshotServiceCode.components(separatedBy: start).dropFirst().first?
                 .components(separatedBy: "\n    }\n").first ?? ""
         }
-        let routeStatements = serviceBody("    private func route(_ capture:")
+        let routeStatements = serviceBody("    private func route(_ input:")
             .components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         let routeOrder = routeStatements.compactMap { statement -> String? in
@@ -1505,13 +1505,13 @@ enum ScreenshotFeatureTests {
         suite.expect(serviceBody("    func syncWithPreferences() {")
                     .contains("enabled: ScreenshotSharingSupport.uploadShortcutEnabled(in: defaults),"),
                "the upload shortcut is registered only while it and temporary links are both on")
-        suite.expect(serviceBody("    private func route(_ capture:").contains("latestCapture: latestCaptureToken)")
+        suite.expect(serviceBody("    private func route(_ input:").contains("latestCapture: latestCaptureToken)")
                 && serviceBody("    func restorePreview(").contains("latestCapture: nil)")
                 && screenshotServiceCode.contains("self.discardLatestCapture(latestCapture)\n                    return [.discard]"),
                "discarding the preview of the latest capture withholds it, while a preview reopened from history does not")
         let previewDiscard = screenshotServiceCode.components(separatedBy: "case .discard:")
             .dropFirst().first?.components(separatedBy: "return [.discard]").first ?? ""
-        let routeBody = serviceBody("    private func route(_ capture:")
+        let routeBody = serviceBody("    private func route(_ input:")
         suite.expect(previewDiscard.contains("unshelve(latestCapture)")
                 && routeBody.components(separatedBy: "autoShelve(").count == 2
                 && routeBody.contains("autoShelve(capture, saved: result.saved?.url)"),

@@ -139,6 +139,7 @@ struct ScreenshotCaptureSettings: View {
                     }
                     DisclosureGroup(ScreenshotAutomationStrings().presets) {
                         ScreenshotAutomationSettings()
+                        ScreenshotLocalShortcutSettings()
                     }
                 }
             }
@@ -215,6 +216,7 @@ struct ScreenshotCaptureSettings: View {
                 folderRow
                 subfolderRow
                 fileNameRow
+                ScreenshotNamingSettings()
                 Toggle(strings.downscaleToggle, isOn: $downscale)
                 Text(strings.downscaleCaption)
                     .font(.caption)

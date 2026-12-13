@@ -415,8 +415,13 @@ final class ScreenshotService: ObservableObject {
     /// The clipboard copy happens first and independently, so it also reaches
     /// the captures that open straight in the editor, where no preview button
     /// exists to reach for.
-    private func route(_ capture: ScreenshotSelectionController.Capture) {
+    private func route(_ input: ScreenshotSelectionController.Capture) {
         guard AppFeature.screenshot.isAvailable else { return }
+        var capture = input
+        if !capture.anchorRect.isEmpty {
+            capture.naming = ScreenshotCaptureEngine.namingSource(anchorRect: capture.anchorRect,
+                                                                   refreshOrigin: capture.refreshOrigin)
+        }
         switch capture.refreshOrigin {
         case .region, .precision: ScreenshotAutomation.shared.rememberRegion(capture.anchorRect)
         default: break
@@ -431,12 +436,14 @@ final class ScreenshotService: ObservableObject {
             cancelPendingAutoCopy()
             preview?.close()
             let action: ScreenshotDefaultAction = requested == .edit ? .none : requested
+            let naming = capture.naming
             weak var editor: ScreenshotEditorController?
             editor = editForOutput(image: capture.image, scale: capture.scale, refreshOrigin: capture.refreshOrigin) {
                 [weak self] image, scale in
                 guard let self, let editor, AppFeature.screenshot.isAvailable else { return false }
                 var approved = ScreenshotSelectionController.Capture(image: image, scale: scale,
                                                                      anchorRect: .zero, outputOverride: action)
+                approved.naming = naming
                 if action == .pin || action == .copyAndPin {
                     approved.pinDocument = PinDocument(editor.model)
                     if approved.pinDocument != nil { approved.refreshOrigin = editor.refreshOrigin }
@@ -711,14 +718,15 @@ final class ScreenshotService: ObservableObject {
             return
         }
         let defaults = UserDefaults.standard
-        let pointer = defaults.bool(forKey: DefaultsKey.screenshotIncludePointer)
+        let preset = ScreenshotAutomation.shared.activePreset
+        let pointer = preset?.includePointer ?? defaults.bool(forKey: DefaultsKey.screenshotIncludePointer)
         switch source {
         case "region", "scrolling":
             let tool: ScreenCaptureTool = source == "region" ? .screenshot : .scrolling
             let options = ScreenCaptureSelectionOptions(availableTools: [tool], selectedTool: tool,
                                                         showsCaptureMenu: false)
             let selection = ScreenshotSelectionController(
-                freeze: tool == .screenshot && defaults.bool(forKey: DefaultsKey.screenshotFreeze),
+                freeze: tool == .screenshot && (preset?.freeze ?? defaults.bool(forKey: DefaultsKey.screenshotFreeze)),
                 includePointer: pointer, showLastRegion: false, hideTinaWindows: hideTinaWindows,
                 protectedWindowIDs: { [weak self] in self?.protectedWindowIDs ?? [] },
                 mode: tool == .screenshot ? .image : .geometry,
@@ -742,7 +750,7 @@ final class ScreenshotService: ObservableObject {
                 guard let self, !Task.isCancelled else { return }
                 let capture: ScreenshotSelectionController.Capture?
                 if source == "window" {
-                    capture = await target?.capture()
+                    capture = await target?.capture(preset: preset)
                 } else {
                     capture = await self.capturePresetDisplay(includePointer: pointer)
                 }
@@ -768,6 +776,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     func performOutputs(_ capture: ScreenshotSelectionController.Capture, destinations: Set<String>,
+                        directory: URL? = nil, receiver: URL? = nil,
                         isCurrent: @escaping () -> Bool = { true },
                         progress: @escaping (String, Bool) -> Void = { _, _ in },
                         completion: @escaping ([String: Bool]) -> Void) {
@@ -787,10 +796,10 @@ final class ScreenshotService: ObservableObject {
             defer { progress(output, results[output] == true) }
             switch output {
             case "copy":
-                results[output] = NSPasteboard.general.changeCount == change && copyDirect(capture, savedFile: saved)
+                results[output] = NSPasteboard.general.changeCount == change && copyDirect(capture, savedFile: saved, silent: ScreenshotAutomation.shared.activePreset?.silent)
             case "pin": results[output] = pinCapture(capture)
             case "save":
-                saved = savePreset(capture, current: current)?.url
+                saved = savePreset(capture, base: directory, current: current)?.url
                 results[output] = saved != nil
             case "shelf":
                 guard AppFeature.shelf.isAvailable, let export = flatten(capture),
@@ -814,6 +823,30 @@ final class ScreenshotService: ObservableObject {
                 presetPrint = nil
             default: break
             }
+        }
+        if destinations.contains("open"), current() {
+            let remaining = destinations.intersection(["history", "ocr"])
+            let previous = results
+            func didOpen(_ success: Bool) {
+                guard current() else { return }
+                progress("open", success)
+                var reported = previous
+                reported["open"] = success
+                guard !remaining.isEmpty else { completion(reported); return }
+                performOutputs(capture, destinations: remaining, isCurrent: isCurrent, progress: progress) {
+                    completion(reported.merging($0) { _, latest in latest })
+                }
+            }
+            guard let receiver, let target = ScreenshotAutomationTarget(receiver, application: true),
+                  let export = flatten(capture),
+                  let file = Self.temporaryExportFile(image: export.image, scale: export.scale, strings: strings),
+                  let app = target.resolve(application: true), current() else { didOpen(false); return }
+            let config = NSWorkspace.OpenConfiguration()
+            config.addsToRecentItems = false
+            NSWorkspace.shared.open([file], withApplicationAt: app, configuration: config) { application, error in
+                DispatchQueue.main.async { didOpen(application != nil && error == nil) }
+            }
+            return
         }
         if destinations.contains("history"), current() {
             let otherResults = results
@@ -1193,21 +1226,21 @@ final class ScreenshotService: ObservableObject {
     }
 
     @discardableResult
-    private func copyDirect(_ capture: ScreenshotSelectionController.Capture, savedFile: URL? = nil) -> Bool {
+    private func copyDirect(_ capture: ScreenshotSelectionController.Capture, savedFile: URL? = nil, silent: Bool? = nil) -> Bool {
         guard let export = flatten(capture) else { return false }
         guard ScreenshotEditorController.copyImage(
             export, fileNamePrefix: strings.fileNamePrefix, savedFile: savedFile) else {
             NSSound.beep()
             return false
         }
-        QuickToolHUD.show(icon: "camera.viewfinder", message: strings.copiedHUD)
+        MainActor.assumeIsolated { QuickToolHUD.screenshotSuccess(message: strings.copiedHUD, silent: silent) }
         return true
     }
 
     /// Presets must not redirect a missing folder or failed subfolder to Desktop.
-    private func savePreset(_ capture: ScreenshotSelectionController.Capture, current: () -> Bool) -> SaveOutcome? {
+    private func savePreset(_ capture: ScreenshotSelectionController.Capture, base: URL?, current: () -> Bool) -> SaveOutcome? {
         let defaults = UserDefaults.standard
-        let folder = defaults.string(forKey: DefaultsKey.screenshotSaveFolder) ?? ""
+        let folder = base?.path ?? defaults.string(forKey: DefaultsKey.screenshotSaveFolder) ?? ""
         let pattern = defaults.string(forKey: DefaultsKey.screenshotSaveSubfolder) ?? ""
         let expanded = ScreenshotSupport.expandSaveSubfolder(pattern, date: Date())
         guard let binding = ScreenshotPresetSaveBinding(folder: folder, subfolder: pattern, expanded: expanded),
@@ -1220,7 +1253,7 @@ final class ScreenshotService: ObservableObject {
         } catch { return nil }
         guard binding == ScreenshotPresetSaveBinding(folder: folder, subfolder: pattern, expanded: expanded),
               current() else { return nil }
-        let (name, sequence) = Self.fileName(strings: strings, fileExtension: "png")
+        let (name, sequence) = Self.fileName(strings: strings, fileExtension: "png", source: capture.naming)
         let unique = ScreenshotSupport.uniqueFileName(name) { manager.fileExists(atPath: directory.appendingPathComponent($0).path) }
         let url = directory.appendingPathComponent(unique)
         do {
@@ -1237,13 +1270,14 @@ final class ScreenshotService: ObservableObject {
         guard let export = flatten(capture),
               let data = ScreenshotRenderer.pngData(from: export.image, scale: export.scale)
         else { return nil }
-        let (url, consumedNumber) = Self.saveDestination(strings: strings)
+        let (url, consumedNumber) = Self.saveDestination(strings: strings, source: capture.naming)
         do {
             try data.write(to: url, options: .atomic)
             ScreenshotSupport.markAsScreenCapture(url)
-            QuickToolHUD.show(icon: "camera.viewfinder",
-                              message: String(format: strings.savedHUDFormat,
-                                              url.deletingLastPathComponent().lastPathComponent))
+            MainActor.assumeIsolated {
+                QuickToolHUD.screenshotSuccess(message: String(format: strings.savedHUDFormat,
+                                                              url.deletingLastPathComponent().lastPathComponent))
+            }
             return SaveOutcome(url: url, consumedNumber: consumedNumber)
         } catch {
             if let consumedNumber {
@@ -1262,7 +1296,7 @@ final class ScreenshotService: ObservableObject {
         guard let export = flatten(capture),
               let data = ScreenshotRenderer.pngData(from: export.image, scale: export.scale)
         else { return nil }
-        let (url, consumedNumber) = Self.saveDestination(strings: strings)
+        let (url, consumedNumber) = Self.saveDestination(strings: strings, source: capture.naming)
         do {
             try data.write(to: url, options: .atomic)
             ScreenshotSupport.markAsScreenCapture(url)
@@ -1353,7 +1387,8 @@ final class ScreenshotService: ObservableObject {
     /// The configured folder when it still exists, otherwise the Desktop,
     /// with a unique dated file name.
     static func saveDestination(strings: ScreenshotFeatureStrings,
-                                fileExtension: String = "png") -> (url: URL, consumedNumber: Int?) {
+                                fileExtension: String = "png",
+                                source: ScreenshotNaming = .empty) -> (url: URL, consumedNumber: Int?) {
         let manager = FileManager.default
         var folder: URL?
         let stored = UserDefaults.standard.string(forKey: DefaultsKey.screenshotSaveFolder) ?? ""
@@ -1379,7 +1414,7 @@ final class ScreenshotService: ObservableObject {
                 destination = dated
             }
         }
-        let (name, consumedNumber) = Self.fileName(strings: strings, fileExtension: fileExtension)
+        let (name, consumedNumber) = Self.fileName(strings: strings, fileExtension: fileExtension, source: source)
         let unique = ScreenshotSupport.uniqueFileName(name) { candidate in
             manager.fileExists(atPath: destination.appendingPathComponent(candidate).path)
         }
@@ -1391,7 +1426,7 @@ final class ScreenshotService: ObservableObject {
     /// an optional "%#" number sequence expanded. Advances and persists the
     /// number sequence when the pattern actually uses it.
     private static func fileName(strings: ScreenshotFeatureStrings,
-                                  fileExtension: String) -> (name: String, consumedNumber: Int?) {
+                                  fileExtension: String, source: ScreenshotNaming) -> (name: String, consumedNumber: Int?) {
         let defaults = UserDefaults.standard
         let pattern = (defaults.string(forKey: DefaultsKey.screenshotFileNamePattern) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1402,11 +1437,11 @@ final class ScreenshotService: ObservableObject {
 
         if ScreenshotSupport.fileNamePatternUsesNumber(pattern) {
             let number = defaults.integer(forKey: DefaultsKey.screenshotFileNumberNext)
-            let expanded = ScreenshotSupport.expandFileNamePattern(pattern, date: Date(), number: number)
+            let expanded = ScreenshotSupport.expandFileNamePattern(pattern, date: Date(), number: number, source: source)
             defaults.set(number + 1, forKey: DefaultsKey.screenshotFileNumberNext)
             return (expanded + "." + fileExtension, number)
         } else {
-            let expanded = ScreenshotSupport.expandFileNamePattern(pattern, date: Date(), number: 0)
+            let expanded = ScreenshotSupport.expandFileNamePattern(pattern, date: Date(), number: 0, source: source)
             return (expanded + "." + fileExtension, nil)
         }
     }

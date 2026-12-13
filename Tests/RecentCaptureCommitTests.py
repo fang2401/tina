@@ -22,11 +22,17 @@ enum ScreenshotSupport {
 """ + declaration(support, "    static func isRecentCaptureCacheFileName(") + declaration(
     support, "    static func cappedRecentCaptureIDs(") + """
 }
+enum AppFeature {
+    case screenshot
+    var isAvailable: Bool { true }
+}
 enum ScreenshotSelectionController {
     struct Capture {
         let image = Data([1, 2])
         let scale: CGFloat = 1
         let anchorRect = CGRect.zero
+        let pinDocument: UUID? = nil
+        let refreshOrigin: Int? = 7
     }
 }
 enum ScreenshotRenderer {
@@ -37,6 +43,7 @@ final class Service {
     let queue = DispatchQueue(label: "test.history")
     let generationLock = NSLock()
     var screenshotGeneration = 0
+    var sources: [UUID: Int] = [:]
     let root: URL? = temporary
     lazy var store = RecentCaptureStore(directoryURL: root)
     var entries: [RecentCaptureEntry] = []

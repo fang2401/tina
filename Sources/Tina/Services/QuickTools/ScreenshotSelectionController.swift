@@ -23,6 +23,7 @@ final class ScreenshotSelectionController {
         /// The captured area in Cocoa global coordinates.
         let anchorRect: CGRect
         var sourceFormat: MediaImageFormat = .png
+        var naming: ScreenshotNaming = .empty
         var outputOverride: ScreenshotDefaultAction? = nil
         var refreshOrigin: ScreenshotRefreshOrigin? = nil
         // Only a confirmed pin may consume this document. All other outputs use image.
@@ -144,7 +145,7 @@ final class ScreenshotSelectionController {
         // no whole-display variant, which the helper already knows.
         let modeOffersWholeScreen = activeMode == .image
             || (activeMode == .geometry && activeTool == .recording)
-        return acceptsCaptureInput && modeOffersWholeScreen
+        return floating == nil && acceptsCaptureInput && modeOffersWholeScreen
             && ScreenshotSupport.fullScreenCaptureControlIsAvailable(
                 selectedTool: activeTool,
                 standaloneScreenshot: screenCaptureOptions == nil,
@@ -494,6 +495,7 @@ final class ScreenshotSelectionController {
                 self.spaceIsDown = false
                 return nil
             }
+            if self.historyIndex != nil && [kVK_Tab, kVK_Space].contains(Int(event.keyCode)) { return event }
             if self.ordinary && self.precisionKey(event) { return nil }
             if self.pending && event.keyCode != UInt16(kVK_Escape) { return nil }
             switch Int(event.keyCode) {
@@ -733,7 +735,7 @@ final class ScreenshotSelectionController {
         guard acceptsCaptureInput, activeMode != .color,
               viewRect.width >= 1, viewRect.height >= 1 else { return }
         markCapturePending()
-        Self.lastRegion = (panel.displayID, viewRect)
+        if !ordinary { Self.lastRegion = (panel.displayID, viewRect) }
         if scrollingCaptureEnabled {
             finish(.scrollingRegion(region(fromView: viewRect, on: panel, windowID: nil)))
             return
@@ -943,6 +945,20 @@ final class ScreenshotSelectionController {
 
     private func finish(_ outcome: Outcome) {
         guard !finished else { return }
+        if ordinary, case let .captured(capture) = outcome {
+            let region: ScreenshotRegion?
+            switch capture.refreshOrigin {
+            case let .precision(value, _, _): region = value
+            case let .region(id, pixels, scale):
+                region = ScreenshotRegion.crop(displayID: id, pixels: pixels, scale: scale, layout: layout)
+            default: region = nil
+            }
+            if let region, region.layout == ScreenshotRegionDisplay.connected {
+                let limit = UserDefaults.standard.object(forKey: DefaultsKey.precisionLimit) as? Int ?? 10
+                Self.history.record(region, limit: limit)
+                Self.lastRegion = (region.display.id, region.display.local(region.rect))
+            }
+        }
         finished = true
         if let blurObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(blurObserver)
@@ -2469,6 +2485,7 @@ fileprivate extension ScreenshotSelectionController {
         floating = nil
         historyIndex = nil
         adjustmentBar?.isHidden = false
+        panels.forEach { $0.overlayView.refreshFullScreenControlVisibility() }
         keyPanelUnderMouse()?.makeKey()
     }
 
@@ -2540,6 +2557,7 @@ fileprivate extension ScreenshotSelectionController {
         host.frame = CGRect(x: (panel.screenFrame.width - size.width) / 2,
                             y: (panel.screenFrame.height - size.height) / 2, width: size.width, height: size.height)
         floating = host
+        panels.forEach { $0.overlayView.refreshFullScreenControlVisibility() }
         panel.makeKey()
     }
 
@@ -2549,17 +2567,11 @@ fileprivate extension ScreenshotSelectionController {
         guard !entries.isEmpty, let panel = panelUnderMouse() else { NSSound.beep(); return }
         let index = ((historyIndex ?? (delta > 0 ? -1 : 0)) + delta + entries.count) % entries.count
         let entry = entries[index]
-        guard let thumbnail = service.thumbnail(for: entry) else { NSSound.beep(); return }
+        guard !panels.contains(where: { $0.overlayView.isDragging }) else { return }
         historyIndex = index
-        show(VStack {
-            Image(nsImage: thumbnail).resizable().scaledToFit().frame(width: 460, height: 300)
-            Text(entry.createdAt.formatted())
-            HStack {
-                Button("‹  ,") { [weak self] in self?.browse(1) }
-                Button(strings.done) { [weak self] in self?.dismissOverlay() }
-                Button(".  ›") { [weak self] in self?.browse(-1) }
-            }
-        }.padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)), in: panel)
+        show(ScreenshotHistoryImage(entry: entry, size: panel.screenFrame.size,
+            navigate: { [weak self] in self?.browse($0) },
+            done: { [weak self] in self?.dismissOverlay() }), in: panel)
     }
 
     func dimensions() {
@@ -2663,9 +2675,6 @@ fileprivate extension ScreenshotSelectionController {
                   CGPreflightScreenCaptureAccess(),
                   let image = region.render(images, radius: radius, p3: displayP3)
             else { finish(.failed); return }
-            let limit = UserDefaults.standard.object(forKey: DefaultsKey.precisionLimit) as? Int ?? 10
-            Self.history.record(region, limit: limit)
-            Self.lastRegion = (region.display.id, region.display.local(region.rect))
             finish(.captured(Capture(image: image, scale: region.display.scale, anchorRect: region.rect,
                                      outputOverride: override ?? action,
                                      refreshOrigin: .precision(region, radius: radius, p3: displayP3))))
@@ -2674,9 +2683,18 @@ fileprivate extension ScreenshotSelectionController {
 
     func precisionKey(_ event: NSEvent) -> Bool {
         let key = Int(event.keyCode)
+        if event.isARepeat && [kVK_Return, kVK_ANSI_KeypadEnter, kVK_Escape, kVK_ANSI_R].contains(key) { return true }
         if key == kVK_Escape { back(); return true }
         if pending { return true }
-        if historyIndex != nil && key != kVK_ANSI_Comma && key != kVK_ANSI_Period { return true }
+        if historyIndex != nil {
+            switch key {
+            case kVK_ANSI_Comma: browse(1)
+            case kVK_ANSI_Period: browse(-1)
+            case kVK_Return, kVK_ANSI_KeypadEnter: dismissOverlay()
+            default: break
+            }
+            return true
+        }
         guard acceptsCaptureInput, ordinary, event.modifierFlags.intersection([.command,.control,.option]).isEmpty else { return false }
         let shift = event.modifierFlags.contains(.shift)
         if key == kVK_ANSI_Comma || key == kVK_ANSI_Period {
@@ -2692,6 +2710,7 @@ fileprivate extension ScreenshotSelectionController {
         }
         switch key {
         case kVK_ANSI_R:
+            Self.history.trim(to: UserDefaults.standard.object(forKey: DefaultsKey.precisionLimit) as? Int ?? 10)
             guard let item = Self.history.next(after: precision || draft != nil ? draft : nil, layout: layout,
                                                reverse: shift && precision,
                                                loop: UserDefaults.standard.object(forKey: DefaultsKey.precisionLoop) as? Bool ?? true)
@@ -2801,6 +2820,51 @@ private extension ScreenshotOverlayView {
             let rect = ScreenshotSupport.selectionRect(from: origin, to: lastDragPoint,
                 square: NSEvent.modifierFlags.contains(.shift), fromCenter: NSEvent.modifierFlags.contains(.option))
             controller.draft = ScreenshotRegion(panel.regionDisplay.desktop(rect), on: panel.regionDisplay, layout: controller.layout)
+        }
+    }
+}
+
+private struct ScreenshotHistoryImage: View {
+    let entry: RecentCaptureEntry
+    let size: CGSize
+    let navigate: (Int) -> Void
+    let done: () -> Void
+    @Environment(\.displayScale) private var scale
+    @State private var image: CGImage?
+    @State private var actual = false
+    @State private var failed = false
+
+    var body: some View {
+        let text = FeatureStrings.screenshot(L10n.shared.language)
+        VStack {
+            Group {
+                if let image {
+                    let original = Image(decorative: image, scale: scale)
+                    if actual {
+                        ScrollView([.horizontal, .vertical]) { original.fixedSize() }
+                    } else {
+                        original.resizable().scaledToFit()
+                    }
+                } else if failed {
+                    Text(text.captureFailed)
+                } else {
+                    ProgressView()
+                }
+            }
+            .frame(width: size.width * 0.85, height: size.height * 0.72)
+            Text(entry.createdAt.formatted())
+            HStack {
+                Button("‹  ,") { navigate(1) }
+                Toggle(ScreenshotPrecisionText.actual.label(), isOn: $actual)
+                Button(text.done, action: done)
+                Button(".  ›") { navigate(-1) }
+            }
+        }
+        .padding()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .task {
+            image = await RecentCaptureService.shared.original(entry)
+            failed = image == nil
         }
     }
 }

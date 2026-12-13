@@ -1589,6 +1589,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     private var confirming = false
     let model: ScreenshotEditorModel
     let sourceFormat: MediaImageFormat
+    private let naming: ScreenshotNaming
     private var window: NSWindow?
     private var keyMonitor: Any?
     private var scrollMonitor: Any?
@@ -1606,6 +1607,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         model = ScreenshotEditorModel(image: capture.image, scale: capture.scale)
         captureOrigin = capture.refreshOrigin
         sourceFormat = capture.sourceFormat
+        naming = capture.naming
         super.init()
         if captureOrigin != nil { sourceFrames.add(capture.image) }
         model.invalidateRecognition = { [weak self] in
@@ -1677,6 +1679,8 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
 
     // MARK: Keyboard
 
+    private var refreshKeyCode: UInt16?
+
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self, let window = self.window,
@@ -1686,15 +1690,17 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
                     editorIsKey: window.isKeyWindow)
             else { return event }
             if event.type == .keyUp {
-                if Int(event.keyCode) == kVK_F5 { self.holdingRefresh = false }
+                if event.keyCode == self.refreshKeyCode {
+                    self.holdingRefresh = false
+                    self.refreshKeyCode = nil
+                }
                 return event
             }
-            // The recorder owns every key, including editor commands.
-            if ShortcutCapture.isCapturing { return event }
-            // While a text field edits, every key belongs to it.
-            if window.firstResponder is NSText || self.model.editingTextID != nil {
-                return event
+            let paused = MainActor.assumeIsolated {
+                ScreenshotLocalShortcut.paused(in: window, recording: ShortcutCapture.isCapturing,
+                                               editing: self.model.editingTextID != nil)
             }
+            if paused { return event }
             return self.handleKey(event) ? nil : event
         }
         // A stroke, a slider or the drag-out handle can draw a select-to-copy
@@ -1763,32 +1769,41 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
             if key == kVK_Escape { cancelRefresh() }
             return true
         }
-        if !flags.contains(.command) {
-            switch key {
-            case kVK_F5:
-                if !event.isARepeat { refresh(held: true) }
-                return true
-            case kVK_Tab where model.tool == .line || model.tool == .arrow:
-                model.tool = model.tool == .line ? .arrow : .line
-                return true
-            case kVK_ANSI_LeftBracket, kVK_ANSI_RightBracket:
-                model.cycleNib(key == kVK_ANSI_LeftBracket ? -1 : 1)
-                return true
-            case kVK_ANSI_Minus, kVK_ANSI_Equal:
-                if model.tool == .counter {
-                    model.pen.start = max(1, min(9999, model.pen.start + (key == kVK_ANSI_Minus ? -1 : 1)))
-                    return true
-                }
-            case kVK_Delete where model.polyline && model.lineID != nil:
-                model.undo()
-                return true
-            default: break
+        let bindings = ScreenshotLocalShortcut.Bindings(
+            UserDefaults.standard.string(forKey: ScreenshotLocalShortcut.storageKey))
+        let input = GlobalShortcut(keyCode: Int64(key), modifiers: .init(eventFlags: flags))
+        let custom = bindings.owner(input, in: .editor)
+        let original = ScreenshotLocalShortcut.original(
+            input, in: .editor, drawingPolyline: model.polyline && model.lineID != nil)
+        let action = custom ?? original
+        // Consume displaced commands before AppKit can route them to the menu.
+        if custom == nil && bindings.displaced(original, by: input) { return true }
+        switch action {
+        case .refresh:
+            if !event.isARepeat {
+                refreshKeyCode = event.keyCode
+                refresh(held: true)
             }
-        }
-        if ScreenshotSupport.editorIgnoresRepeatedOutputKey(
-            keyCode: key, command: flags.contains(.command), isRepeat: event.isARepeat) {
             return true
+        case .toggleLine where model.tool == .line || model.tool == .arrow:
+            model.tool = model.tool == .line ? .arrow : .line
+            return true
+        case .thinner, .thicker:
+            model.cycleNib(action == .thinner ? -1 : 1)
+            return true
+        case .decrement, .increment:
+            if model.tool == .counter {
+                model.pen.start = max(1, min(9999, model.pen.start + (action == .decrement ? -1 : 1)))
+                return true
+            }
+        case .delete where model.polyline && model.lineID != nil && (custom != nil || key == kVK_Delete):
+            model.undo()
+            return true
+        default: break
         }
+        if let action, ScreenshotSupport.editorIgnoresRepeatedOutputKey(
+            keyCode: Int(action.standard.keyCode), command: action.standard.modifiers.contains(.command),
+            isRepeat: event.isARepeat) { return true }
 
         let orderRaw = UserDefaults.standard.string(forKey: DefaultsKey.screenshotToolOrder)
         let bindingsRaw = UserDefaults.standard.string(forKey: DefaultsKey.screenshotToolShortcuts)
@@ -1802,53 +1817,37 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
             return true
         }
 
-        if flags.contains(.command) {
-            switch key {
-            case kVK_ANSI_C where flags.contains(.shift):
-                model.copiedMarks = model.picked
-                return true
-            case kVK_ANSI_V where flags.contains(.shift):
-                model.pasteMarks(model.copiedMarks)
-                return true
-            case kVK_ANSI_C:
-                // Text selected on the canvas copies as text and keeps the
-                // editor open; otherwise the capture leaves as an image.
-                if !model.selectedWordIndexes.isEmpty {
-                    copySelectedText()
-                } else if !ScreenshotSupport.editorIgnoresPostedCopy(
-                    sourceProcessID: event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0,
-                    ownProcessID: Int64(getpid()),
-                    now: ProcessInfo.processInfo.systemUptime,
-                    lastPointerActivity: model.lastPointerActivityUptime) {
-                    copyToClipboard()
-                }
-                return true
-            case kVK_ANSI_V: pasteImageFromClipboard(); return true
-            case kVK_ANSI_S:
-                if flags.contains(.shift) { saveAs() } else { save() }
-                return true
-            case kVK_ANSI_Z:
-                if flags.contains(.shift) { model.redo() } else { model.undo() }
-                return true
-            case kVK_ANSI_P: pin(); return true
-            case kVK_Delete, kVK_ForwardDelete:
-                discardAndClose()
-                return true
-            case kVK_ANSI_0: model.zoomOverride = nil; return true
-            case kVK_ANSI_1: model.zoomOverride = 1 / model.scale; return true
-            case kVK_ANSI_Equal: model.adjustZoom(by: 1.25); return true
-            case kVK_ANSI_Minus: model.adjustZoom(by: 0.8); return true
-            default:
-                return false
+        switch action {
+        case .copyMarks: model.copiedMarks = model.picked; return true
+        case .pasteMarks: model.pasteMarks(model.copiedMarks); return true
+        case .copy:
+            // Text selected on the canvas copies as text and keeps the
+            // editor open; otherwise the capture leaves as an image.
+            if !model.selectedWordIndexes.isEmpty {
+                copySelectedText()
+            } else if !ScreenshotSupport.editorIgnoresPostedCopy(
+                sourceProcessID: event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0,
+                ownProcessID: Int64(getpid()),
+                now: ProcessInfo.processInfo.systemUptime,
+                lastPointerActivity: model.lastPointerActivityUptime) {
+                copyToClipboard()
             }
-        }
-        guard flags.isDisjoint(with: [.command, .control, .option]) else { return false }
-
-        switch key {
-        case kVK_Delete, kVK_ForwardDelete:
+            return true
+        case .paste: pasteImageFromClipboard(); return true
+        case .save: save(); return true
+        case .saveAs: saveAs(); return true
+        case .undo: model.undo(); return true
+        case .redo: model.redo(); return true
+        case .pin: pin(); return true
+        case .discard: discardAndClose(); return true
+        case .fit: model.zoomOverride = nil; return true
+        case .actual: model.zoomOverride = 1 / model.scale; return true
+        case .zoomIn: model.adjustZoom(by: 1.25); return true
+        case .zoomOut: model.adjustZoom(by: 0.8); return true
+        case .delete:
             model.deleteSelected()
             return true
-        case kVK_Return, kVK_ANSI_KeypadEnter:
+        case .confirm:
             if model.tool == .crop, model.cropDraft != nil {
                 model.applyCrop()
             } else if onConfirm != nil {
@@ -1857,7 +1856,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
                 copyToClipboard()
             }
             return true
-        case kVK_Escape:
+        case .cancel:
             if model.tool == .expandCanvas {
                 model.leaveCanvasExpansion()
             } else if model.tool == .crop, model.cropDraft != nil {
@@ -2041,7 +2040,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
               let file = ScreenshotImageFile.encode(export, preferredFormat: sourceFormat)
         else { return }
         let (url, consumedNumber) = ScreenshotService.saveDestination(
-            strings: strings, fileExtension: file.format.fileExtension)
+            strings: strings, fileExtension: file.format.fileExtension, source: naming)
         do {
             try file.data.write(to: url, options: .atomic)
             ScreenshotSupport.markAsScreenCapture(url)

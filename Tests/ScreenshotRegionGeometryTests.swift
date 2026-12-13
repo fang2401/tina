@@ -56,5 +56,39 @@ enum ScreenshotRegionGeometryTests {
         suite.expect(history.next(after: other, layout: layout, reverse: false, loop: true) == region, "wrap")
         suite.expect(history.next(after: other, layout: layout, reverse: false, loop: false) == nil, "stop")
         suite.expect(history.next(after: nil, layout: [right], reverse: false, loop: true) == nil, "changed layout")
+
+        suite.expect(history.next(after: nil, layout: layout, reverse: true, loop: false) == other, "reverse starts at oldest")
+        history.trim(to: 1)
+        suite.expect(history.items == [region], "settings limit applies before next capture")
+        history.record(other, limit: 1)
+        suite.expect(history.items == [other], "lower limit drops old rectangles")
+
+        let pixels = CGRect(x: 4, y: 2, width: 8, height: 6)
+        let crop = ScreenshotRegion.crop(displayID: 1, pixels: pixels, scale: 2, layout: layout)!
+        suite.expect(crop.rect == CGRect(x: -10, y: 6, width: 4, height: 3), "rebuild top-left local source")
+        suite.expect(ScreenshotRegion.crop(displayID: 1, pixels: pixels, scale: 1, layout: layout) == nil, "changed scale")
+        suite.expect(ScreenshotRegion.crop(displayID: 1, pixels: pixels, scale: 2, layout: [right]) == nil, "missing source")
+        suite.expect(ScreenshotRegion.crop(displayID: 1, pixels: pixels.offsetBy(dx: 10, dy: 0),
+                                           scale: 2, layout: layout) == nil, "no clipping at source edge")
+
+        var local = ScreenshotRegionForm(crop, radius: 2, pointer: true)
+        local.name = "Card"
+        local.binding = "local-only"
+        local.ratio = "4:3"
+        local.delay = 5
+        local.action = "edit"
+        local.switchUnits(scale: 2)
+        let templateData = try! JSONEncoder().encode(ScreenshotSizeTemplate(local)!)
+        let object = try! JSONSerialization.jsonObject(with: templateData) as! [String: Any]
+        suite.expect(Set(object.keys) == ["id", "name", "width", "height", "radius", "pixels",
+                                          "ratio", "pointer", "delay", "action"], "portable whitelist excludes binding and XY")
+        var loaded = ScreenshotRegionForm(template: try! JSONDecoder().decode(ScreenshotSizeTemplate.self, from: templateData))
+        suite.expect(loaded.binding == nil && loaded.resolve(layout) == nil, "requires explicit screen")
+        loaded.displayID = right.id
+        suite.expect(loaded.resolve(layout)?.0.rect == CGRect(x: 0, y: 7, width: 4, height: 3), "points on new display")
+        suite.expect(loaded.name == "Card" && loaded.pointer && loaded.delay == 5 && loaded.action == "edit"
+                     && loaded.ratio == "4:3" && loaded.resolve(layout)?.1 == 1, "portable choices")
+        local.fields.removeLast()
+        suite.expect(ScreenshotSizeTemplate(local) == nil, "reject incomplete template")
     }
 }
