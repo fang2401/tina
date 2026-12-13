@@ -11,6 +11,38 @@ here before the version in `Resources/Info.plist` is bumped.
 
 ## [Unreleased]
 
+## [3.19.0] - 2026-12-13
+
+### Summary
+Turn screenshots into a workspace: select precisely, replay and recapture history, pin and annotate content, draw on a whiteboard, and run output presets. Live captions can now hear both sides of a meeting and export a bilingual transcript.
+
+### Added
+- Screenshot adds an optional precision mode that keeps the selection open after dragging, so edges and position can be adjusted by pixel, the refreshed image reviewed, and the capture confirmed before any output runs.
+- Capture a display, a region, the front window or an accessible control. Enter a region position and size relative to the display in pixels or points, and review refreshed content before reusing a mask.
+- Replay recent screenshots, step through earlier regions and recapture the same area. Opening an older capture does not run its automatic outputs again.
+- Pin images, text, rich text or files straight from the clipboard, history, Shelf or a drag. Edit and organize pins, draw on a blank or transparent whiteboard, and use local inputs without Screen Recording access.
+- Finish a screenshot by saving, copying, printing, pinning or handing the image to another app. Each destination reports its own result, failed destinations can be retried alone, and unsaved edits survive when a pin cannot be displayed.
+- Combine a capture source, delay, annotation confirmation and several outputs into a preset, then run it from a shortcut, a hot corner, the command bar or an authorized local command.
+- Recognize text, QR codes and barcodes locally from a screenshot, a pin or an image file. Recognized links wait for confirmation before they open.
+- Live captions can listen to system or app audio, a microphone, or both, so a headset user's replies can appear in the transcript. A resizable floating panel controls listening, translation and optional local recording.
+- Hide captions while sharing your screen, pause capture, review speaker labels and export a time-aligned bilingual transcript as SRT, Markdown or plain text.
+
+### Changed
+- Screenshot history, grouped sessions and output actions share the new workspace settings. External access, local commands and pin restoration stay off until you enable them.
+- Drag-to-capture remains the screenshot default; existing shortcuts, default actions and capture tools keep working without the new precision or workspace features.
+
+### Fixed
+- External screenshot presets keep their authorization when a dated save subfolder such as %year/%month moves to the next day or month. Changing the save folder or subfolder pattern still requires confirming access again.
+- A clipboard-based screenshot preset uses the item it read even if the clipboard changes while the output editor is open.
+- Screenshot preset shortcuts use the same system-shortcut conflict check as other shortcuts, including the plist fallback and the function-key requirement.
+- Screenshot copy and OCR destinations report success from Tina's own write, so copying something else during a slow save or recognition no longer marks the destination failed or drops recognized text.
+- The screenshot element-capture exclusion list travels in settings backups again.
+- Clearing screenshot history reports success once the index is committed, attempts every file cleanup and no longer reports a committed removal as failed.
+- In the screenshot loupe, S toggles scrolling capture instead of nudging the pointer. S, A, D and W nudge only while a selection is being adjusted.
+
+### Migration
+- Screenshot presets that had external access before this update must confirm access once more, because the stored authorization now records the configured folder and subfolder pattern rather than a dated path. The external toggle stays off until it is turned on again.
+
 ## [3.18.1] - 2026-12-13
 
 ### Changed

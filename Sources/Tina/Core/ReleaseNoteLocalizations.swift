@@ -52,6 +52,28 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.19.0
+        "Turn screenshots into a workspace: select precisely, replay and recapture history, pin and annotate content, draw on a whiteboard, and run output presets. Live captions can now hear both sides of a meeting and export a bilingual transcript.": "把截图变成一个工作区：精确选区、回看与重拍历史、贴图与标注、白板绘制，以及可重复执行的动作预设。实时字幕现在可以同时听到会议双方，并导出一份双语转写。",
+        "Screenshot adds an optional precision mode that keeps the selection open after dragging, so edges and position can be adjusted by pixel, the refreshed image reviewed, and the capture confirmed before any output runs.": "截图新增可选的精调模式：拖动后选区保持打开，可逐像素调整边界和位置、复核刷新后的画面，并在任何输出执行前确认。",
+        "Capture a display, a region, the front window or an accessible control. Enter a region position and size relative to the display in pixels or points, and review refreshed content before reusing a mask.": "可截取显示器、区域、前台窗口或辅助功能控件。按显示器坐标以像素或点输入区域位置与大小，并在复用遮罩前复核刷新后的内容。",
+        "Replay recent screenshots, step through earlier regions and recapture the same area. Opening an older capture does not run its automatic outputs again.": "回看最近截图、在历史区域间翻阅，并在原范围重新捕获。打开旧截图不会再次执行其自动输出。",
+        "Pin images, text, rich text or files straight from the clipboard, history, Shelf or a drag. Edit and organize pins, draw on a blank or transparent whiteboard, and use local inputs without Screen Recording access.": "直接从剪贴板、历史、暂存架或拖放贴出图片、文字、富文本或文件。编辑和整理贴图，在空白或透明白板上绘制，本地输入无需屏幕录制权限。",
+        "Finish a screenshot by saving, copying, printing, pinning or handing the image to another app. Each destination reports its own result, failed destinations can be retried alone, and unsaved edits survive when a pin cannot be displayed.": "截图完成后可保存、复制、打印、贴图或交给其他应用。每个目标单独报告结果，失败项可单独重试；贴图无法显示时保留未保存的编辑。",
+        "Combine a capture source, delay, annotation confirmation and several outputs into a preset, then run it from a shortcut, a hot corner, the command bar or an authorized local command.": "把捕获来源、延时、标注确认和多个输出组合成预设，然后从快捷键、触发角、命令栏或经授权的本地命令运行。",
+        "Recognize text, QR codes and barcodes locally from a screenshot, a pin or an image file. Recognized links wait for confirmation before they open.": "在本地从截图、贴图或图片文件识别文字、二维码和条形码。识别出的链接在打开前会先请求确认。",
+        "Live captions can listen to system or app audio, a microphone, or both, so a headset user's replies can appear in the transcript. A resizable floating panel controls listening, translation and optional local recording.": "实时字幕可以收听系统或应用音频、麦克风，或同时收听两者，因此戴耳机的用户发言也能进入转写。可调整大小的浮动面板负责收听、翻译和可选的本地录制。",
+        "Hide captions while sharing your screen, pause capture, review speaker labels and export a time-aligned bilingual transcript as SRT, Markdown or plain text.": "共享屏幕时隐藏字幕、暂停捕获、复核说话人标签，并把对齐时间轴的双语转写导出为 SRT、Markdown 或纯文本。",
+        "Screenshot history, grouped sessions and output actions share the new workspace settings. External access, local commands and pin restoration stay off until you enable them.": "截图历史、分组会话和输出动作共用新的工作区设置。外部访问、本地命令和贴图恢复默认关闭，需手动开启。",
+        "Drag-to-capture remains the screenshot default; existing shortcuts, default actions and capture tools keep working without the new precision or workspace features.": "截图默认仍为拖动后立即截取；现有快捷键、默认动作和捕获工具无需启用新的精调或工作区功能即可继续使用。",
+        "External screenshot presets keep their authorization when a dated save subfolder such as %year/%month moves to the next day or month. Changing the save folder or subfolder pattern still requires confirming access again.": "当按日期命名的保存子目录（如 %year/%month）跨天或跨月时，外部截图预设不再丢失授权。更改保存文件夹或子目录模式仍需重新确认访问。",
+        "A clipboard-based screenshot preset uses the item it read even if the clipboard changes while the output editor is open.": "剪切板来源的截图预设在输出编辑器打开期间即使剪切板变化，也会使用它已读取的内容。",
+        "Screenshot preset shortcuts use the same system-shortcut conflict check as other shortcuts, including the plist fallback and the function-key requirement.": "截图预设快捷键与其他快捷键使用相同的系统快捷键冲突检查，包括 plist 回退和功能键要求。",
+        "Screenshot copy and OCR destinations report success from Tina's own write, so copying something else during a slow save or recognition no longer marks the destination failed or drops recognized text.": "截图复制与 OCR 目标以 Tina 自己的写入结果判断成功；保存或识别较慢时复制了别的内容，不再把目标标记为失败或丢弃识别文本。",
+        "The screenshot element-capture exclusion list travels in settings backups again.": "截图的元素捕获排除列表重新纳入设置备份。",
+        "Clearing screenshot history reports success once the index is committed, attempts every file cleanup and no longer reports a committed removal as failed.": "清空截图历史在索引提交后即报告成功，会尝试清理每个文件，不再把已提交的删除报告为失败。",
+        "In the screenshot loupe, S toggles scrolling capture instead of nudging the pointer. S, A, D and W nudge only while a selection is being adjusted.": "在截图放大镜下，S 重新用于切换滚动截图，而不再微调指针。仅在调整选区时使用 S、A、D、W 微调。",
+        "Screenshot presets that had external access before this update must confirm access once more, because the stored authorization now records the configured folder and subfolder pattern rather than a dated path. The external toggle stays off until it is turned on again.": "本次更新前已开启外部访问的截图预设需要重新确认一次访问，因为存储的授权改为记录配置的文件夹和子目录模式，而不是带日期的路径。重新开启前，外部开关保持关闭。",
+
         // 3.18.1
         "Volume mixer uses less CPU while an app with an adjusted volume plays. Thanks to @yunusornek.": "调整过音量的应用播放声音时，混音器占用的 CPU 更少。感谢 @yunusornek。",
         "Screen Recorder exports video faster when the encoder supports faster settings.": "录屏工具会在编码器支持时使用更快的设置导出视频。",
@@ -281,6 +303,28 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.19.0
+        "Turn screenshots into a workspace: select precisely, replay and recapture history, pin and annotate content, draw on a whiteboard, and run output presets. Live captions can now hear both sides of a meeting and export a bilingual transcript.": "把截圖變成一個工作區：精確選取、回看與重拍歷史、貼圖與標註、白板繪製，以及可重複執行的動作預設。即時字幕現在可以同時聽到會議雙方，並匯出一份雙語轉寫。",
+        "Screenshot adds an optional precision mode that keeps the selection open after dragging, so edges and position can be adjusted by pixel, the refreshed image reviewed, and the capture confirmed before any output runs.": "截圖新增可選的精調模式：拖曳後選取範圍保持開啟，可逐像素調整邊界和位置、複核重新整理後的畫面，並在任何輸出執行前確認。",
+        "Capture a display, a region, the front window or an accessible control. Enter a region position and size relative to the display in pixels or points, and review refreshed content before reusing a mask.": "可擷取顯示器、區域、前景視窗或輔助使用控制項。依顯示器座標以像素或點輸入區域位置與大小，並在重複使用遮罩前複核重新整理後的內容。",
+        "Replay recent screenshots, step through earlier regions and recapture the same area. Opening an older capture does not run its automatic outputs again.": "回看最近截圖、在歷史區域間翻閱，並在原範圍重新擷取。開啟舊截圖不會再次執行其自動輸出。",
+        "Pin images, text, rich text or files straight from the clipboard, history, Shelf or a drag. Edit and organize pins, draw on a blank or transparent whiteboard, and use local inputs without Screen Recording access.": "直接從剪貼簿、歷史、暫存架或拖放貼出圖片、文字、富文字或檔案。編輯和整理貼圖，在空白或透明白板上繪製，本機輸入無需螢幕錄製權限。",
+        "Finish a screenshot by saving, copying, printing, pinning or handing the image to another app. Each destination reports its own result, failed destinations can be retried alone, and unsaved edits survive when a pin cannot be displayed.": "截圖完成後可儲存、複製、列印、貼圖或交給其他應用程式。每個目標單獨回報結果，失敗項目可單獨重試；貼圖無法顯示時保留未儲存的編輯。",
+        "Combine a capture source, delay, annotation confirmation and several outputs into a preset, then run it from a shortcut, a hot corner, the command bar or an authorized local command.": "把擷取來源、延遲、標註確認和多個輸出組合成預設，然後從快速鍵、觸發角、指令列或經授權的本機指令執行。",
+        "Recognize text, QR codes and barcodes locally from a screenshot, a pin or an image file. Recognized links wait for confirmation before they open.": "在本機從截圖、貼圖或圖片檔案辨識文字、QR 碼和條碼。辨識出的連結在開啟前會先請求確認。",
+        "Live captions can listen to system or app audio, a microphone, or both, so a headset user's replies can appear in the transcript. A resizable floating panel controls listening, translation and optional local recording.": "即時字幕可以收聽系統或應用程式音訊、麥克風，或同時收聽兩者，因此戴耳機的使用者發言也能進入轉寫。可調整大小的浮動面板負責收聽、翻譯和可選的本機錄製。",
+        "Hide captions while sharing your screen, pause capture, review speaker labels and export a time-aligned bilingual transcript as SRT, Markdown or plain text.": "共享螢幕時隱藏字幕、暫停擷取、複核說話者標籤，並把對齊時間軸的雙語轉寫匯出為 SRT、Markdown 或純文字。",
+        "Screenshot history, grouped sessions and output actions share the new workspace settings. External access, local commands and pin restoration stay off until you enable them.": "截圖歷史、分組工作階段和輸出動作共用新的工作區設定。外部存取、本機指令和貼圖還原預設關閉，需手動開啟。",
+        "Drag-to-capture remains the screenshot default; existing shortcuts, default actions and capture tools keep working without the new precision or workspace features.": "截圖預設仍為拖曳後立即擷取；現有快速鍵、預設動作和擷取工具無需啟用新的精調或工作區功能即可繼續使用。",
+        "External screenshot presets keep their authorization when a dated save subfolder such as %year/%month moves to the next day or month. Changing the save folder or subfolder pattern still requires confirming access again.": "當以日期命名的儲存子資料夾（如 %year/%month）跨日或跨月時，外部截圖預設不再遺失授權。變更儲存資料夾或子資料夾模式仍需重新確認存取。",
+        "A clipboard-based screenshot preset uses the item it read even if the clipboard changes while the output editor is open.": "剪貼簿來源的截圖預設在輸出編輯器開啟期間即使剪貼簿變更，也會使用它已讀取的內容。",
+        "Screenshot preset shortcuts use the same system-shortcut conflict check as other shortcuts, including the plist fallback and the function-key requirement.": "截圖預設快速鍵與其他快速鍵使用相同的系統快速鍵衝突檢查，包括 plist 後援和功能鍵要求。",
+        "Screenshot copy and OCR destinations report success from Tina's own write, so copying something else during a slow save or recognition no longer marks the destination failed or drops recognized text.": "截圖複製與 OCR 目標以 Tina 自己的寫入結果判斷成功；儲存或辨識較慢時複製了別的內容，不再把目標標記為失敗或丟棄辨識文字。",
+        "The screenshot element-capture exclusion list travels in settings backups again.": "截圖的元素擷取排除清單重新納入設定備份。",
+        "Clearing screenshot history reports success once the index is committed, attempts every file cleanup and no longer reports a committed removal as failed.": "清除截圖歷史在索引提交後即回報成功，會嘗試清理每個檔案，不再把已提交的刪除回報為失敗。",
+        "In the screenshot loupe, S toggles scrolling capture instead of nudging the pointer. S, A, D and W nudge only while a selection is being adjusted.": "在截圖放大鏡下，S 重新用於切換捲動截圖，而不再微調指標。僅在調整選取範圍時使用 S、A、D、W 微調。",
+        "Screenshot presets that had external access before this update must confirm access once more, because the stored authorization now records the configured folder and subfolder pattern rather than a dated path. The external toggle stays off until it is turned on again.": "本次更新前已開啟外部存取的截圖預設需要重新確認一次存取，因為儲存的授權改為記錄設定的資料夾和子資料夾模式，而不是帶日期的路徑。重新開啟前，外部開關保持關閉。",
+
         // 3.18.1
         "Volume mixer uses less CPU while an app with an adjusted volume plays. Thanks to @yunusornek.": "調整過音量的應用程式播放聲音時，混音器使用的 CPU 資源更少。感謝 @yunusornek。",
         "Screen Recorder exports video faster when the encoder supports faster settings.": "螢幕錄製工具會在編碼器支援時使用更快的設定輸出影片。",
