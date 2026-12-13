@@ -1,0 +1,245 @@
+---
+import { ArrowRight, ArrowUpRight, BookOpen, ChevronLeft, ChevronRight, CirclePlay, Search, ShieldCheck } from 'lucide-react'
+import { baseFor, content, guidePath, noteLocale, notes, release, repo, system, type Locale } from '../lib/site'
+
+interface Props { locale: Locale, page: string }
+const { locale, page } = Astro.props
+const { t, groups, features, lessons, grants, allArticles } = content(locale)
+const base = baseFor(locale)
+const guide = page === 'guide'
+const article = allArticles.find(a => page === 'guide/' + a.id)
+const related = features.find(f => article?.id === 'ref-' + f.id || (article?.scene && article.scene === f.scene))
+const linkedLesson = related && lessons.find(a => a.scene && a.scene === related.scene && a.id !== article?.id)
+const getOS = (id?: string) => id === 'menuBarOrganizer' ? 'macOS 14–26' : id === 'mixer' || id === 'captions' ? 'macOS 14.4+' : ''
+const noteLang = noteLocale(locale)
+const heading = article?.title ?? (guide ? t.guide : page === 'features' ? t.features : page === 'privacy' ? t.privacy : t.changelog)
+const tutorial = (step: string) => base + 'playground/?guide=' + article!.id + '&step=' + step + '#' + article!.scene
+---
+<div class:list={['library', { reading: article || page === 'changelog' }]}>
+  <div class="eyebrow">
+    {article && <a href={base + 'guide/'}><ChevronLeft size={15}/>{t.guide}</a>}
+    <span>Tina {release.tag}</span>
+  </div>
+  <h1>{heading}</h1>
+
+  {(guide || page === 'features') && <>
+    <form hidden role="search" id="filter">
+      <label><Search size={19}/><input type="search" aria-label={t.search} placeholder={t.search} autocomplete="off"/></label>
+      <select id="group" aria-label={t.group}>
+        <option value="">{t.all}</option>
+        {guide && <option value="lessons">{t.guide}</option>}
+        {groups.map(g => <option value={g.id}>{g.title}</option>)}
+      </select>
+      <button type="reset">{t.reset}</button>
+      <output aria-live="polite" data-empty={t.noResults}></output>
+    </form>
+    {guide && <section data-section="lessons">
+      <h2><BookOpen size={22}/>{t.guide}</h2>
+      <div class="tiles">
+        {lessons.map((a,i) => <a id={'lesson-'+a.id} data-entry data-term={a.steps.map(s => s.text).join(' ')}
+          href={base + guidePath(a.id)}>
+          <small>{String(i + 1).padStart(2,'0')}</small>
+          <strong>{a.title}</strong><ArrowRight size={18}/>
+        </a>)}
+      </div>
+    </section>}
+    {groups.map(g => <section data-section={g.id} id={'group-'+g.id}>
+      <h2>{g.title}<small>{features.filter(f=>f.groupId===g.id).length}</small></h2>
+      <div class="cards">
+        {features.filter(f=>f.groupId===g.id).map(f => <article id={f.id} data-entry data-term={f.search}>
+          <h3><a href={base + guidePath('ref-'+f.id)}>{f.title}<ChevronRight size={16}/></a>{f.beta && <small>{t.beta}</small>}</h3>
+          <p>{f.description}</p>
+          <div class="links">
+            {getOS(f.id) && <small>{getOS(f.id)}</small>}
+            {f.access.length > 0 && <a href={base+'privacy/#'+f.id}>{t.permissions}</a>}
+            {f.scene && <a href={base+'playground/#'+f.scene}><CirclePlay size={15}/>{t.tryIt}</a>}
+          </div>
+        </article>)}
+      </div>
+    </section>)}
+  </>}
+
+  {article && <>
+    <div class="links">
+      {related && <a href={base+'features/#'+related.id}>{related.group} <ChevronRight size={15}/>{related.title}</a>}
+      {!!related?.access.length && <a href={base+'privacy/#'+related.id}>{t.permissions}</a>}
+      {linkedLesson && <a href={base + guidePath(linkedLesson.id)}>{linkedLesson.title}</a>}
+    </div>
+    {article.id === 'start' && <aside>
+      <strong>{system}</strong><p>{t.notice}</p>
+      <div class="links"><a href={base+'#download'}>{t.download}</a>
+      <a href={repo+'/blob/'+release.tag+'/docs/TROUBLESHOOTING.md#the-app-will-not-open'}>{t.help}<ArrowUpRight size={15}/></a></div>
+    </aside>}
+    <ol class="steps">
+      {article.steps.map((step,i) => <li id={step.id}>
+        <a class="number" href={'#'+step.id} aria-label={t.step+' '+(i+1)}>{i+1}</a>
+        <div>
+          <p>{step.text}</p>
+          {article.scene && <a href={tutorial(step.id)} class="follow"><CirclePlay size={17}/>{t.tryIt}</a>}
+        </div>
+      </li>)}
+    </ol>
+    <div class="links end"><a href={base+'guide/'}><ChevronLeft size={16}/>{t.guide}</a>
+      {article.id !== 'help' && <a href={base+'guide/help/'}>{t.help}</a>}
+      <a href={base+'changelog/'}>{t.changelog}</a>
+    </div>
+  </>}
+
+  {page === 'privacy' && <>
+    <p class="lead">{t.privacyNote}</p>
+    <div class="links">
+      {['PRIVACY','PERMISSIONS'].map((file,i) => <a href={repo+'/blob/'+release.tag+'/docs/'+file+'.md'}>{i?t.permissions:t.privacy} · GitHub<ArrowUpRight size={15}/></a>)}
+    </div>
+    <section>
+      <h2><ShieldCheck size={24}/>{t.permissions}</h2>
+      <div class="cards">
+        {grants.map(g => <article id={'grant-'+g.id}><h3>{g.title}</h3><p>{g.description}</p></article>)}
+      </div>
+    </section>
+    <section>
+      <h2>{t.features}</h2>
+      {features.filter(f=>f.access.length).map(f => <article class="permission" id={f.id}>
+        <h3><a href={base+guidePath('ref-'+f.id)}>{f.title}<ChevronRight size={16}/></a></h3>
+        <div><div class="links">{f.access.map(p=><a href={'#grant-'+p.id}>{p.title}</a>)}</div>
+        {f.scene && <p>{lessons.find(a=>a.scene===f.scene)?.steps[0]?.text}</p>}</div>
+      </article>)}
+    </section>
+  </>}
+
+  {page === 'changelog' && <>
+    <div class="links"><a href={repo+'/releases'}>GitHub Releases <ArrowUpRight size={15}/></a>
+      {noteLang!==locale && <small>English (US)</small>}
+    </div>
+    {notes.versions.map(v => <section class="version" id={'v'+v.version}>
+      <h2><a href={repo+'/releases/tag/v'+v.version}>Tina {v.version}<ArrowUpRight size={18}/></a><time datetime={v.date}>{v.date}</time></h2>
+      <div lang={noteLang}>
+        {v.sections.map(section => <>
+          <h3>{section.title[noteLang]}</h3>
+          <ul>{section.items.map(item=><li>{item[noteLang]}</li>)}</ul>
+        </>)}
+      </div>
+      <a class="source" href={repo+'/blob/'+release.sourceCommit+'/CHANGELOG.md'}>CHANGELOG.md <ArrowUpRight size={14}/></a>
+    </section>)}
+  </>}
+</div>
+<script>
+  const form = document.querySelector<HTMLFormElement>('#filter')
+  if (form) {
+    const query = form.querySelector('input')!
+    const group = form.querySelector('select')!
+    const status = form.querySelector('output')!
+    const sections = document.querySelectorAll<HTMLElement>('[data-section]')
+    const normalize = (s: string) => s.normalize('NFKC').trim().toLocaleLowerCase(document.documentElement.lang)
+    function filter() {
+      const term = normalize(query.value)
+      let count = 0
+      for (const section of sections) {
+        const selected = !group.value || group.value === section.dataset.section
+        let found = 0
+        for (const entry of section.querySelectorAll<HTMLElement>('[data-entry]')) {
+          entry.hidden = !selected || !normalize([entry.dataset.term,entry.textContent].join(' ')).includes(term)
+          if (!entry.hidden) found++
+        }
+        section.hidden = !found
+        count += found
+      }
+      status.textContent = count ? String(count) : status.dataset.empty!
+    }
+    form.addEventListener('submit', e=>e.preventDefault())
+    form.addEventListener('input',filter)
+    form.addEventListener('reset',()=>requestAnimationFrame(filter))
+    form.hidden = false
+    filter()
+    function locate() {
+      const target = document.getElementById(location.hash.slice(1))
+      if (target?.closest('[data-section]') && target.closest('[hidden]')) {
+        query.value = group.value = ''
+        filter()
+        target.scrollIntoView()
+      }
+    }
+    addEventListener('hashchange',locate)
+    locate()
+  }
+</script>
+<style>
+  .library {
+    --ink: #13233c;
+    --blue: #105ecf;
+    --line: #dce5f1;
+    --muted: #51637b;
+    color: var(--ink);
+    margin: 0 auto;
+    width: min(1100px, 90%);
+    padding: clamp(40px, 6vw, 90px) 0 96px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+  .library.reading { max-width: 760px }
+  [hidden] { display: none !important }
+  [id] { scroll-margin-top: 100px }
+  .library :target { outline: 2px solid #4594ff; outline-offset: 4px; border-radius: 14px }
+  h1, h2, h3, p { margin: 0 }
+  h1 { font-size: clamp(36px, 5.6vw, 64px); line-height: 1.13; letter-spacing: -.045em; margin: 10px 0 30px; text-wrap: balance }
+  h2, h3 { display: flex; align-items: center; gap: 10px; line-height: 1.35 }
+  h2 { font-size: clamp(21px, 3vw, 28px); letter-spacing: -.02em; margin: 46px 0 20px }
+  h3 { font-size: 18px; flex-wrap: wrap }
+  p { color: var(--muted); margin-top: 9px }
+  .lead { font-size: 19px; max-width: 720px; margin-bottom: 24px }
+  small, time, output { font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 0 }
+  small { border-radius: 6px; background: #edf3fb; padding: 3px 8px }
+  a { text-decoration: none; color: inherit; display: inline-flex; gap: 5px; align-items: center; min-height: 26px }
+  .library a:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 4px }
+  .library :global(svg) { flex-shrink: 0 }
+  .links, .eyebrow { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 15px }
+  .links a, .eyebrow a, .source, .follow { color: var(--blue); font-weight: 550 }
+  .eyebrow { color: var(--muted) }
+  form { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+  label, select, button { height: 48px; background: white; border: 1px solid var(--line); border-radius: 14px; padding: 0 16px }
+  label { display: flex; flex: 1 1 270px; align-items: center; gap: 10px; color: var(--muted) }
+  input, select, button { font: inherit; font-size: 16px; color: var(--ink); min-width: 0 }
+  input { flex: 1; border: none; background: none; height: 100% }
+  select, button { cursor: pointer; max-width: 100% }
+  button { color: var(--blue) }
+  label:focus-within, button:hover, select:hover { border-color: var(--blue) }
+  output { min-width: 3ch; text-align: center }
+  .cards, .tiles { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px),1fr)) }
+  .cards article, .tiles a, aside {
+    padding: 24px; border: 1px solid var(--line); border-radius: 22px; background: white;
+    box-shadow: 0 3px 8px #13233c04;
+  }
+  .cards article { display: flex; flex-direction: column }
+  .cards p { font-size: 15px }
+  .cards .links { margin-top: auto; padding-top: 15px; font-size: 14px }
+  .cards .links:empty { display: none }
+  .tiles { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  .tiles a { flex-direction: column; align-items: flex-start; gap: 14px; font-size: 18px; line-height: 1.4; background: linear-gradient(140deg, #edf5ff, white) }
+  .tiles small { color: var(--blue); padding: 0; background: transparent; font-weight: 650; font-variant-numeric: tabular-nums }
+  .tiles a :global(svg) { color: var(--blue); margin-top: auto; align-self: end }
+  .tiles a:hover, .cards article:focus-within { border-color: #a0c6f7 }
+  aside { margin: 30px 0 0; background: #edf5ff }
+  aside p { margin-bottom: 12px }
+  .steps { padding: 0; list-style: none; margin: 26px 0 }
+  .steps li, .permission { display: grid; grid-template-columns: auto 1fr; gap: 20px; padding: 26px 0; border-top: 1px solid var(--line) }
+  .permission { grid-template-columns: 1fr 2fr; align-items: baseline }
+  .steps p { font-size: 18px; color: var(--ink); line-height: 1.8; margin: 0 }
+  .number { width: 32px; height: 32px; justify-content: center; color: var(--blue); background: #e4efff; border-radius: 50%; font-weight: 600 }
+  .follow { margin-top: 14px; font-size: 15px }
+  .end { border-top: 1px solid var(--line); padding-top: 24px }
+  .version { margin-top: 45px; padding-bottom: 36px; border-bottom: 1px solid var(--line) }
+  .version h2 { justify-content: space-between; flex-wrap: wrap }
+  .version h3 { color: var(--blue); margin-top: 24px }
+  .version ul { padding-left: 1.3em; margin-top: 10px }
+  .version li { margin: 8px 0 }
+  .version li::marker { color: #7f9cbd }
+  .source { font-size: 14px }
+  @media (max-width: 760px) {
+    .tiles { grid-template-columns: 1fr 1fr; gap: 10px }
+    .tiles a { font-size: 16px; padding: 17px }
+    .permission { grid-template-columns: 1fr; gap: 6px }
+    .steps li { gap: 12px }
+    .steps p { font-size: 16px }
+    label { flex-basis: 100%; min-width: 0 }
+    select { flex: 1 }
+  }
+</style>

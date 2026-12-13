@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 720" preserveAspectRatio="xMidYMax slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#e3f3ff"/><stop offset=".38" stop-color="#b9dfff"/><stop offset=".56" stop-color="#fff0d6"/><stop offset="1" stop-color="#5ea2d8"/></linearGradient>
+ <radialGradient id="haze"><stop stop-color="#ffdfab"/><stop offset=".42" stop-color="#ffdeb0" stop-opacity=".57"/><stop offset="1" stop-color="#ffdeab" stop-opacity="0"/></radialGradient>
+ <linearGradient id="mount" x2=".8" y2=".8"><stop stop-color="#689dd0"/><stop offset=".6" stop-color="#8bbbe1"/><stop offset="1" stop-color="#ffdbb5"/></linearGradient>
+ <linearGradient id="back" x2=".15" y2="1"><stop stop-color="#5088b7"/><stop offset="1" stop-color="#b3d6e9"/></linearGradient>
+ <linearGradient id="front" x2=".4" y2=".97"><stop stop-color="#236093"/><stop offset="1" stop-color="#8ec3dc"/></linearGradient>
+ <linearGradient id="near" x2=".75" y2=".7"><stop stop-color="#092958"/><stop offset="1" stop-color="#347aac"/></linearGradient>
+ <linearGradient id="water" x2="0" y2="1"><stop stop-color="#afd6e8"/><stop offset=".08" stop-color="#eae5d4"/><stop offset="1" stop-color="#6294bf"/></linearGradient>
+ <filter id="terrain" x="-5%" y="-10%" width="110%" height="130%"><feTurbulence baseFrequency=".032 .08" numOctaves="4" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="13" xChannelSelector="G" yChannelSelector="B"/></filter>
+ <path id="bird" d="M0 0q6 0 12 7Q18-2 30-3 19 1 13 11 8 4 0 0" fill="#374f62"/>
+</defs>
+<rect width="1600" height="720" fill="url(#sky)"/>
+<ellipse cx="1118" cy="412" rx="510" ry="243" fill="url(#haze)"/>
+<circle cx="1110" cy="420" r="63" fill="#fffae6"/>
+<g opacity=".7"><use href="#bird" transform="translate(1260 277) rotate(-12)"/><use href="#bird" transform="translate(1227 311) scale(.65)"/><use href="#bird" transform="translate(1190 290) rotate(-23) scale(.48)"/></g>
+<g filter="url(#terrain)">
+<path fill="url(#mount)" d="M-10 280 60 309 138 288 208 332 274 320 346 378 511 416 645 372 756 405 876 402 981 430 1056 450 1140 437 1226 416 1305 409 1442 338 1544 346 1610 307V740H-10Z"/>
+<path fill="url(#back)" d="M-10 312 121 355 170 392 300 426 408 470 570 415 665 445 891 482 1061 527 1152 489 1208 482 1331 426 1410 408 1590 331 1610 331V740H-10Z"/>
+<path fill="url(#front)" d="M-10 356 119 401 211 468 359 479 470 517 613 549 812 556 1020 599 1101 550 1218 531 1292 497 1378 492 1458 440 1610 401V740H-10Z"/>
+</g>
+<path fill="url(#water)" d="M0 574H1600V720H0z"/>
+<g filter="url(#terrain)">
+<path fill="url(#near)" d="M-10 401 83 455 141 479 261 496 310 534 479 574 634 589 410 594 282 630 -10 655Z"/>
+<path fill="url(#near)" d="M1610 455 1540 458 1427 502 1300 546 1191 578 984 590 1290 613 1610 648Z"/>
+<path fill="#143963" d="M-10 503 65 518 174 565 260 570 326 600 468 646 678 672 780 714 1044 680 1162 613 1240 607 1330 575 1446 559 1610 520V740H-10Z"/>
+<path fill="#0e2546" d="M-10 575 137 597 263 643 448 664 595 713 902 739 1221 691 1385 628 1500 615 1610 568V740H-10Z"/>
+</g>
+</svg>

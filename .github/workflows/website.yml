@@ -1,0 +1,131 @@
+name: Tina website
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - website/**
+      - Tools/ExportWebsiteData.swift
+      - .github/workflows/website*.yml
+  push:
+    branches: [dev]
+    paths:
+      - website/**
+      - Tools/ExportWebsiteData.swift
+      - .github/workflows/website*.yml
+  workflow_dispatch:
+    inputs:
+      releases_only:
+        description: Disable direct DMG downloads and link to the releases list
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      verify: ${{ steps.scope.outputs.verify }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -n "$BASE" ]] && ! git diff --quiet "$BASE" HEAD -- website/data website/scripts/export.sh website/scripts/sync.mjs Tools/ExportWebsiteData.swift; then
+            echo 'verify=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  verify-snapshot:
+    needs: changes
+    if: needs.changes.outputs.verify == 'true'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: website/scripts/verify-export.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - name: Verify published download
+        if: github.event_name != 'pull_request' && !inputs.releases_only
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run release
+      - name: Use the releases list
+        if: github.event_name == 'pull_request' || inputs.releases_only
+        run: npm run release -- --releases-only
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - name: Record build
+        run: |
+          {
+            echo "Site commit $GITHUB_SHA"
+            node -p 'const r = require("./data/release.json"); [r.tag, r.sourceCommit, require("./.astro/download.json").href || "releases only"].join(" ")'
+            sha256sum dist/index.html
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.ref == 'refs/heads/dev' && github.event_name != 'pull_request'
+        with:
+          path: website/dist
+
+  deploy:
+    needs: [changes, verify-snapshot, build]
+    if: >-
+      always() && !cancelled() && needs.build.result == 'success' && needs.changes.result == 'success' &&
+      (needs.verify-snapshot.result == 'success' || (needs.verify-snapshot.result == 'skipped' && needs.changes.outputs.verify != 'true')) &&
+      github.ref == 'refs/heads/dev' && github.event_name != 'pull_request' && github.repository == 'zbl-jerry/tina'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment
+      - name: Check public pages
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for page in '' 'en/' 'guide/' 'playground/'; do
+            curl -fsSL --retry 4 --retry-all-errors --max-time 20 "${URL%/}/$page" -o /dev/null
+          done
