@@ -1,0 +1,159 @@
+---
+import {ArrowRight,ChevronRight, ChevronLeft,MousePointer2,Wifi, BatteryFull, Bluetooth, Headphones, RefreshCw, AudioLines, Captions, PanelTop, PanelsTopLeft, LayoutGrid, Clock4, Volume2, Music, CirclePlay, ArrowUpRight, LockKeyhole, Monitor} from 'lucide-react'
+import {baseFor,content,downloadURL,release,system,icon,repo,root,type Locale} from '../lib/site'
+interface Props {locale:Locale}
+const {locale}=Astro.props
+const {t,features,lessons}=content(locale)
+const home=baseFor(locale)
+const play=home+'playground/'
+const cards=lessons.filter(a=>a.scene)
+const marks=[PanelTop,Captions,PanelsTopLeft,Clock4,AudioLines,LayoutGrid]
+const label=(id:string)=>features.find(f=>f.id===id)!.title
+const cta=downloadURL===release.href ? t.download : 'GitHub Releases'
+---
+<section class="hero">
+  <img class="alpine" src={root+'alpine.svg'} alt="" fetchpriority="high"/>
+  <div class="intro">
+    <a class="version" href={home+'changelog/'}><i></i>Tina {release.tag} <ChevronRight size={14}/></a>
+    <h1>{locale==='zh-Hans' ? <>你的 Mac，<wbr/><span>一个菜单栏就够了</span></> : t.title.replace(/[。.]$/,'')}</h1>
+    <p>{t.subtitle}</p>
+    <div class="actions">
+      <a class="pill primary" href={downloadURL} data-download>
+        <svg aria-hidden="true" width="19" height="22" viewBox="0 0 20 24" fill="currentColor"><path d="M14.6.5c.1 1.3-.5 2.7-1.3 3.7-.9 1-2.1 1.7-3.4 1.6-.1-1.3.5-2.7 1.3-3.6C12 1.3 13.4.6 14.6.5ZM19.4 17c-.5 1.3-.8 2-1.5 3.1-1 1.5-2.4 3.5-4.1 3.5-1.5 0-2-1-4-1s-2.6 1-4 1c-1.8 0-3.1-1.9-4.1-3.4C-1 16-.8 9.8 2.4 7.5c2.1-1.6 4-1.3 6.2-.5.7.3 1 .4 1.5.4.6 0 1.4-.4 2.6-.8 2.3-.8 4.7.1 6 1.8-4.1 2.6-3.4 7.3.7 8.6Z"/></svg>
+        {cta}
+      </a>
+      <a class="pill" href={play}><MousePointer2 size={19} fill="currentColor"/>{t.playground}</a>
+    </div>
+    <div class="compat">{system} <span>·</span> <a href="#download">{t.install} <ChevronRight size={12}/></a></div>
+  </div>
+  <section class="sample" aria-label={t.demo}>
+    <div class="strip">
+      <span class="sample-name">Tina</span>
+      <span id="extra"><RefreshCw size={17}/><Bluetooth size={18}/><Headphones size={18}/></span>
+      <button aria-expanded="true" aria-controls="extra" aria-label={label('menuBarOrganizer')}><ChevronLeft size={18}/></button>
+      <a href={play+'#organizer'} aria-label={label('menuBarOrganizer')}><img src={icon} width="22" height="22" alt=""/></a>
+      <Wifi size={19}/><BatteryFull size={23}/><b>9:41</b>
+    </div>
+    <div class="preview">
+      <div class="panel-head"><img src={icon} width="32" height="32" alt=""/><strong>Tina</strong><span>{t.demo}</span><a href={play} aria-label={t.playground}><ArrowUpRight size={17}/></a></div>
+      <div class="meters">
+        {['CPU','GPU','RAM'].map((name,i)=><div><small>{name}</small><b>{[23,12,64][i]}%</b>
+          <svg viewBox="0 0 92 23" preserveAspectRatio="none" aria-hidden="true">
+            <path d={['M0 17L6 15L11 15L14 10L21 11L26 13L31 4L34 7L39 7L43 14L51 16L55 11L61 12L66 9L71 8L79 14L82 13L85 14L92 9','M0 16L6 18L9 16L15 15L20 15L24 9L28 2L32 5L36 14L41 15L48 16L53 16L56 13L61 14L65 12L69 16L75 11L82 14L92 10','M0 16L8 15L15 16L21 14L28 15L34 12L38 12L45 10L50 11L54 8L58 9L64 8L68 6L75 7L80 9L89 7L92 7'][i]} stroke="currentColor" stroke-width="1.8" fill="none"/>
+          </svg>
+        </div>)}
+      </div>
+      <a href={play+'#mixer'} class="mix-title"><Volume2 size={16}/>{label('mixer')}<ChevronRight size={15}/></a>
+      {['Music','Safari'].map((name,i)=><label class="mix-line">
+        <span class="app-icon">{i?<CirclePlay size={15}/>:<Music size={15} fill="currentColor"/>}</span>
+        {name}<input type="range" aria-label={name} value={i?68:42} min="0" max="100"/><output>{i?68:42}%</output>
+      </label>)}
+    </div>
+  </section>
+</section>
+<section class="showcase wrap">
+  <h2>{t.scenes}</h2>
+  <div class="scene-list">{cards.map((a,i)=>{const Mark=marks[i];return <article>
+    <a href={play+'#'+a.scene}><span><Mark size={27}/></span><h3>{a.title}</h3><ArrowUpRight size={21}/></a>
+    <a class="more" href={home+'guide/'+a.id+'/'}>{t.openGuide} <ChevronRight size={15}/></a>
+  </article>})}</div>
+  <a class="pill more" href={home+'features/'}>{t.features} · {features.length} <ArrowRight size={17}/></a>
+</section>
+<section class="wrap support">
+  <div><LockKeyhole size={32}/><h2>{t.privacy}</h2><p>{t.privacyNote}</p><a class="more" href={home+'privacy/'}>{t.more} <ArrowRight size={16}/></a></div>
+  <div id="download"><Monitor size={32}/><h2>{t.download}</h2>
+    <p>{system} · {release.tag}<br/>{t.notice}</p>
+    <a class="more" href={downloadURL}>{cta} <ArrowUpRight size={16}/></a>
+    <a class="more" href={home+'guide/start/'}>{t.guide} <ChevronRight size={15}/></a>
+    <a class="more" href={repo+'/releases'}>GitHub <ArrowUpRight size={15}/></a>
+  </div>
+</section>
+<script>
+  const toggle=document.querySelector<HTMLButtonElement>('[aria-controls="extra"]')!
+  toggle.addEventListener('click',()=>{
+    const row=document.getElementById('extra')!
+    row.hidden=!row.hidden
+    toggle.setAttribute('aria-expanded',String(!row.hidden))
+  })
+  for(const slider of document.querySelectorAll<HTMLInputElement>('.mix-line input')){
+    slider.addEventListener('input',()=>{slider.nextElementSibling!.textContent=slider.value+'%'})
+  }
+</script>
+<style>
+.hero{margin-top:-76px;position:relative;isolation:isolate;overflow:hidden;text-align:center;padding:clamp(115px,10vw,161px) 20px 58px;background:linear-gradient(#f9fcff,#e3f3ff 34%)}
+.alpine{position:absolute;bottom:0;left:0;width:100%;height:75%;z-index:-1;object-fit:cover;object-position:center bottom;mask-image:linear-gradient(transparent,#000 27%)}
+.intro{max-width:1200px;margin:auto}
+.version,.pill,.compat a,.more{display:inline-flex;align-items:center;justify-content:center;gap:9px}
+.version{font-size:13px;letter-spacing:.1px;font-weight:600;background:#ffffffa8;color:#344b66;border:1px solid #cbd9ea;border-radius:35px;padding:6px 12px}
+.version i{width:7px;height:7px;border-radius:50%;background:#26ac82;box-shadow:0 0 0 3px #26ac8219}
+h1{font-size:clamp(42px,5.1vw,80px);font-weight:730;letter-spacing:-.05em;line-height:1.16;margin:22px 0 20px;text-wrap:balance;overflow-wrap:anywhere;color:#101f37}
+.intro p{max-width:610px;font-size:clamp(17px,1.4vw,21px);line-height:1.65;margin:auto;color:#405773;text-wrap:balance}
+.actions{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin:29px 0 16px}
+.pill{padding:0 26px;min-height:52px;border-radius:32px;font-size:16px;font-weight:600;background:#ffffffdf;box-shadow:0 3px 8px #1c466315,0 0 0 1px #1c46631a;transition:transform .2s}
+.pill:hover{transform:translateY(-2px)}
+.primary{background:#14233a;color:white;box-shadow:0 5px 13px #00163424}
+.compat{color:#425975;font-size:13px}
+.compat span{margin:0 5px}.compat a{gap:2px}
+.compat a:hover,.more:hover{text-decoration:underline}
+.sample{margin:56px auto 0;display:flex;align-items:center;flex-direction:column;gap:10px;max-width:100%}
+.strip,.panel-head,.mix-title,.mix-line,.app-icon,.panel-head a{display:flex;align-items:center}
+.strip{max-width:100%;padding:0 16px;gap:14px;height:42px;font-size:14px;font-weight:600;background:#ffffffe3;box-shadow:0 6px 24px #06284f28;border-radius:15px;color:#101c2d}
+.strip img,.panel-head img{display:block;border-radius:28%}
+.strip a{display:block}
+.strip button{background:#5971971f;color:inherit;display:grid;place-items:center;border:0;padding:3px;border-radius:7px}
+.strip button[aria-expanded=true]{transform:rotate(180deg)}
+.strip #extra:not([hidden]){display:flex;align-items:center;gap:14px}
+.sample-name{margin-right:30px}
+.preview{background:linear-gradient(125deg,#1a2b44ed,#142038e8);color:white;box-shadow:inset 0 0 0 1px #ffffff42,0 20px 70px #03152941,0 5px 12px #03152930;border-radius:25px;padding:18px 20px;width:min(362px,100%);backdrop-filter:blur(22px);text-align:left}
+.panel-head{gap:10px;font-size:18px}
+.panel-head span{font-size:12px;margin-left:auto;color:#dbeaff}
+.panel-head a{background:#ffffff20;border-radius:50%;padding:5px}
+.meters{display:flex;gap:7px;margin:16px 0}
+.meters div{flex:1;min-width:0;background:#ffffff12;border-radius:13px;padding:11px 10px 7px}
+.meters small{font-size:11px;color:#cfdded}
+.meters b{font-size:15px;float:right}
+.meters svg{color:#65ddfa;margin-top:7px;display:block;width:100%;height:22px}
+.meters div:nth-child(2) svg{color:#8ee9ab}.meters div:nth-child(3) svg{color:#c29aff}
+.mix-title{gap:8px;font-size:14px;font-weight:600;border-top:1px solid #ffffff24;padding-top:14px}
+.mix-title :global(svg:last-child){margin-left:auto}
+.mix-line{display:grid;grid-template-columns:24px 44px 1fr 33px;gap:10px;font-size:13px;margin-top:12px}
+.mix-line input{width:100%;margin:0;accent-color:#7abaff;cursor:pointer}
+.mix-line output{text-align:right;font-variant-numeric:tabular-nums}
+.app-icon{background:linear-gradient(#ff757a,#ed1242);border-radius:7px;height:24px;justify-content:center}
+.mix-line:last-child span{background:linear-gradient(#63e1ff,#1680f5)}
+.showcase{padding:100px 0;text-align:center}
+h2{font-size:clamp(32px,3vw,46px);letter-spacing:-.035em;line-height:1.25}
+.scene-list{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:42px 0 36px;text-align:left}
+.scene-list article{padding:28px;background:white;border-radius:25px;border:1px solid #dbe5ef;position:relative;display:flex;flex-direction:column;justify-content:space-between}
+.scene-list article:hover{border-color:#abc9f0;box-shadow:0 12px 40px #2046670a}
+.scene-list a:first-child{display:block}
+.scene-list span{display:inline-grid;place-items:center;width:54px;height:54px;border-radius:16px;color:#fff;background:linear-gradient(140deg,#61adff,#156ee9)}
+.scene-list article:nth-child(2) span{background:linear-gradient(140deg,#fca560,#ed5527)}
+.scene-list article:nth-child(3) span{background:linear-gradient(140deg,#9888ff,#6644db)}
+.scene-list article:nth-child(4) span{background:linear-gradient(140deg,#405675,#16213a)}
+.scene-list article:nth-child(5) span{background:linear-gradient(140deg,#fc829d,#ec2464)}
+.scene-list article:nth-child(6) span{background:linear-gradient(140deg,#50c9b5,#098f77)}
+.scene-list a:first-child>:global(svg){position:absolute;right:26px;top:26px;color:#617994}
+h3{font-size:22px;margin:24px 0 12px;letter-spacing:-.03em}
+.more:not(.pill){color:#245ea9;gap:4px;align-self:flex-start;font-size:15px}
+.support{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:76px}
+.support>div{border-radius:26px;padding:36px;background:#e5effa}
+.support h2{font-size:30px;margin:16px 0}
+.support p{color:#465e77;line-height:1.7}
+.support a{margin:20px 14px 0 0}
+@media(max-width:820px){.scene-list{grid-template-columns:repeat(2,1fr)}.support{grid-template-columns:1fr}.sample{margin-top:48px}}
+@media(max-width:650px){
+.hero{margin-top:-68px;padding:106px 15px 46px}
+h1 span{display:block}h1{font-size:clamp(31px,8.7vw,44px);letter-spacing:-.04em;margin:18px 0}
+.intro p{font-size:16px;max-width:420px}
+.actions{gap:10px;margin-top:23px}
+.pill{font-size:14px;min-height:48px;padding:0 18px}
+.alpine{height:58%}
+.strip,.strip #extra:not([hidden]){gap:10px}
+.sample-name{display:none}
+.preview{padding:16px}
+.showcase{padding:64px 0}.scene-list{gap:12px;margin-top:28px;grid-template-columns:1fr}
+.scene-list article,.support>div{padding:22px}
+}
+@media(max-width:380px){.strip,.strip #extra:not([hidden]){gap:7px}.strip{padding:0 10px}.pill{padding:0 14px}.meters div{padding:8px 6px}}
+</style>

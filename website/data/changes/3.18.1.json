@@ -1,0 +1,23 @@
+{
+  "tag": "v3.18.1",
+  "changes": [
+    {
+      "featureIds": ["mixer", "notch"],
+      "review": ["guide/mixer", "scene/mixer", "scene/island"],
+      "decision": "guide-updated",
+      "reason": "The mixer guide links to the muted volume-key fix. The demo only adjusts sample sliders. CPU performance changes do not affect its steps."
+    },
+    {
+      "featureIds": ["switcher", "dockPreview", "commandBar", "windowLayout"],
+      "review": ["guide/window-groups", "scene/window-groups"],
+      "decision": "notes-only",
+      "reason": "Fixes for media windows, overlays and Dock focus do not change how a user saves and recalls a group."
+    },
+    {
+      "featureIds": ["screenRecorder", "autoQuit", "automation", "keepAwake", "finderNewFile", "cleaner", "superKey"],
+      "review": ["changelog", "features"],
+      "decision": "notes-only",
+      "reason": "Recording speed and frame rates, exit and preference fixes, power automation, display recovery, Finder menus and Cleaner performance require no new guide steps."
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+name: Website release sync
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      regenerate:
+        type: boolean
+        description: Rebuild the latest snapshot even if already current
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-release-sync
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.repository == 'zbl-jerry/tina' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.latest.outputs.latest_tag }}
+      sha: ${{ steps.latest.outputs.latest_sha }}
+      changed: ${{ steps.latest.outputs.changed }}
+      site: ${{ steps.site.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: site
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: latest
+        working-directory: website
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run release -- --check-latest
+
+  snapshot:
+    needs: discover
+    if: needs.discover.outputs.changed == 'true' || inputs.regenerate
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      TAG: ${{ needs.discover.outputs.tag }}
+      REVISION: ${{ needs.discover.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.discover.outputs.site }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Export published sources and prepare a review bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$REVISION"
+          website/scripts/export.sh "$TAG" candidate
+          node website/scripts/sync.mjs candidate "$TAG" "$REVISION"
+          cat candidate/REVIEW.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website-${{ needs.discover.outputs.tag }}-${{ needs.discover.outputs.sha }}
+          path: candidate/
+          if-no-files-found: error
