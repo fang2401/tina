@@ -4,14 +4,12 @@
 import CoreGraphics
 import Vision
 
-/// Offline 2D code detection shared by the screen text tool and the
-/// screenshot preview. Restricted to matrix symbologies (QR and its
-/// relatives): 1D barcodes false fire on any striped area of a normal
-/// screen, and the useful case here is scanning a QR shown on screen.
+/// Automatic preview remains matrix-only to avoid false positives on striped surfaces.
 enum BarcodeDetector {
     /// Matrix codes only. Kept as a fast, lightweight pass that runs before
     /// the heavier text recognition.
     static let symbologies: [VNBarcodeSymbology] = [.qr, .microQR, .aztec, .dataMatrix, .pdf417]
+    static let scanSymbologies = symbologies + [.ean8, .ean13, .code128, .code39, .code93, .upce, .itf14]
 
     static func decode(_ image: CGImage) -> [QuickToolsSupport.DecodedBarcode] {
         let request = VNDetectBarcodesRequest()

@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+import ApplicationServices
+
+extension ScreenshotRegionDisplay {
+    static var connected: [Self] {
+        NSScreen.screens.map { Self(id: $0.displayID, frame: $0.frame, scale: $0.backingScaleFactor) }
+    }
+}
+
+@MainActor
+enum ScreenshotPrecisionCapture {
+    private static var pending: Task<Void, Never>?
+
+    static func cancel() {
+        pending?.cancel()
+        pending = nil
+        ScreenshotSelectionController.clearPrecisionHistory()
+    }
+
+    private static var allowed: Bool {
+        AppFeature.screenshot.isAvailable && !ScreenshotSelectionController.isSessionOnScreen
+            && Permissions.shared.screenRecording && CGPreflightScreenCaptureAccess()
+    }
+
+    private static func failed() {
+        QuickToolHUD.show(icon: "camera.viewfinder", message: FeatureStrings.screenshot(L10n.shared.language).captureFailed)
+    }
+
+    private static func run(delay: Int?, operation: @escaping @MainActor () async -> [ScreenshotSelectionController.Capture]) {
+        guard pending == nil, AppFeature.screenshot.isAvailable,
+              !ScreenshotSelectionController.isSessionOnScreen else { return }
+        guard allowed else { Permissions.shared.requestScreenRecording(); return }
+        let seconds = ScreenshotSupport.sanitizedDelay(delay ?? UserDefaults.standard.integer(forKey: DefaultsKey.screenshotDelay))
+        let layout = ScreenshotRegionDisplay.connected
+        pending = Task {
+            defer { if !Task.isCancelled { pending = nil } }
+            if seconds > 0 { try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000) }
+            guard !Task.isCancelled, allowed else { return }
+            guard layout == ScreenshotRegionDisplay.connected else { failed(); return }
+            let captures = await operation()
+            guard !Task.isCancelled, allowed else { return }
+            guard !captures.isEmpty, layout == ScreenshotRegionDisplay.connected else { failed(); return }
+            for capture in captures where !Task.isCancelled && allowed {
+                ScreenshotService.shared.receiveUnifiedCapture(capture)
+            }
+        }
+    }
+
+    nonisolated static func owner(_ id: CGWindowID) -> pid_t? {
+        let entries = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
+        return entries?.first?[kCGWindowOwnerPID as String] as? pid_t
+    }
+
+    private static var windows: [(id: CGWindowID, bounds: CGRect)] {
+        ScreenshotCaptureEngine.pickableWindows(hideTinaWindows: true, protectedWindowIDs: [])
+    }
+
+    static func captureFrontWindow() {
+        guard AppFeature.screenshot.isAvailable else { return }
+        guard allowed else {
+            if !Permissions.shared.screenRecording { Permissions.shared.requestScreenRecording() }
+            return
+        }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        guard let target = windows.first(where: { item in
+            guard let pid = owner(item.id), NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular else { return false }
+            return front == getpid() || pid == front
+        }) else { failed(); return }
+        captureWindow(target.id)
+    }
+
+    static func captureWindow(_ id: CGWindowID, action: ScreenshotDefaultAction? = nil) {
+        guard AppFeature.screenshot.isAvailable, let pid = owner(id) else { return }
+        run(delay: nil) {
+            guard owner(id) == pid, let target = windows.first(where: { $0.id == id }) else { return [] }
+            let anchor = CGRect(x: target.bounds.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - target.bounds.maxY,
+                                width: target.bounds.width, height: target.bounds.height)
+            guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }),
+                  let result = await ScreenshotCaptureEngine.captureWindow(id, scale: screen.backingScaleFactor),
+                  owner(id) == pid else { return [] }
+            return [.init(image: result.image, scale: result.scale, anchorRect: anchor, outputOverride: action,
+                          refreshOrigin: .verifiedWindow(id, before: pid, after: owner(id), scale: result.scale))]
+        }
+    }
+
+    static func captureFixed(_ rect: CGRect, displayID: CGDirectDisplayID, action: ScreenshotDefaultAction? = nil,
+                             radius: CGFloat = 0, includePointer: Bool? = nil, delay: Int? = nil) {
+        let layout = ScreenshotRegionDisplay.connected
+        guard let display = layout.first(where: { $0.id == displayID }),
+              let region = ScreenshotRegion(rect, on: display, layout: layout) else { failed(); return }
+        capture([region], action: action, radius: radius, includePointer: includePointer, delay: delay)
+    }
+
+    static func captureDisplays(_ ids: [CGDirectDisplayID], action: ScreenshotDefaultAction? = nil) {
+        let layout = ScreenshotRegionDisplay.connected
+        let regions = layout.filter { ids.contains($0.id) }.compactMap { ScreenshotRegion($0.frame, on: $0, layout: layout) }
+        guard !ids.isEmpty, regions.count == ids.count else { failed(); return }
+        capture(regions, action: action, radius: 0, includePointer: nil, delay: nil)
+    }
+
+    private static func capture(_ regions: [ScreenshotRegion], action: ScreenshotDefaultAction?,
+                                radius: CGFloat, includePointer: Bool?, delay: Int?) {
+        run(delay: delay) {
+            let defaults = UserDefaults.standard
+            let ids = regions.flatMap { region in
+                region.layout.filter { $0.frame.intersects(region.rect) }.map(\.id)
+            }
+            let images = await ScreenshotCaptureEngine.captureAllDisplays(
+                includePointer: includePointer ?? defaults.bool(forKey: DefaultsKey.screenshotIncludePointer),
+                hideTinaWindows: defaults.bool(forKey: DefaultsKey.screenshotHideTinaWindows),
+                protectedWindowIDs: ScreenshotService.shared.protectedWindowIDsForCapture(honoursVisibilityPreference: true),
+                displayIDs: Set(ids), displayP3: defaults.bool(forKey: DefaultsKey.precisionP3))
+            guard !Task.isCancelled, allowed, regions.first?.layout == ScreenshotRegionDisplay.connected else { return [] }
+            var captures: [ScreenshotSelectionController.Capture] = []
+            for region in regions {
+                guard let image = region.render(images, radius: radius, p3: defaults.bool(forKey: DefaultsKey.precisionP3)) else { return [] }
+                captures.append(.init(image: image, scale: region.display.scale, anchorRect: region.rect,
+                                      outputOverride: action, refreshOrigin: .precision(region, radius: radius,
+                                          p3: defaults.bool(forKey: DefaultsKey.precisionP3))))
+            }
+            return captures
+        }
+    }
+}
+
+/// Target the application under the transparent overlay. Read only bounds
+/// and parent references, with a per-message timeout off the main thread.
+enum ScreenshotPrecisionAX {
+    static let queue = DispatchQueue(label: "Tina.ScreenshotPrecisionAX", qos: .userInitiated)
+
+    static func bounds(at point: CGPoint, window: CGWindowID, within frame: CGRect) -> [CGRect] {
+        guard AXIsProcessTrusted(),
+              let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, window) as? [[String: Any]],
+              let pid = list.first?[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
+              let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { return [] }
+        let excluded = UserDefaults.standard.string(forKey: "screenshotPrecisionExcluded") ?? ""
+        guard !excluded.split(whereSeparator: { $0.isWhitespace || $0 == "," }).contains(Substring(bundle)) else { return [] }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.06)
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success else { return [] }
+        var result: [CGRect] = []
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.18
+        while let item = hit, result.count < 12, ProcessInfo.processInfo.systemUptime < deadline {
+            AXUIElementSetMessagingTimeout(item, 0.06)
+            func read(_ name: String) -> CFTypeRef? {
+                var value: CFTypeRef?
+                return AXUIElementCopyAttributeValue(item, name as CFString, &value) == .success ? value : nil
+            }
+            var origin = CGPoint.zero, size = CGSize.zero
+            if let p = read(kAXPositionAttribute), let s = read(kAXSizeAttribute),
+               CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID(),
+               AXValueGetValue(p as! AXValue, .cgPoint, &origin), AXValueGetValue(s as! AXValue, .cgSize, &size) {
+                let rect = CGRect(origin: origin, size: size)
+                if rect.contains(point), frame.contains(rect), rect != result.last,
+                   result.last.map({ rect.contains($0) }) ?? true { result.append(rect) }
+            }
+            guard let parent = read(kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
+            hit = (parent as! AXUIElement)
+        }
+        return result
+    }
+}
+
+extension ScreenshotRefreshOrigin {
+    @MainActor
+    private var available: Bool {
+        guard AppFeature.screenshot.isAvailable, CGPreflightScreenCaptureAccess() else { return false }
+        switch self {
+        case let .region(id, rect, scale):
+            guard let screen = NSScreen.screens.first(where: { $0.displayID == id }),
+                  scale > 0, !rect.isEmpty else { return false }
+            let bounds = CGRect(origin: .zero, size: screen.frame.size)
+            return bounds.contains(rect.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale)))
+        case let .precision(region, _, _):
+            return region.layout == ScreenshotRegionDisplay.connected
+        case let .window(id, owner, _, _):
+            guard owner != getpid(),
+                  let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]],
+                  let window = info.first else { return false }
+            return window[kCGWindowOwnerPID as String] as? pid_t == owner
+                && window[kCGWindowNumber as String] as? CGWindowID == id
+                && window[kCGWindowIsOnscreen as String] as? Bool == true
+        }
+    }
+
+    @MainActor
+    func frame(excluding ids: Set<CGWindowID>) async -> CGImage? {
+        guard !Task.isCancelled, available, !ids.isEmpty else { return nil }
+        let excluded = ids.union(ScreenshotService.shared.protectedWindowIDsForCapture(honoursVisibilityPreference: true))
+        let hide = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotHideTinaWindows)
+        let image: CGImage?
+        switch self {
+        case let .region(id, rect, scale):
+            guard let screen = NSScreen.screens.first(where: { $0.displayID == id }) else { return nil }
+            let ratio = screen.backingScaleFactor / scale
+            image = await ScreenshotCaptureEngine.captureDisplayRegion(displayID: id,
+                pixelRect: rect.applying(CGAffineTransform(scaleX: ratio, y: ratio)),
+                includePointer: false, hideTinaWindows: hide, protectedWindowIDs: excluded)
+        case let .precision(region, radius, p3):
+            let displays = region.layout.filter { !$0.frame.intersection(region.rect).isEmpty }
+            let frames = await ScreenshotCaptureEngine.captureAllDisplays(includePointer: false,
+                hideTinaWindows: hide, protectedWindowIDs: excluded, displayIDs: Set(displays.map(\.id)), displayP3: p3)
+            guard !Task.isCancelled, available else { return nil }
+            image = region.render(frames, radius: radius, p3: p3)
+        case let .window(id, _, scale, composited):
+            guard !excluded.contains(id) else { return nil }
+            image = await ScreenshotCaptureEngine.captureWindow(id, scale: scale, preferComposited: composited)?.image
+        }
+        guard available, !Task.isCancelled else { return nil }
+        return image
+    }
+}

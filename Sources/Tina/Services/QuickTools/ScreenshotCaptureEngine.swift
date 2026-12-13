@@ -17,7 +17,8 @@ enum ScreenshotCaptureEngine {
     static func captureDisplay(_ displayID: CGDirectDisplayID,
                                includePointer: Bool,
                                hideTinaWindows: Bool,
-                               protectedWindowIDs: Set<CGWindowID>) async -> CGImage? {
+                               protectedWindowIDs: Set<CGWindowID>,
+                               displayP3: Bool = false) async -> CGImage? {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(
             false, onScreenWindowsOnly: true)
         else { return nil }
@@ -30,7 +31,7 @@ enum ScreenshotCaptureEngine {
         return await captureDisplay(display,
                                     scale: screenScale(for: displayID),
                                     excluding: ownWindows,
-                                    includePointer: includePointer)
+                                    includePointer: includePointer, displayP3: displayP3)
     }
 
     static func captureDisplayRegion(displayID: CGDirectDisplayID,
@@ -101,7 +102,9 @@ enum ScreenshotCaptureEngine {
     /// are simply absent; the caller decides how to degrade.
     static func captureAllDisplays(includePointer: Bool,
                                    hideTinaWindows: Bool,
-                                   protectedWindowIDs: Set<CGWindowID>) async -> [CGDirectDisplayID: CGImage] {
+                                   protectedWindowIDs: Set<CGWindowID>,
+                                   displayIDs: Set<CGDirectDisplayID>? = nil,
+                                   displayP3: Bool = false) async -> [CGDirectDisplayID: CGImage] {
         var span = AppPerf.begin(.quickTools, "captureAllDisplays", thresholdMs: 1_000)
         defer { span.end() }
         let content: SCShareableContent
@@ -118,13 +121,13 @@ enum ScreenshotCaptureEngine {
         var result: [CGDirectDisplayID: CGImage] = [:]
         for screen in NSScreen.screens {
             let id = screen.displayID
-            guard id != 0,
+            guard id != 0, displayIDs?.contains(id) != false,
                   let display = content.displays.first(where: { $0.displayID == id })
             else { continue }
             if let image = await captureDisplay(display,
                                                 scale: screen.backingScaleFactor,
                                                 excluding: ownWindows,
-                                                includePointer: includePointer) {
+                                                includePointer: includePointer, displayP3: displayP3) {
                 result[id] = image
             }
         }
@@ -158,13 +161,13 @@ enum ScreenshotCaptureEngine {
     private static func captureDisplay(_ display: SCDisplay,
                                        scale: CGFloat,
                                        excluding ownWindows: [SCWindow],
-                                       includePointer: Bool) async -> CGImage? {
+                                       includePointer: Bool, displayP3: Bool = false) async -> CGImage? {
         let filter = SCContentFilter(display: display, excludingWindows: ownWindows)
         let configuration = SCStreamConfiguration()
         configuration.width = max(1, Int((CGFloat(display.width) * scale).rounded()))
         configuration.height = max(1, Int((CGFloat(display.height) * scale).rounded()))
         configuration.showsCursor = includePointer
-        configuration.colorSpaceName = CGColorSpace.sRGB
+        configuration.colorSpaceName = displayP3 ? CGColorSpace.displayP3 : CGColorSpace.sRGB
         return try? await SCScreenshotManager.captureImage(contentFilter: filter,
                                                            configuration: configuration)
     }

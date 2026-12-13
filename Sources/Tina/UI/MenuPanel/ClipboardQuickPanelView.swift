@@ -1369,6 +1369,12 @@ private struct QuickEntryView: View, Equatable {
     private func entryTrailing(_ entry: ClipboardHistoryEntry, isHovered: Bool) -> some View {
         if isHovered {
             HStack(spacing: 4) {
+                if AppFeature.screenshot.isAvailable {
+                    Button { history.pinEntry(entry) } label: { Image(systemName: "pin") }
+                        .buttonStyle(.plain)
+                        .help(FeatureStrings.screenshot(L10n.shared.language).pinButton)
+                        .accessibilityLabel(FeatureStrings.screenshot(L10n.shared.language).pinButton)
+                }
                 if ClipboardHistoryImageSupport.canEdit(entry), AppFeature.screenshot.isAvailable {
                     Button { history.editImage(entry) } label: {
                         Image(systemName: "pencil")

@@ -928,12 +928,28 @@ enum ScreenshotFeatureTests {
                 && ScreenshotDefaultAction(rawValue: "bogus") == nil,
                "after-capture actions decode from their stored raw values")
         suite.expect(ScreenshotDefaultAction.allCases.filter(\.copiesToClipboard)
-                == [.saveAndCopy, .copy],
-               "only Copy and Save and copy put the capture on the clipboard")
+                == [.saveAndCopy, .copy, .copyAndPin],
+               "explicit copy actions include copy and pin")
         suite.expect(ScreenshotDefaultAction.allCases.map(\.withoutCopy)
-                == [.none, .save, .save, .none, .edit]
+                == [.none, .save, .save, .none, .edit, .pin, .pin, .preset]
                 && ScreenshotDefaultAction.allCases.allSatisfy { !$0.withoutCopy.copiesToClipboard },
                "turning automatic copy off drops only the copy half of the after-capture action")
+        for action in [ScreenshotDefaultAction.pin, .copyAndPin] {
+            suite.expect(action.resolvingAutoCopy(true) == .copyAndPin
+                && action.resolvingAutoCopy(false) == action
+                && !ScreenshotSupport.shouldRunBackgroundAutoCopy(autoCopyEnabled: true, defaultAction: action),
+                "auto-copy and explicit pin destinations merge before either one runs")
+            for pinned in [false, true] {
+                for copied in [false, true] {
+                    let complete = pinned && (action == .pin || copied)
+                    suite.expect(ScreenshotSupport.automaticActionSucceeded(action, saved: false,
+                        copied: copied, pinned: pinned) == complete
+                        && ScreenshotSupport.shouldShowQuickPreview(defaultAction: action, saved: false,
+                            copied: copied, pinned: pinned, confirmationEnabled: false) == !complete,
+                        "a partial pin always leaves a recovery preview")
+                }
+            }
+        }
         suite.expect(ScreenshotSupport.confirmationPreviewDurations.contains(1)
                 && ScreenshotSupport.confirmationPreviewDurations.contains(
                     ScreenshotSupport.defaultConfirmationPreviewDuration)
@@ -1476,9 +1492,16 @@ enum ScreenshotFeatureTests {
         let routeStatements = serviceBody("    private func route(_ capture:")
             .components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+        let routeOrder = routeStatements.compactMap { statement -> String? in
+            if statement.contains("editForOutput(") { return "confirm" }
+            if statement == "beginLatestCapture(capture)" { return "latest" }
+            if statement.contains("RecentCaptureService.shared.recordScreenshot(") { return "history" }
+            if statement.contains("let result = runDefaultAction(") { return "output" }
+            return nil
+        }
         suite.expect(serviceBody("    private func teardownSurfaces() {").contains("invalidateLatestCaptureUploads()")
-                && routeStatements.dropFirst().first == "beginLatestCapture(capture)",
-               "turning screenshots off invalidates pending shortcut uploads, and every capture starts as the latest one")
+                && routeOrder == ["confirm", "latest", "history", "output"],
+               "teardown invalidates uploads and unconfirmed drafts cannot reach latest capture, history or outputs")
         suite.expect(serviceBody("    func syncWithPreferences() {")
                     .contains("enabled: ScreenshotSharingSupport.uploadShortcutEnabled(in: defaults),"),
                "the upload shortcut is registered only while it and temporary links are both on")

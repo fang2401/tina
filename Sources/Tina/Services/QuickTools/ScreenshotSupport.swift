@@ -355,9 +355,12 @@ enum ScreenshotSupport {
 
     static func automaticActionSucceeded(_ action: ScreenshotDefaultAction,
                                          saved: Bool,
-                                         copied: Bool) -> Bool {
+                                         copied: Bool,
+                                         pinned: Bool = false) -> Bool {
         switch action {
-        case .none, .edit: return false
+        case .none, .edit, .preset: return false
+        case .pin: return pinned
+        case .copyAndPin: return pinned && copied
         case .save: return saved
         case .saveAndCopy: return saved && copied
         case .copy: return copied
@@ -367,13 +370,14 @@ enum ScreenshotSupport {
     static func shouldShowQuickPreview(defaultAction: ScreenshotDefaultAction,
                                        saved: Bool,
                                        copied: Bool,
+                                       pinned: Bool = false,
                                        confirmationEnabled: Bool) -> Bool {
         switch defaultAction {
         case .none: return true
-        case .edit: return false
-        case .save, .saveAndCopy, .copy:
+        case .edit, .preset: return false
+        case .save, .saveAndCopy, .copy, .pin, .copyAndPin:
             return confirmationEnabled
-                || !automaticActionSucceeded(defaultAction, saved: saved, copied: copied)
+                || !automaticActionSucceeded(defaultAction, saved: saved, copied: copied, pinned: pinned)
         }
     }
 
@@ -391,12 +395,13 @@ enum ScreenshotSupport {
     static func quickPreviewPresentation(defaultAction: ScreenshotDefaultAction,
                                          saved: Bool,
                                          copied: Bool,
+                                         pinned: Bool = false,
                                          defaults: UserDefaults) -> QuickPreviewPresentation {
         guard shouldShowQuickPreview(
-            defaultAction: defaultAction, saved: saved, copied: copied,
+            defaultAction: defaultAction, saved: saved, copied: copied, pinned: pinned,
             confirmationEnabled: defaults.bool(forKey: DefaultsKey.screenshotPreviewEnabled))
         else { return .hidden }
-        guard automaticActionSucceeded(defaultAction, saved: saved, copied: copied) else {
+        guard automaticActionSucceeded(defaultAction, saved: saved, copied: copied, pinned: pinned) else {
             return .shown(dismissInterval: recoveryPreviewDismissInterval)
         }
         // A stored value that is not a number reads as the default duration,
@@ -420,7 +425,7 @@ enum ScreenshotSupport {
         switch defaultAction {
         case .none, .save, .edit:
             return true
-        case .copy:
+        case .copy, .pin, .copyAndPin, .preset:
             return false
         case .saveAndCopy:
             return !saved && !copied
@@ -2059,7 +2064,10 @@ enum ScreenshotSupport {
     /// coordinates (top-left origin), so export is resolution-exact and the
     /// view only scales for display.
     struct Annotation: Identifiable, Equatable {
-        let id: UUID
+        var id: UUID
+        var style = ScreenshotAnnotationStyle()
+        var erased: [CGRect] = []
+        var protectsPixels: Bool { tool == .redact || tool == .pixelate }
         var tool: Tool
         var rect: CGRect
         var points: [CGPoint]
@@ -2191,12 +2199,13 @@ enum ScreenshotSupport {
     /// Counters stay 1…n in creation order; deleting one renumbers the rest
     /// so a sequence never shows a hole.
     static func renumberingCounters(_ annotations: [Annotation]) -> [Annotation] {
-        var next = 1
+        var next: [Int: Int] = [:]
         return annotations.map { annotation in
             guard annotation.tool == .counter else { return annotation }
             var updated = annotation
-            updated.number = next
-            next += 1
+            let group = annotation.style.group
+            updated.number = next[group] ?? annotation.style.start
+            next[group] = updated.number + 1
             return updated
         }
     }
@@ -3336,6 +3345,14 @@ enum ScreenshotDefaultAction: String, CaseIterable {
     case saveAndCopy
     case copy
     case edit
+    case pin
+    case copyAndPin
+    case preset
+
+    /// Pin and its optional copy run together so a failed destination can be retried alone.
+    func resolvingAutoCopy(_ enabled: Bool) -> ScreenshotDefaultAction {
+        self == .pin && enabled ? .copyAndPin : self
+    }
 
     /// The persisted choice; an unknown raw value reads as `.none`.
     static var current: ScreenshotDefaultAction {
@@ -3343,8 +3360,7 @@ enum ScreenshotDefaultAction: String, CaseIterable {
         return ScreenshotDefaultAction(rawValue: raw) ?? .none
     }
 
-    /// Copy and Save and copy put every capture on the clipboard.
-    var copiesToClipboard: Bool { self == .copy || self == .saveAndCopy }
+    var copiesToClipboard: Bool { self == .copy || self == .saveAndCopy || self == .copyAndPin }
 
     /// The same choice without its clipboard half. Turning automatic copy
     /// off in Settings applies this, so Save and copy keeps saving.
@@ -3352,7 +3368,8 @@ enum ScreenshotDefaultAction: String, CaseIterable {
         switch self {
         case .copy: return .none
         case .saveAndCopy: return .save
-        case .none, .save, .edit: return self
+        case .copyAndPin: return .pin
+        case .none, .save, .edit, .pin, .preset: return self
         }
     }
 }

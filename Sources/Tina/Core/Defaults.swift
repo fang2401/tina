@@ -864,6 +864,22 @@ enum DefaultsKey {
     static let screenshotFileNamePattern = "screenshotFileNamePattern"
     static let screenshotFileNumberStart = "screenshotFileNumberStart"
     static let screenshotFileNumberNext = "screenshotFileNumberNext"
+    static let precisionAdjust = "screenshotPrecisionAdjust"
+    static let precisionLimit = "screenshotPrecisionLimit"
+    static let precisionLoop = "screenshotPrecisionLoop"
+    static let precisionBlur = "screenshotPrecisionBlur"
+    static let precisionAX = "screenshotPrecisionAX"
+    static let precisionOff = "screenshotPrecisionOff"
+    static let precisionEnter = "screenshotPrecisionEnter"
+    static let precisionDouble = "screenshotPrecisionDouble"
+    static let precisionMiddle = "screenshotPrecisionMiddle"
+    static let precisionGrid = "screenshotPrecisionGrid"
+    static let precisionCross = "screenshotPrecisionCross"
+    static let precisionCoordinates = "screenshotPrecisionCoordinates"
+    static let precisionStep = "screenshotPrecisionStep"
+    static let precisionP3 = "screenshotPrecisionP3"
+    static let screenshotAnnotateFirst = "screenshotAnnotateFirst"
+    static let screenshotAutomationPresets = "screenshotAutomationPresets"
     static let screenshotDefaultAction = "screenshotDefaultAction"
     static let screenshotIncludePointer = "screenshotIncludePointer"
     static let screenshotShowLastRegion = "screenshotShowLastRegion"
@@ -2316,6 +2332,22 @@ enum Defaults {
         DefaultsKey.screenshotFileNamePattern: "",
         DefaultsKey.screenshotFileNumberStart: 1,
         DefaultsKey.screenshotFileNumberNext: 1,
+        DefaultsKey.precisionAdjust: false,
+        DefaultsKey.precisionLimit: 10,
+        DefaultsKey.precisionLoop: true,
+        DefaultsKey.precisionBlur: false,
+        DefaultsKey.precisionAX: false,
+        DefaultsKey.precisionOff: false,
+        DefaultsKey.precisionEnter: "",
+        DefaultsKey.precisionDouble: "copy",
+        DefaultsKey.precisionMiddle: "pin",
+        DefaultsKey.precisionGrid: true,
+        DefaultsKey.precisionCross: true,
+        DefaultsKey.precisionCoordinates: true,
+        DefaultsKey.precisionStep: 1.0,
+        DefaultsKey.precisionP3: false,
+        DefaultsKey.screenshotAnnotateFirst: false,
+        DefaultsKey.screenshotAutomationPresets: Data(),
         DefaultsKey.screenshotDefaultAction: "",
         DefaultsKey.screenshotIncludePointer: false,
         DefaultsKey.screenshotShowLastRegion: true,

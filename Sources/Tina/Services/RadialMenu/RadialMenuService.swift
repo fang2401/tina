@@ -772,6 +772,11 @@ final class RadialMenuService: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             switch tool {
             case .screenshot: ScreenshotService.shared.capture()
+            case .screenshotWorkspace:
+                guard AppFeature.radialMenu.isAvailable,
+                      UserDefaults.standard.bool(forKey: DefaultsKey.radialMenuEnabled),
+                      tool.isRunnable(), !ScreenshotService.shared.hasActiveCapture else { return }
+                ScreenshotWorkspaceAction.showMenu()
             case .screenRecorder: ScreenRecorderService.shared.toggle()
             case .colorPicker: ColorSamplerService.shared.pick()
             case .screenOCR: ScreenTextService.shared.capture()

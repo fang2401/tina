@@ -456,8 +456,12 @@ def main():
               "    static func clipboardPayload(from export: ScreenshotRenderer.Export,",
               "    static func copyClipboardPayload("])
           + "}\n}\n")
+    annotation_drag = "".join(declaration(editor, prefix) for prefix in [
+        "    var visibleMarks:", "    var picked:", "    func pasteMarks(", "    private func eraseNotes("])
     write("ScreenshotCanvasModel.swift",
-          "import AppKit\nextension ScreenshotCanvasModelTests {\nfinal class Host: Fixture {\n"
+          "import AppKit\n" + declaration(editor, "extension ScreenshotSupport.Annotation {")
+          + "extension ScreenshotCanvasModelTests {\nfinal class Host: Fixture {\n"
+          + annotation_drag
           + declaration(editor, "    @Published var editingTextID:").replace("@Published ", "", 1)
           + "".join(declaration(editor, prefix) for prefix in [
               "    func pasteImage(", "    func commitCanvasExpansion(",
@@ -2709,8 +2713,9 @@ def main():
           + "}\n}\n")
     editor = "Sources/Tina/Services/QuickTools/ScreenshotEditorController.swift"
     editor_view = "Sources/Tina/UI/Screenshot/ScreenshotEditorView.swift"
-    write("ScreenshotSpotlightEditing.swift", "import CoreGraphics\nimport Foundation\nimport SwiftUI\n"
+    write("ScreenshotSpotlightEditing.swift", "import AppKit\nimport CoreGraphics\nimport Foundation\nimport SwiftUI\n"
           + "extension ScreenshotSpotlightEditingTests {\nfinal class Model: State {\n"
+          + annotation_drag
           + declaration(editor, "    @Published var spotlightDimStrength: CGFloat {")
           .replace("@Published var", "override var", 1)
           + "".join(declaration(editor, prefix).replace("private func", "func", 1)
@@ -2785,7 +2790,7 @@ def main():
           + "}\n"
           + declaration(selection, "private final class PassThroughHostingView<")
               .replace("private final class", "final class", 1))
-    write("NotchCaptureKeyboard.swift", "import Foundation\nimport Carbon.HIToolbox\n\nextension NotchCaptureKeyboardContract {\n"
+    write("NotchCaptureKeyboard.swift", "import Foundation\nimport Carbon.HIToolbox\nimport class AppKit.NSWorkspace\nimport class AppKit.NSRunningApplication\n\nextension NotchCaptureKeyboardContract {\n"
           + "final class NotchService {\nstatic var shared = NotchService()\n"
           + "var presentationWindow: NSPanel? = NSPanel()\nvar acceptsSystemFeedback = true\n"
           + "var expanded = true\nvar selected = NotchModule.captures\nvar showingAppPanel = false\n"
@@ -2802,6 +2807,9 @@ def main():
           + "final class Options { var controlsInNotch = true; var hasFocusedControl = false }\n"
           + "enum Outcome { case cancelled }\nvar screenCaptureOptions: Options? = Options()\n"
           + "var keyMonitor: Any?\nvar globalKeyMonitor: Any?\nvar spaceIsDown = false\n"
+          + "var blurObserver: NSObjectProtocol?\nvar floating: Any?\nvar historyIndex: Int?\n"
+          + "var ordinary = false, pending = false\nfunc cancel() { finish(.cancelled) }\n"
+          + "func dismissOverlay() { floating = nil }\nfunc precisionKey(_ event: NSEvent) -> Bool { false }\n"
           + "var acceptsWindowClick = true\nvar loupeAcceptsKeyboardActions = false\n"
           + "var actions: [String] = []\nvar draggingPanel: ScreenshotOverlayPanel?\n"
           + "var isPickingColor = false\nvar acceptsCaptureInput = true\n"

@@ -1,0 +1,489 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
+
+import SwiftUI
+import UniformTypeIdentifiers
+
+final class ScreenshotAutomation: ObservableObject {
+    typealias Capture = ScreenshotSelectionController.Capture
+    static let shared = ScreenshotAutomation()
+    static let portableKey = DefaultsKey.screenshotAutomationPresets
+    private static let localKey = "screenshotAutomationLocal"
+    struct Local: Codable {
+        var corners: [String: UUID] = [:]
+        var regions: [UUID: ScreenshotTriggerRegion] = [:]
+        var external = false
+        var grants: [UUID: Data] = [:]
+    }
+
+    @Published var config: ScreenshotPresetConfiguration {
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(config), forKey: Self.portableKey)
+            changed()
+        }
+    }
+    @Published var local: Local {
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(local), forKey: Self.localKey)
+            changed()
+        }
+    }
+    @Published private(set) var latest: ScreenshotPresetTask?
+    @Published private(set) var portFailed = false
+    let triggers = ScreenshotTrigger()
+    private let cli = ScreenshotAutomationCLI()
+    private var panel: NSPanel?
+    private var running = false
+    private var active: UUID?
+    private var retryImage: Capture?
+    private var retryExpiry: DispatchWorkItem?
+    private var externalTask: UUID?
+    private var history: [ScreenshotPresetTask] = []
+    private var timeoutWork: DispatchWorkItem?
+    private var deadline = 0.0
+    private var files: [URL] = []
+    private var fileIndex = 0
+    private var resultPrefix: String { files.count > 1 ? "\(fileIndex + 1):" : "" }
+    @Published private(set) var lastRegion: ScreenshotTriggerRegion?
+    private var picker: NSOpenPanel?
+    private var alert: NSAlert?
+    private var captureWork: Task<Void, Never>?
+
+    private init() {
+        let defaults = UserDefaults.standard
+        config = Self.load()
+        local = defaults.data(forKey: Self.localKey).flatMap {
+            try? JSONDecoder().decode(Local.self, from: $0)
+        } ?? Local()
+    }
+
+    private static func load() -> ScreenshotPresetConfiguration {
+        UserDefaults.standard.data(forKey: portableKey).flatMap {
+            try? JSONDecoder().decode(ScreenshotPresetConfiguration.self, from: $0)
+        } ?? ScreenshotPresetConfiguration()
+    }
+
+    func sync() {
+        guard AppFeature.screenshot.isAvailable else { stop(); return }
+        let saved = Self.load()
+        if saved != config { config = saved }
+        running = true
+        refresh()
+    }
+
+    private func changed() {
+        clearRetry()
+        if active != nil { finish("cancelled") }
+        if running { refresh() }
+    }
+
+    private func refresh() {
+        portFailed = !cli.listen(local.external)
+        triggers.sync(self)
+    }
+
+    func stop() {
+        running = false
+        lastRegion = nil
+        clearRetry()
+        triggers.stop()
+        _ = cli.listen(false)
+        finish("cancelled")
+        history.removeAll()
+        latest = nil
+        panel?.close()
+        panel = nil
+    }
+
+    func showPresets() {
+        guard AppFeature.screenshot.isAvailable else { return }
+        sync()
+        if panel == nil {
+            let window = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 580, height: 580),
+                                 styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.title = ScreenshotAutomationStrings().presets
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: ScrollView { ScreenshotAutomationSettings().padding() })
+            window.center()
+            panel = window
+        }
+        NSApp.activate()
+        panel?.makeKeyAndOrderFront(nil)
+    }
+
+    func runDefault(capture: Capture) {
+        guard let plan = config.presets.first(where: { $0.valid && $0.workspace == nil }) else { showPresets(); return }
+        run(plan, capture: capture)
+    }
+
+    private struct Grant: Encodable {
+        let preset: ScreenshotPreset
+        let region: ScreenshotTriggerRegion?
+        let folder: String?
+        let subfolder: String?
+    }
+
+    /// Call for successful, fresh region selections only. Never retain the image.
+    func rememberRegion(_ rect: CGRect) {
+        guard running, AppFeature.screenshot.isAvailable else { return }
+        lastRegion = NSScreen.screens.first(where: { $0.frame.contains(rect) }).flatMap {
+            let region = ScreenshotTriggerRegion(screen: $0, rect: rect)
+            return region.valid ? region : nil
+        }
+    }
+
+    func ready(_ plan: ScreenshotPreset) -> Bool {
+        guard plan.valid else { return false }
+        if let key = plan.workspace { return ScreenshotWorkspaceAction(rawValue: key)?.available == true }
+        guard ["fixed", "last"].contains(plan.source) else { return true }
+        let region = plan.source == "last" ? lastRegion : local.regions[plan.id]
+        return region?.valid == true && region?.screen != nil
+    }
+
+    func grant(_ plan: ScreenshotPreset) -> Data? {
+        guard plan.permitsGrant, plan.source != "fixed" || ready(plan) else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        // Set encoding has no ordering guarantee. Encode a canonical destination list separately.
+        var copy = plan
+        copy.destinations = []
+        let grant = Grant(preset: copy, region: local.regions[plan.id],
+                          folder: plan.destinations.contains("save")
+                            ? UserDefaults.standard.string(forKey: DefaultsKey.screenshotSaveFolder) : nil,
+                          subfolder: plan.destinations.contains("save")
+                            ? UserDefaults.standard.string(forKey: DefaultsKey.screenshotSaveSubfolder) : nil)
+        guard var bytes = try? encoder.encode(grant) else { return nil }
+        bytes.append(Data(plan.destinations.sorted().joined(separator: ",").utf8))
+        return bytes
+    }
+
+    func authorized(_ plan: ScreenshotPreset) -> Bool {
+        guard let stored = local.grants[plan.id] else { return false }
+        return stored == grant(plan)
+    }
+
+    @discardableResult
+    func invoke(action: String) -> String {
+        let denied = #"{"state":"denied"}"#
+        guard running, AppFeature.screenshot.isAvailable, local.external,
+              let command = ScreenshotAutomationCommand(action) else { return denied }
+        func encode<T: Encodable>(_ value: T) -> String {
+            guard let data = try? JSONEncoder().encode(value) else { return denied }
+            return String(decoding: data, as: UTF8.self)
+        }
+        switch command {
+        case .list: return encode(config.presets.filter(authorized).map(\.id))
+        case .run(let id, let timeout):
+            guard let plan = config.preset(id), authorized(plan),
+                  run(plan, timeout: timeout, external: true), let latest else { return denied }
+            return encode(latest)
+        case .status(let id), .cancel(let id):
+            if command == .cancel(id), externalTask == id { finish("cancelled") }
+            guard let result = history.first(where: { $0.id == id })
+                    ?? (externalTask == id ? latest : nil),
+                  let plan = config.preset(result.preset), authorized(plan) else { return denied }
+            return encode(result)
+        }
+    }
+
+    var available: Bool {
+        running && AppFeature.screenshot.isAvailable && active == nil && ScreenshotTrigger.allowed
+    }
+
+    @discardableResult
+    func run(_ plan: ScreenshotPreset, capture: Capture? = nil, region: ScreenshotTriggerRegion? = nil,
+             timeout: Double = 120, external: Bool = false) -> Bool {
+        guard plan.valid, running, AppFeature.screenshot.isAvailable, active == nil,
+              !ScreenshotTrigger.locked,
+              !external || (local.external && authorized(plan) && capture == nil && region == nil),
+              capture != nil || region != nil || ready(plan),
+              capture != nil || ScreenshotTrigger.permits(workspace: plan.workspace) else { return false }
+        let target = region ?? (plan.source == "last" ? lastRegion : local.regions[plan.id])
+        clearRetry()
+        if let key = plan.workspace {
+            guard region == nil, capture == nil, let action = ScreenshotWorkspaceAction(rawValue: key),
+                  action.available else { return false }
+            let job = ScreenshotPresetTask(plan)
+            active = job.id
+            externalTask = external ? job.id : nil
+            latest = job
+            latest?.results = [key: "pending"]
+            action.perform()
+            if active == job.id { finish("success") }
+            return true
+        }
+        panel?.orderOut(nil)
+        let job = ScreenshotPresetTask(plan)
+        active = job.id
+        externalTask = external ? job.id : nil
+        latest = job
+        deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let expire = DispatchWorkItem { [weak self] in
+            if self?.active == job.id { self?.finish("timeout") }
+        }
+        timeoutWork = expire
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: expire)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (capture == nil ? plan.delay : 0)) { [weak self] in
+            guard let self, self.check(job.id, plan) else { return }
+            if let capture { self.deliver(capture, job.id, plan); return }
+            guard ScreenshotTrigger.allowed else { self.finish("denied"); return }
+            if plan.localInput && region == nil {
+                self.importInput(plan, id: job.id)
+            } else if region != nil || ["fixed", "last", "all"].contains(plan.source) {
+                guard Permissions.shared.screenRecording else {
+                    Permissions.shared.requestScreenRecording()
+                    self.finish("denied")
+                    return
+                }
+                self.captureWork = Task { @MainActor in
+                    guard let image = await ScreenshotTriggerRegion.capture(target, all: region == nil && plan.source == "all")
+                    else {
+                        if self.active == job.id { self.finish("failed") }
+                        return
+                    }
+                    guard self.check(job.id, plan) else { return }
+                    guard Permissions.shared.screenRecording else { self.finish("denied"); return }
+                    if let region { self.lastRegion = region }
+                    self.deliver(image, job.id, plan)
+                }
+            } else {
+                ScreenshotService.shared.requestPresetCapture(source: plan.source) { image in
+                    guard self.check(job.id, plan) else { return }
+                    guard let image else {
+                        self.finish(Permissions.shared.screenRecording ? "cancelled" : "denied")
+                        return
+                    }
+                    if plan.source == "region" { self.rememberRegion(image.anchorRect) }
+                    self.deliver(image, job.id, plan)
+                }
+            }
+        }
+        return true
+    }
+
+    private func check(_ id: UUID, _ plan: ScreenshotPreset) -> Bool {
+        guard active == id else { return false }
+        guard ProcessInfo.processInfo.systemUptime < deadline else { finish("timeout"); return false }
+        guard running, AppFeature.screenshot.isAvailable, !ScreenshotTrigger.locked,
+              externalTask == nil || (local.external && authorized(plan)) else { finish("denied"); return false }
+        return true
+    }
+
+    private func deliver(_ image: Capture, _ id: UUID, _ plan: ScreenshotPreset) {
+        guard check(id, plan) else { return }
+        if plan.confirm || plan.localInput {
+            let dialog = NSAlert()
+            dialog.messageText = resultPrefix + plan.name
+            dialog.informativeText = ScreenshotAutomationStrings().preview(plan)
+            let thumbnail = NSImageView(frame: CGRect(x: 0, y: 0, width: 300, height: 180))
+            thumbnail.image = NSImage(cgImage: image.image, size: .zero)
+            dialog.accessoryView = thumbnail
+            dialog.addButton(withTitle: ScreenshotAutomationStrings().run)
+            dialog.addButton(withTitle: FeatureStrings.screenshot(L10n.shared.language).cancel)
+            alert = dialog
+            NSApp.activate()
+            let response = dialog.runModal()
+            guard check(id, plan) else { return }
+            alert = nil
+            guard response == .alertFirstButtonReturn else { finish("cancelled"); return }
+        }
+        // OCR can finish much later. Record the synchronous batch first so
+        // a timeout during recognition preserves the output already delivered.
+        let first = plan.destinations.subtracting(["ocr"])
+        output(image, id, plan, keys: first.isEmpty ? ["ocr"] : first)
+    }
+
+    private func output(_ image: Capture, _ id: UUID, _ plan: ScreenshotPreset, keys: Set<String>) {
+        ScreenshotService.shared.performOutputs(image, destinations: keys,
+            isCurrent: { [weak self] in
+                guard let self else { return false }
+                return self.active == id && ProcessInfo.processInfo.systemUptime < self.deadline
+            }) { results in
+            guard self.active == id else { return }
+            for key in keys {
+                self.latest?.results[self.resultPrefix + key] = results[key] == true ? "success" : "failed"
+            }
+            guard self.check(id, plan) else { return }
+            if self.latest?.results[self.resultPrefix + "ocr"] == "pending" {
+                self.output(image, id, plan, keys: ["ocr"])
+                return
+            }
+            if self.files.count > 1 {
+                self.advanceFile(id, plan)
+                return
+            }
+            let failed = self.latest?.results.values.contains("failed") == true
+            if failed && self.externalTask == nil {
+                self.retryImage = image
+                let expiry = DispatchWorkItem { [weak self] in self?.clearRetry() }
+                self.retryExpiry = expiry
+                DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: expiry)
+            }
+            self.finish(failed ? "failed" : "success")
+        }
+    }
+
+    private func clearRetry() {
+        retryExpiry?.cancel()
+        retryExpiry = nil
+        if retryImage != nil {
+            retryImage = nil
+            objectWillChange.send()
+        }
+    }
+
+    var canRetry: Bool { retryImage != nil }
+
+    func retry() {
+        guard let image = retryImage, let latest, var plan = config.preset(latest.preset),
+              available else { return }
+        plan.destinations = latest.failedDestinations
+        plan.confirm = true
+        run(plan, capture: image)
+    }
+
+    private func importInput(_ plan: ScreenshotPreset, id: UUID) {
+        let strings = ScreenshotAutomationStrings()
+        let dialog = NSAlert()
+        dialog.messageText = plan.name
+        dialog.informativeText = strings.preview(plan)
+        dialog.addButton(withTitle: strings.run)
+        dialog.addButton(withTitle: strings.shot.cancel)
+        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 320, height: 60))
+        field.isAutomaticTextCompletionEnabled = false
+        if ["text", "html"].contains(plan.source) { dialog.accessoryView = field }
+        NSApp.activate()
+        if plan.source == "file" {
+            let open = NSOpenPanel()
+            open.allowedContentTypes = [.image]
+            open.allowsMultipleSelection = plan.allowsMultipleFiles
+            open.canChooseDirectories = false
+            open.canChooseFiles = true
+            picker = open
+            open.begin { [weak self] response in
+                guard let self, self.check(id, plan) else { return }
+                self.picker = nil
+                guard response == .OK, !open.urls.isEmpty else { self.finish("cancelled"); return }
+                let urls = open.urls
+                guard urls.count == 1 || plan.allowsMultipleFiles,
+                      urls.allSatisfy({ $0.isFileURL && $0.host?.isEmpty != false }) else {
+                    self.finish("denied")
+                    return
+                }
+                self.files = urls
+                self.latest?.beginBatch(count: urls.count)
+                self.readFile(id, plan)
+            }
+            return
+        }
+        alert = dialog
+        let response = dialog.runModal()
+        guard check(id, plan) else { return }
+        alert = nil
+        guard response == .alertFirstButtonReturn else { finish("cancelled"); return }
+        var text = field.stringValue
+        if plan.source == "clipboard" {
+            let board = NSPasteboard.general
+            let count = board.changeCount
+            guard let types = board.types, ScreenshotPinInput.permits(types.map(\.rawValue)),
+                  let items = board.pasteboardItems, items.count == 1, let item = items.first,
+                  ScreenshotPinInput.permits(item.types.map(\.rawValue)),
+                  !item.types.contains(.fileURL), board.changeCount == count else { finish("denied"); return }
+            if let type = item.types.first(where: { [.png, .tiff, .init("public.jpeg"), .init("public.heic")].contains($0) }),
+               let data = item.data(forType: type), board.changeCount == count {
+                decode(ScreenshotImageImport(data: data), id: id, plan: plan)
+                return
+            }
+            text = item.string(forType: .string) ?? ""
+            guard board.changeCount == count else { finish("denied"); return }
+        }
+        guard text.utf8.count <= 20000 else { finish("failed"); return }
+        if plan.source == "html" { text = ScreenshotPinInput.sanitized(text).text }
+        guard !text.isEmpty else { finish("failed"); return }
+        let body = NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 18), .foregroundColor: NSColor.black
+        ])
+        let bounds = body.boundingRect(with: CGSize(width: 720, height: CGFloat.greatestFiniteMagnitude),
+                                      options: [.usesLineFragmentOrigin, .usesFontLeading]).integral
+        guard bounds.height < 6000 else { finish("failed"); return }
+        let image = NSImage(size: CGSize(width: bounds.width + 36, height: bounds.height + 36),
+                            flipped: false) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            body.draw(in: rect.insetBy(dx: 18, dy: 18))
+            return true
+        }
+        guard let capture = ScreenshotService.imageCapture(from: image) else { finish("failed"); return }
+        deliver(capture, id, plan)
+    }
+
+    private func readFile(_ id: UUID, _ plan: ScreenshotPreset) {
+        guard check(id, plan) else { return }
+        let url = files[fileIndex]
+        captureWork = Task { @MainActor in
+            guard check(id, plan) else { return }
+            let result = await Task.detached(priority: .userInitiated) { () -> (image: CGImage, scale: CGFloat)? in
+                guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey]),
+                      values.isRegularFile == true, values.volumeIsLocal == true,
+                      let input = ScreenshotImageImport(url: url) else { return nil }
+                return input.decode()
+            }.value
+            guard check(id, plan) else { return }
+            guard let result else {
+                for key in plan.destinations { latest?.results[resultPrefix + key] = "failed" }
+                advanceFile(id, plan)
+                return
+            }
+            deliver(.init(image: result.image, scale: result.scale, anchorRect: .zero), id, plan)
+        }
+    }
+
+    private func advanceFile(_ id: UUID, _ plan: ScreenshotPreset) {
+        guard check(id, plan) else { return }
+        fileIndex += 1
+        if fileIndex < files.count {
+            readFile(id, plan)
+        } else {
+            finish(latest?.results.values.contains("failed") == true ? "failed" : "success")
+        }
+    }
+
+    private func decode(_ input: ScreenshotImageImport?, id: UUID, plan: ScreenshotPreset) {
+        guard let input else { finish("failed"); return }
+        captureWork = Task { @MainActor in
+            let result = await Task.detached(priority: .userInitiated) { input.decode() }.value
+            guard check(id, plan) else { return }
+            guard let result else { finish("failed"); return }
+            deliver(.init(image: result.image, scale: result.scale, anchorRect: .zero), id, plan)
+        }
+    }
+
+    func cancel() { finish("cancelled") }
+
+    private func finish(_ reason: String) {
+        guard active != nil else { return }
+        active = nil
+        files.removeAll()
+        fileIndex = 0
+        if ["cancelled", "timeout", "denied"].contains(reason) {
+            ScreenshotService.shared.cancelPresetWork()
+        }
+        picker?.cancel(nil)
+        picker = nil
+        timeoutWork?.cancel()
+        timeoutWork = nil
+        captureWork?.cancel()
+        captureWork = nil
+        if let alert {
+            if NSApp.modalWindow === alert.window { NSApp.abortModal() }
+            alert.window.orderOut(nil)
+            self.alert = nil
+        }
+        latest?.finish(reason)
+        if externalTask != nil, let latest {
+            history.insert(latest, at: 0)
+            history = Array(history.prefix(64))
+        }
+        externalTask = nil
+    }
+}

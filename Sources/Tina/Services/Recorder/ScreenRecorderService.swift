@@ -930,9 +930,17 @@ final class ScreenRecorderService: ObservableObject {
                   self.pendingStartIsAuthorized(generation) else { return }
             // Recording is exempt from the screenshot visibility preference,
             // so editors and pins stay out of the stream either way.
+            let whiteboard = ScreenshotWhiteboard.shared
+            let ink = region.flatMap { target in
+                target.windowID == nil ? whiteboard.requestRecordingInk(for: target.displayID) : nil
+            }
+            guard self.session === session, !self.isFinishing,
+                  self.pendingStartIsAuthorized(generation) else { return }
             var chrome = Set(ScreenshotService.shared
                 .protectedWindowIDsForCapture(honoursVisibilityPreference: false)
                 .map(Int.init))
+            if let ink { chrome.remove(Int(ink)) }
+            chrome.formUnion(whiteboard.recordingExclusions(consent: ink).map(Int.init))
             chrome.formUnion(indicator.excludedWindowNumbers)
             if let overlay = self.keyOverlay {
                 chrome.formUnion(overlay.excludedWindowNumbers)

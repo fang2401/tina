@@ -18,6 +18,8 @@ struct ScreenshotEditorView: View {
     @State private var drag = ScreenshotSupport.EditorDrag()
     @State private var dragCanvasArea: CGSize?
     @State private var appeared = false
+    @State private var warned = false
+    @State private var showWarning = false
     @State private var backdropPopoverShown = false
     @State private var watermarkPopoverShown = false
     @State private var hoveredTool: ScreenshotSupport.Tool?
@@ -61,9 +63,10 @@ struct ScreenshotEditorView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { railColumnHeight = $0 }
                     .padding(.leading, 10)
                     canvasArea
-                }
+                }.disabled(model.outputBlocked)
                 .padding(.top, 6)
                 bottomRow
+                    .disabled(model.outputBlocked)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
                     .padding(.horizontal, 12)
                     .padding(.top, 6)
@@ -80,6 +83,13 @@ struct ScreenshotEditorView: View {
         .onChange(of: model.expansionDraft) { _, draft in
             if draft == nil, !model.expansionRejected { expansionDragZoom = nil }
         }
+        .onChange(of: model.hasMasks) { _, masked in
+            if masked && !warned { warned = true; showWarning = true }
+        }
+        .alert(ScreenshotAnnotationStrings.current.warning, isPresented: $showWarning) {
+            Button(recentCapturesTitle) { RecentCaptureService.shared.showHistoryWindow() }
+            Button(strings.done, role: .cancel) {}
+        }
         .onAppear { keyboard.start() }
         .onDisappear { keyboard.stop() }
         .sheet(item: $sharedRecord) { record in
@@ -93,10 +103,12 @@ struct ScreenshotEditorView: View {
     /// actions on the right, the trash for a capture not worth keeping.
     private var topBand: some View {
         ZStack {
-            BrandMark(width: 40, tint: Color(white: 0.92))
+
             HStack {
                 Spacer()
-                actionCluster
+                ScreenshotAnnotationControls(model: model, controller: controller, strings: strings,
+                                             commit: commitEditingTextIfNeeded)
+                if !model.outputBlocked { actionCluster }
             }
         }
         .frame(height: 38)
@@ -363,7 +375,7 @@ struct ScreenshotEditorView: View {
         }
         cg.saveGState()
         enterImageSpace()
-        ScreenshotRenderer.drawAnnotations(model.annotations,
+        ScreenshotRenderer.drawAnnotations(model.visibleMarks,
                                            in: cg,
                                            blurSources: model.blurSources,
                                            imageSize: model.imageSize,
@@ -495,7 +507,7 @@ struct ScreenshotEditorView: View {
                 imageSize: model.imageSize,
                 sideLength: 14,
                 centredOnPixel: false)
-            if let sample = model.baseImage.cropping(to: sourceRect) {
+            if let sample = model.exportImage(withBackdrop: false, native: true)?.image.cropping(to: sourceRect) {
                 let size = Self.cropLoupeSize
                 let crossX = min(max((point.x - sourceRect.minX) / sourceRect.width * size, 0.5),
                                  size - 0.5)
@@ -1183,7 +1195,7 @@ struct ScreenshotEditorView: View {
             }
             if showsColorControls {
                 HStack(spacing: 4) {
-                    ForEach(ScreenshotSupport.ColorID.allCases, id: \.self) { colorID in
+                    ForEach(model.palette.colors.compactMap(ScreenshotSupport.ColorID.init(rawValue:)), id: \.self) { colorID in
                         colorDot(colorID)
                     }
                 }
@@ -1328,6 +1340,7 @@ struct ScreenshotEditorView: View {
             .scaleEffect(selected ? 1.05 : 1)
         }
         .buttonStyle(.borderless)
+        .onHover { model.hoverColor = $0 }
         .accessibilityLabel(strings.colorLabel)
     }
 
@@ -1353,6 +1366,7 @@ struct ScreenshotEditorView: View {
         }
         .buttonStyle(.borderless)
         .screenshotSafeHelp(strings.strokeLabel)
+        .onHover { model.hoverStroke = $0 }
         .accessibilityLabel(strings.strokeLabel)
     }
 

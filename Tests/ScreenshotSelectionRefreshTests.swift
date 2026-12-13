@@ -42,6 +42,9 @@ enum ScreenshotSelectionRefreshContract {
         let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
     }
     @MainActor final class View {
+        enum DefaultsKey { static let precisionAX = "test.precisionAX" }
+        var probePoint: CGPoint?
+        func probeElement(at point: CGPoint) { probePoint = point }
         final class Host {
             var isHidden = false
             var frame = CGRect.zero
@@ -104,7 +107,8 @@ enum ScreenshotSelectionRefreshContract {
         }
         static var requests = [Request]()
         static func captureAllDisplays(
-            includePointer: Bool, hideTinaWindows: Bool, protectedWindowIDs: Set<CGWindowID>
+            includePointer: Bool, hideTinaWindows: Bool, protectedWindowIDs: Set<CGWindowID>,
+            displayP3: Bool
         ) async -> [CGDirectDisplayID: CGImage] {
             let excluded = ScreenshotCapturePolicy.excludedWindowIDs(
                 hideTinaWindows: hideTinaWindows, ownWindowIDs: [11, 12, 13],
@@ -146,10 +150,14 @@ enum ScreenshotSelectionRefreshContract {
         typealias RecorderSupport = ScreenshotSelectionRefreshContract.RecorderSupport
         typealias QuickToolsSupport = ScreenshotSelectionRefreshContract.QuickToolsSupport
         enum Mode { case image, geometry, color }
+        enum ScreenshotPrecisionCapture {
+            static func owner(_ id: CGWindowID) -> pid_t? { getpid() + 1 }
+        }
         struct Capture {
             let image: CGImage
             let scale: CGFloat
             let anchorRect: CGRect
+            var refreshOrigin: ScreenshotRefreshOrigin? = nil
         }
         enum Outcome {
             case captured(Capture), region(RecorderSupport.Region), scrollingRegion(
@@ -172,6 +180,11 @@ enum ScreenshotSelectionRefreshContract {
         var includePointer: Bool
         var hideTinaWindows: Bool
         var sourceRefreshPending = false
+        var pending = false
+        var displayP3 = false
+        var draft: CGRect?
+        func resetDraft() { draft = nil }
+        func cancel() { finish(.cancelled) }
         var sourceGeneration = 0, finished = false, scrollingCaptureEnabled = false,
             loupeEnabled = false, selectionInProgress = false
         var panels: [ScreenshotOverlayPanel]
@@ -256,6 +269,24 @@ enum ScreenshotSelectionRefreshContract {
         ScreenshotCaptureEngine.requests = []
         let previousRegion = Chooser.lastRegion
         defer { Chooser.lastRegion = previousRegion }
+        let source = Chooser(.screenshot)
+        let area = CGRect(x: 5, y: 10, width: 20, height: 30)
+        source.confirmRegion(area, on: source.panels[1])
+        if case .captured(let capture)? = source.outcome {
+            expect(capture.refreshOrigin == .region(displayID: 2, pixelRect: area, scale: 1),
+                   "refresh uses display-local, top-left pixels on a secondary screen")
+        } else { expect(false, "frozen crop carries its source") }
+        let editing = Chooser(.screenshot)
+        editing.draft = CGRect(x: 1, y: 2, width: 3, height: 4)
+        editing.select(.text)
+        expect(editing.draft == nil, "switching tools discards the unconfirmed screenshot")
+        let submitting = Chooser(.screenshot)
+        submitting.markCapturePending()
+        expect(!submitting.acceptsCaptureInput, "a pending capture rejects duplicate input")
+        submitting.select(.text)
+        if case .cancelled = submitting.outcome {
+            expect(submitting.finished, "changing tools cancels an in-flight confirmation")
+        } else { expect(false, "a pending screenshot cannot be delivered to a different tool") }
         let scrollTool = Chooser(.scrolling)
         expect(scrollTool.activeMode == .geometry && !scrollTool.freeze
                && scrollTool.scrollingCaptureEnabled && scrollTool.acceptsWindowClick,
@@ -552,6 +583,8 @@ enum ScreenshotSelectionRefreshContract {
             window.confirmWindow(11, frame: CGRect(x: 0, y: 0, width: 50, height: 50), on: window.panels[0])
             await drain()
             if case .captured(let capture)? = window.outcome {
+                expect(capture.refreshOrigin == .window(id: 11, owner: getpid() + 1, scale: reported ?? 1),
+                       "refresh keeps the isolated window identity and actual scale")
                 expect(capture.scale == (reported ?? window.panels[0].pixelScale),
                        "a window capture records the scale the engine captured it at")
             } else {
@@ -683,4 +716,24 @@ enum ScreenshotSelectionRefreshContract {
             "a previous tool's delayed live loupe cannot replace the current source")
 
     }
+}
+
+func screenshotRefreshOriginTests(_ suite: TestSuite) {
+    let pid = getpid() + 1
+    let origin = ScreenshotRefreshOrigin.window(id: 31, owner: pid, scale: 2, composited: true)
+    suite.expect(ScreenshotRefreshOrigin.verifiedWindow(31, before: pid, after: pid, scale: 2, composited: true) == origin,
+                 "a stable external window keeps its capture mode")
+    for after in [nil, pid + 1] {
+        suite.expect(ScreenshotRefreshOrigin.verifiedWindow(31, before: pid, after: after, scale: 2) == nil,
+                     "a closed or reassigned window cannot refresh")
+    }
+    suite.expect(ScreenshotRefreshOrigin.verifiedWindow(31, before: getpid(), after: getpid(), scale: 2) == nil,
+                 "a Tina window cannot recursively refresh")
+    let size = CGSize(width: 200, height: 100)
+    suite.expect(origin.forOutput(source: size, output: size, flattened: false) == origin,
+                 "an unmodified pin keeps the source")
+    suite.expect(origin.forOutput(source: size, output: size, flattened: true) == nil,
+                 "a flattened mask cannot refresh without its review layer")
+    suite.expect(origin.forOutput(source: size, output: CGSize(width: 100, height: 50), flattened: false) == nil,
+                 "resized pixels cannot reuse the native source")
 }

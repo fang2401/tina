@@ -651,6 +651,17 @@ if (( TEST )); then
         Sources/Tina/Services/QuickTools/MicMuteSupport.swift
         Sources/Tina/Services/QuickTools/QuickTogglesSupport.swift
         Sources/Tina/Services/QuickTools/ScreenshotCapturePolicy.swift
+        Sources/Tina/Services/QuickTools/ScreenshotPinInput.swift
+        Sources/Tina/Services/QuickTools/ScreenshotPinColor.swift
+        Sources/Tina/Services/QuickTools/BarcodeDetector.swift
+        Sources/Tina/Services/QuickTools/ScreenshotPinWorkspace.swift
+        Sources/Tina/Services/QuickTools/ScreenshotWhiteboardSupport.swift
+        Sources/Tina/Services/QuickTools/ScreenshotAnnotationPolicy.swift
+        Sources/Tina/Services/QuickTools/ScreenshotRegionGeometry.swift
+        Sources/Tina/Services/QuickTools/ScreenshotRefreshOrigin.swift
+        Sources/Tina/Services/QuickTools/ScreenshotWorkspaceEntry.swift
+        Sources/Tina/Services/QuickTools/ScreenshotPreset.swift
+        Sources/Tina/Services/QuickTools/ScreenshotWorkspaceExportCodec.swift
         Sources/Tina/Services/QuickTools/ScreenshotSupport.swift
         Sources/Tina/Services/QuickTools/ScreenshotCanvasSupport.swift
         Sources/Tina/Services/QuickTools/ScreenshotImageImport.swift

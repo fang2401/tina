@@ -54,14 +54,78 @@ enum ScreenshotRenderer {
                                 annotationShadowsEnabled: Bool,
                                 skippingText editingID: UUID? = nil,
                                 spotlightDimStrength: CGFloat = 0.5) {
+        // Keep paint order (including the spotlight's dim), but never let
+        // later content or a sampling pass uncover a solid mask.
+        let solids = annotations.filter { $0.tool == .redact }
+        let bubbles = annotations.filter { $0.tool == .rect && $0.style.magnification > 1 }
+        var maskedSources = BlurSources.none
         blurSources.eraseCache?.beginPass(image: blurSources.image, textRuns: blurSources.textRuns)
         blurSources.imageLayerCache?.beginPass(base: blurSources.image)
         var precedingImages: [ScreenshotSupport.Annotation] = []
         let bounds = CGRect(origin: .zero, size: imageSize)
+        func excludeSolids() {
+            for solid in solids {
+                let cover = solid.rect.integral.intersection(bounds)
+                guard !cover.isEmpty else { continue }
+                context.addRect(bounds)
+                context.addRect(cover)
+                context.clip(using: .evenOdd)
+            }
+        }
         let topSpotlight = annotations.lastIndex { litRegion($0, within: bounds) != nil }
         for (index, annotation) in annotations.enumerated() {
+            context.saveGState()
+            defer { context.restoreGState() }
+            let style = annotation.style
+            let rect = annotation.rect
+            let width = annotation.stroke.width * scale
+            if annotation.tool != .redact && annotation.tool != .spotlight {
+                excludeSolids()
+            }
+            if !annotation.protectsPixels {
+                context.setAlpha(style.opacity)
+                if [.rect, .ellipse, .text, .highlight, .sticker].contains(annotation.tool) {
+                    context.translateBy(x: rect.midX, y: rect.midY)
+                    context.rotate(by: style.rotation * .pi / 180)
+                    context.translateBy(x: -rect.midX, y: -rect.midY)
+                }
+                for hole in annotation.erased {
+                    context.addRect(bounds)
+                    context.addRect(hole)
+                    context.clip(using: .evenOdd)
+                }
+                switch style.pattern {
+                case .solid: break
+                case .dashed: context.setLineDash(phase: 0, lengths: [4 * width, 2 * width])
+                case .dotted: context.setLineDash(phase: 0, lengths: [0.1 * width, 2 * width])
+                }
+            }
+            if [.highlight, .pixelate].contains(annotation.tool) {
+                if style.shape == .oval {
+                    context.addEllipse(in: rect)
+                    context.clip()
+                } else if style.shape == .brush, annotation.points.count > 1 {
+                    context.addLines(between: annotation.points)
+                    context.setLineWidth(width * 5)
+                    context.setLineCap(.round)
+                    context.setLineJoin(.round)
+                    context.replacePathWithStrokedPath()
+                    context.clip()
+                }
+            }
             switch annotation.tool {
             case .pixelate:
+                // Mask the whole stack below this filter, including pasted
+                // images, before a blur or repair reads across a mask edge.
+                if !solids.isEmpty {
+                    if maskedSources.image == nil, let image = blurSources.image {
+                        maskedSources.image = sampledImage(image, marks: precedingImages + solids,
+                                                           sources: .none, scale: scale)
+                        maskedSources.textRuns = blurSources.textRuns.map { $0 + precedingImages.map(\.rect) }
+                    }
+                    drawMaskedArea(annotation, in: context, sources: &maskedSources, imageSize: imageSize)
+                    break
+                }
                 // Every style paints what lies below the area, pasted images
                 // included, and only images its paint reads change what that is.
                 let images = ImageLayerCache.images(below: annotation, among: precedingImages,
@@ -81,7 +145,8 @@ enum ScreenshotRenderer {
                 }
             case .redact:
                 context.setFillColor(color(annotation.color))
-                context.fill(annotation.rect)
+                context.setShouldAntialias(false)
+                context.fill(annotation.rect.integral)
             case .highlight:
                 context.saveGState()
                 context.setBlendMode(.multiply)
@@ -91,7 +156,9 @@ enum ScreenshotRenderer {
             case .rect:
                 strokeShape(in: context, annotation: annotation, scale: scale,
                             shadowsEnabled: annotationShadowsEnabled) {
-                    context.stroke(annotation.rect)
+                    let radius = style.rounded ? min(rect.width, rect.height) / 4 : 0
+                    context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+                    context.strokePath()
                 }
             case .ellipse:
                 strokeShape(in: context, annotation: annotation, scale: scale,
@@ -104,6 +171,11 @@ enum ScreenshotRenderer {
             case .arrow:
                 drawArrow(annotation, in: context, scale: scale,
                           shadowsEnabled: annotationShadowsEnabled)
+                if style.doubleArrow {
+                    var reverse = annotation
+                    reverse.points.reverse()
+                    drawArrow(reverse, in: context, scale: scale, shadowsEnabled: false)
+                }
             case .freehand:
                 drawFreehand(annotation, in: context, scale: scale,
                              shadowsEnabled: annotationShadowsEnabled)
@@ -121,6 +193,7 @@ enum ScreenshotRenderer {
             case .image:
                 ScreenshotImageLayerRendering.draw(annotation, in: context)
                 precedingImages.append(annotation)
+                maskedSources = .none
             case .spotlight:
                 if index == topSpotlight {
                     drawSpotlight(annotations, dimStrength: spotlightDimStrength,
@@ -130,6 +203,46 @@ enum ScreenshotRenderer {
                 break
             }
         }
+        guard !bubbles.isEmpty, let image = blurSources.image,
+              let sample = sampledImage(image, marks: annotations.filter { $0.protectsPixels || $0.tool == .image },
+                                        sources: blurSources, scale: scale) else { return }
+        for bubble in bubbles {
+            let source = bubble.rect.integral.intersection(bounds)
+            guard !source.isEmpty, let detail = sample.cropping(to: source) else { continue }
+            let style = bubble.style
+            let target = CGRect(x: source.midX + style.bubbleOffset.x - source.width * style.magnification / 2,
+                                y: source.midY + style.bubbleOffset.y - source.height * style.magnification / 2,
+                                width: source.width * style.magnification, height: source.height * style.magnification)
+            context.saveGState()
+            excludeSolids()
+            context.setStrokeColor(color(bubble.color))
+            context.setLineWidth(bubble.stroke.width * scale)
+            if style.connector {
+                context.move(to: CGPoint(x: source.midX, y: source.midY))
+                context.addLine(to: CGPoint(x: target.midX, y: target.midY))
+                context.strokePath()
+            }
+            context.translateBy(x: 0, y: target.midY * 2)
+            context.scaleBy(x: 1, y: -1)
+            context.setBlendMode(.copy)
+            context.draw(detail, in: target)
+            context.stroke(target)
+            context.restoreGState()
+        }
+    }
+
+    private static func sampledImage(_ image: CGImage, marks: [ScreenshotSupport.Annotation],
+                                     sources: BlurSources, scale: CGFloat) -> CGImage? {
+        guard let context = CGContext(data: nil, width: image.width, height: image.height,
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let size = CGSize(width: image.width, height: image.height)
+        context.draw(image, in: CGRect(origin: .zero, size: size))
+        context.translateBy(x: 0, y: size.height)
+        context.scaleBy(x: 1, y: -1)
+        drawAnnotations(marks, in: context, blurSources: sources, imageSize: size,
+                        scale: scale, annotationShadowsEnabled: false)
+        return context.makeImage()
     }
 
     /// The part of a spotlight region on the image, or nil when it lights
@@ -189,8 +302,6 @@ enum ScreenshotRenderer {
                                  scale: CGFloat,
                                  shadowsEnabled: Bool) {
         guard annotation.points.count >= 2 else { return }
-        let start = annotation.points[0]
-        let end = annotation.points[1]
         let width = annotation.stroke.width * scale
         context.saveGState()
         applyShadow(context, scale: scale, enabled: shadowsEnabled)
@@ -198,8 +309,7 @@ enum ScreenshotRenderer {
         context.setLineWidth(width)
         context.setLineCap(.round)
         context.beginPath()
-        context.move(to: start)
-        context.addLine(to: end)
+        context.addLines(between: annotation.points)
         context.strokePath()
         context.restoreGState()
     }
@@ -278,6 +388,12 @@ enum ScreenshotRenderer {
             .font: font,
             .foregroundColor: nsColor(annotation.color),
         ]
+        let accent = nsColor(.sanitized(annotation.style.outlineColor))
+        if annotation.style.textBackground { attributes[.backgroundColor] = accent }
+        if annotation.style.outline > 0 {
+            attributes[.strokeColor] = accent
+            attributes[.strokeWidth] = -annotation.style.outline
+        }
         if shadowsEnabled {
             let shadow = NSShadow()
             shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
@@ -373,6 +489,25 @@ enum ScreenshotRenderer {
         static let none = BlurSources()
     }
 
+    private static func drawMaskedArea(_ annotation: ScreenshotSupport.Annotation,
+                                       in context: CGContext,
+                                       sources: inout BlurSources,
+                                       imageSize: CGSize) {
+        let level = annotation.blurLevel
+        let reference = annotation.renderReferenceSize
+        var samples = sources
+        if let image = sources.image {
+            if annotation.blurStyle == .pixelate, reference != nil || samples.mosaics[level] == nil {
+                samples.mosaics[level] = pixelatedImage(from: image, level: level, referenceSize: reference)
+            } else if annotation.blurStyle == .blur, reference != nil || samples.softBlurs[level] == nil {
+                samples.softBlurs[level] = softBlurredImage(from: image, level: level, referenceSize: reference)
+            }
+            // Only canvas-sized samples can be reused by level alone.
+            if reference == nil { sources = samples }
+        }
+        drawBlurArea(annotation, in: context, sources: samples, imageSize: imageSize)
+    }
+
     private static func drawBlurArea(_ annotation: ScreenshotSupport.Annotation,
                                      in context: CGContext,
                                      sources: BlurSources,
@@ -388,15 +523,27 @@ enum ScreenshotRenderer {
         switch annotation.blurStyle {
         case .pixelate:
             // Nearest-neighbor keeps the mosaic's blocks sharp.
-            guard let mosaic = sources.mosaics[annotation.blurLevel] else { return }
+            guard let mosaic = sources.mosaics[annotation.blurLevel] else {
+                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                context.fill(rect)
+                return
+            }
             drawSample(mosaic, in: context, imageSize: imageSize,
                        clippedTo: runs.map { $0.intersection(rect) }, interpolation: .none)
         case .blur:
-            guard let blurred = sources.softBlurs[annotation.blurLevel] else { return }
+            guard let blurred = sources.softBlurs[annotation.blurLevel] else {
+                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                context.fill(rect)
+                return
+            }
             drawSample(blurred, in: context, imageSize: imageSize,
                        clippedTo: runs.map { $0.intersection(rect) }, interpolation: .high)
         case .erase:
-            guard let image = sources.image else { return }
+            guard let image = sources.image else {
+                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                context.fill(rect)
+                return
+            }
             // Fills are made in the image's own pixels and drawn back on the canvas.
             let origin = sources.imageOrigin
             let local = { (canvas: CGRect) in canvas.offsetBy(dx: -origin.x, dy: -origin.y) }

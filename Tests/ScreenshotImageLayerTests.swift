@@ -17,6 +17,7 @@ enum ScreenshotImageLayerTests {
                      .elementsEqual([.crop, .arrow]), "stored internal content id cannot become a tool")
         imagePixels(suite)
         blurLayers(suite)
+        solidCoverSampling(suite)
         textRunsAfterSampling(suite)
         sampleReuse(suite)
         sampleBounds(suite)
@@ -215,6 +216,48 @@ enum ScreenshotImageLayerTests {
             let edge = ScreenshotCanvasSupportTests.pixel(uncovered, x: 73, y: 40)
             suite.expect(Int(exposed[0]) > Int(exposed[1]) + 100 && edge[0] > 40 && edge[1] > 40,
                          "moving the lower image makes blur sample the exposed red base: \(exposed), \(edge)")
+        }
+    }
+
+    private static func solidCoverSampling(_ suite: TestSuite) {
+        let white = NSColor(deviceRed: 1, green: 1, blue: 1, alpha: 1)
+        let base = solid(white, width: 160, height: 80)
+        suite.expect(ScreenshotCanvasSupportTests.pixel(base, x: 57, y: 40) == [255, 255, 255, 255],
+                     "the unmasked side of the mosaic starts as opaque device white")
+        let rect = CGRect(x: 20, y: 20, width: 40, height: 40)
+        let pasted = layer(NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1), rect)
+        var cover = ScreenshotSupport.Annotation(tool: .redact, rect: rect, color: .black)
+        cover.style.opacity = 0.1
+        var lens = ScreenshotSupport.Annotation(tool: .rect, rect: rect)
+        lens.style.magnification = 2
+        lens.style.bubbleOffset = CGPoint(x: 75, y: 0)
+        lens.style.connector = false
+        let cache = ScreenshotRenderer.ImageLayerCache()
+        guard let plain = renderLayers(base, [pasted, lens], cache: cache),
+              let masked = renderLayers(base, [cover, pasted, lens], cache: cache) else {
+            suite.expect(false, "a magnified image exports with and without a solid cover")
+            return
+        }
+        let detail = ScreenshotCanvasSupportTests.pixel(plain, x: 115, y: 40)
+        let covered = ScreenshotCanvasSupportTests.pixel(masked, x: 40, y: 40)
+        suite.expect(detail[0] > 240 && detail[1] < 10, "the lens enlarges the pasted image")
+        suite.expect(covered[0] < 40 && covered[3] == 255
+                     && ScreenshotCanvasSupportTests.pixel(masked, x: 115, y: 40) == covered,
+                     "a later image cannot expose solid-covered pixels directly or in a lens")
+
+        // One mosaic block straddles the cover's edge. A raw image layered
+        // over a pre-covered base would bleed red into the white half.
+        cover.rect.size.width = 35
+        let secret = layer(NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1), cover.rect)
+        let mosaic = ScreenshotSupport.Annotation(tool: .pixelate, rect: rect)
+        guard let result = renderLayers(base, [secret, mosaic, cover, lens], cache: cache) else {
+            suite.expect(false, "a mosaic beside a solid cover exports")
+            return
+        }
+        for x in [57, 150] {
+            let edge = ScreenshotCanvasSupportTests.pixel(result, x: x, y: 40)
+            suite.expect(abs(Int(edge[0]) - Int(edge[1])) < 10 && (60...200).contains(edge[0]),
+                         "the mosaic samples the solid cover before blending at \(x): \(edge)")
         }
     }
 

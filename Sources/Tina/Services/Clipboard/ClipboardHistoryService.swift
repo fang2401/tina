@@ -883,6 +883,27 @@ final class ClipboardHistoryService: ObservableObject {
         }
     }
 
+    @MainActor
+    func pinEntry(_ entry: ClipboardHistoryEntry) {
+        guard AppFeature.clipboardHistory.isAvailable, AppFeature.screenshot.isAvailable else { return }
+        hideHistoryWindow()
+        (NSApp.delegate as? AppDelegate)?.closePopover()
+        let receive: ScreenshotPinImport.Receiver = { input in
+            guard AppFeature.clipboardHistory.isAvailable else { return }
+            ScreenshotWorkspaceAction.pin(input)
+        }
+        switch entry.kind {
+        case .text: ScreenshotPinImport.shared.read(text: entry.text, receive: receive)
+        case .files:
+            ScreenshotPinImport.shared.read(urls: entry.filePaths.map { URL(fileURLWithPath: $0) }, receive: receive)
+        case .image:
+            guard let directory = ClipboardImageStore.directory,
+                  let image = ClipboardHistoryImageSupport.editorImage(for: entry, directory: directory),
+                  let capture = ScreenshotService.imageCapture(from: image) else { NSSound.beep(); return }
+            receive(.init(image: capture.image, scale: capture.scale))
+        }
+    }
+
     func editImage(_ entry: ClipboardHistoryEntry) {
         if let url = ClipboardHistoryImageSupport.copiedImageFileURL(entry) {
             guard AppFeature.screenshot.isAvailable else { return }

@@ -3,6 +3,10 @@
 
 import AppKit
 
+if CommandLine.arguments.dropFirst().first == "--screenshot" {
+    ScreenshotAutomationCLI.run(Array(CommandLine.arguments.dropFirst(2)))
+}
+
 // Select backup mode before cleanup and diagnostic arguments can act. Invalid
 // backup commands must leave files, input mappings and recovery journals alone.
 if let command = SettingsBackupSupport.command(in: CommandLine.arguments) {

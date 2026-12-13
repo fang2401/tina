@@ -12,7 +12,7 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
     // after Keep awake, by the owner's decision. Saved orders are untouched
     // (a case added later joins a saved order at the end).
     case keepAwake, cleaner, toggles, micMute, screenOCR, colorPicker, clipboard, windowLayout,
-         cleaning, homebrew, media, urlCleaner, uninstaller, screenshot, screenRecorder,
+         cleaning, homebrew, media, urlCleaner, uninstaller, screenshot, screenshotWorkspace, screenRecorder,
          cameraPreview, scratchpad, totpAuthenticator
 
     var id: String { rawValue }
@@ -34,7 +34,7 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
         case .media: return .mediaTools
         case .urlCleaner: return .urlCleaner
         case .uninstaller: return .uninstaller
-        case .screenshot: return .screenshot
+        case .screenshot, .screenshotWorkspace: return .screenshot
         case .screenRecorder: return .screenRecorder
         case .cameraPreview: return .cameraPreview
         case .scratchpad: return .scratchpad
@@ -51,6 +51,7 @@ final class QuickLauncherService: ObservableObject {
     static let shared = QuickLauncherService()
 
     static let columns = 3
+    static var isAvailable: Bool { AppFeature.quickLauncher.isAvailable }
 
     @Published private(set) var shortcutRegistrationFailed = false
     @Published var isEditing = false
@@ -83,7 +84,7 @@ final class QuickLauncherService: ObservableObject {
     }
 
     func syncWithPreferences() {
-        let enabled = AppFeature.quickLauncher.isAvailable
+        let enabled = Self.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.quickLauncherShortcutEnabled)
         let shortcut = GlobalShortcut.saved(for: DefaultsKey.quickLauncherShortcut,
                                             fallback: .quickLauncherDefault)
@@ -285,6 +286,13 @@ final class QuickLauncherService: ObservableObject {
             hide()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 ScreenshotService.shared.capture()
+            }
+        case .screenshotWorkspace:
+            hide()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                guard QuickLauncherService.isAvailable, item.feature.isAvailable,
+                      !ScreenshotService.shared.hasActiveCapture else { return }
+                ScreenshotWorkspaceAction.showMenu()
             }
         case .screenRecorder:
             hide()

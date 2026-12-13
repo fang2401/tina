@@ -218,7 +218,9 @@ final class RecentCaptureService: ObservableObject {
         }
     }
 
-    func recordScreenshot(_ capture: ScreenshotSelectionController.Capture) {
+    func recordScreenshot(_ capture: ScreenshotSelectionController.Capture,
+                          completion: ((Bool) -> Void)? = nil) {
+        let generation = currentClearGeneration()
         let id = UUID()
         let screenshotName = "\(id.uuidString).png"
         let thumbnailName = "\(id.uuidString)-thumbnail.png"
@@ -238,7 +240,14 @@ final class RecentCaptureService: ObservableObject {
         let scale = capture.scale
 
         queue.async { [weak self] in
-            guard let self, let root = self.root else { return }
+            var persisted = false
+            defer {
+                if let completion {
+                    let result = persisted
+                    DispatchQueue.main.async { completion(result) }
+                }
+            }
+            guard let self, let root = self.root, self.currentClearGeneration() == generation else { return }
             guard self.store.loadIfNeeded() else { return }
             do {
                 guard let full = ScreenshotRenderer.pngData(from: image, scale: scale),
@@ -253,7 +262,16 @@ final class RecentCaptureService: ObservableObject {
                     try? self.manager.removeItem(at: root.appendingPathComponent(thumbnailName))
                     throw error
                 }
-                self.prepend(entry)
+                guard self.currentClearGeneration() == generation else {
+                    try? self.manager.removeItem(at: root.appendingPathComponent(screenshotName))
+                    try? self.manager.removeItem(at: root.appendingPathComponent(thumbnailName))
+                    return
+                }
+                persisted = self.prepend(entry)
+                if !persisted {
+                    try? self.manager.removeItem(at: root.appendingPathComponent(screenshotName))
+                    try? self.manager.removeItem(at: root.appendingPathComponent(thumbnailName))
+                }
             } catch {
                 return
             }
@@ -367,7 +385,10 @@ final class RecentCaptureService: ObservableObject {
         }
     }
 
-    private func restoreScreenshot(_ entry: RecentCaptureEntry) {
+    func restoreScreenshot(_ entry: RecentCaptureEntry, pin: Bool = false) {
+        guard AppFeature.screenshot.isAvailable else { return }
+        let generation = currentClearGeneration()
+        if pin { hideHistoryWindow() }
         queue.async { [weak self] in
             guard let self, let capture = self.loadScreenshot(entry) else {
                 DispatchQueue.main.async { [weak self] in
@@ -379,7 +400,12 @@ final class RecentCaptureService: ObservableObject {
             DispatchQueue.main.async {
                 appDelegate()?.closePopover()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    ScreenshotService.shared.restorePreview(capture)
+                    guard AppFeature.screenshot.isAvailable, self.currentClearGeneration() == generation else { return }
+                    if pin {
+                        ScreenshotWorkspaceAction.pin(.init(image: capture.image, scale: capture.scale))
+                    } else {
+                        ScreenshotService.shared.restorePreview(capture)
+                    }
                 }
             }
         }
@@ -418,7 +444,9 @@ final class RecentCaptureService: ObservableObject {
         store.entries = kept.filter { keepIDs.contains($0.id) }
     }
 
-    private func prepend(_ entry: RecentCaptureEntry) {
+    @discardableResult
+    private func prepend(_ entry: RecentCaptureEntry) -> Bool {
+        let previousEntries = store.entries
         if let path = entry.recordingPath,
            let previous = store.entries.first(where: { $0.recordingPath == path }) {
             store.entries.removeAll { $0.id == previous.id }
@@ -427,8 +455,12 @@ final class RecentCaptureService: ObservableObject {
         store.entries.sort { $0.createdAt > $1.createdAt }
         let keepIDs = cappedIDs(for: store.entries)
         store.entries.removeAll { !keepIDs.contains($0.id) }
-        store.persist()
+        guard keepIDs.contains(entry.id), store.persist() else {
+            store.entries = previousEntries
+            return false
+        }
         publish()
+        return true
     }
 
     private func entryExists(_ entry: RecentCaptureEntry) -> Bool {

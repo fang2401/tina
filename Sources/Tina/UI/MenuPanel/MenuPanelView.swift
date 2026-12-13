@@ -1010,6 +1010,11 @@ struct UtilitiesSection: View {
                                         ScreenshotService.shared.capture()
                                     }
                                 })
+            if !editing {
+                ScreenshotWorkspaceMenu()
+                    .menuStyle(.borderlessButton)
+                    .panelRowInsets()
+            }
         case .screenRecorder:
             UtilityActionButton(title: screenRecorderTitle,
                                 caption: screenRecorderCaption,

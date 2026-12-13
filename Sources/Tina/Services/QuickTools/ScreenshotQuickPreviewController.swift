@@ -22,6 +22,7 @@ final class ScreenshotQuickPreviewController {
     enum Action {
         case edit
         case pin
+        case export
         case copy
         case save
         case saveAndCopy
@@ -80,14 +81,17 @@ final class ScreenshotQuickPreviewController {
         self.shareFile = shareFile
         self.onClose = onClose
         model.disabledActions = Self.disabledActions(for: completedActions)
+        if defaultAction == .copyAndPin, completedActions == [.copy] {
+            model.disabledActions.insert(.copy)
+        }
     }
 
-    /// Only Save is disabled once completed so a second click cannot write a
+    /// Save and Pin are disabled once completed so a second click cannot write a
     /// duplicate file. Copy stays available: re-copying to the clipboard is
     /// idempotent and lets the person recover if the pasteboard changed or a
     /// paste target rejected the earlier copy.
     static func disabledActions(for completedActions: Set<Action>) -> Set<Action> {
-        completedActions.intersection([.save])
+        completedActions.intersection([.save, .pin])
     }
 
     func show(inNotch: Bool = true) {
@@ -641,6 +645,7 @@ private struct ScreenshotQuickPreviewView: View {
                 }
                 .modifier(ScreenshotPreviewActionStyle(embedded: true))
                 .controlSize(.small)
+                .disabled(model.disabledActions.contains(.pin))
                 .screenshotSafeHelp(strings.pinButton)
                 .accessibilityLabel(strings.pinButton)
             }
@@ -680,6 +685,7 @@ private struct ScreenshotQuickPreviewView: View {
                             action: systemShare)
                 .background(ShelfSharePickerAnchor(anchor: shareAnchor))
             thumbnailButton(symbol: "pin", title: strings.pinButton) { perform(.pin) }
+                .disabled(model.disabledActions.contains(.pin))
         }
         .padding(6)
     }
@@ -720,6 +726,9 @@ private struct ScreenshotQuickPreviewView: View {
             }
             .buttonStyle(.plain)
             .onDrag(dragItem)
+            .contextMenu {
+                Button(strings.saveAsButton) { perform(.export) }
+            }
             .screenshotSafeHelp(strings.editButton)
             .accessibilityLabel(strings.editButton)
             .overlay(alignment: .topLeading) {
