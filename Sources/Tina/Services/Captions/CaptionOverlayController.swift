@@ -2,13 +2,13 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
+import Combine
+import NaturalLanguage
 import SwiftUI
 
-/// The floating caption bar. It floats above ordinary windows on every Space,
-/// follows the display under the pointer when listening starts, and stays out
-/// of the way: only the 22-point grab strip at its top receives clicks, so
-/// everything else passes through to the app behind it.
 final class CaptionOverlayController {
+    private var shield: AnyCancellable?
+    private var resizeObserver: NSObjectProtocol?
     private var panel: CaptionBarPanel?
     private var moveObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
@@ -39,28 +39,27 @@ final class CaptionOverlayController {
             panel.alphaValue = 0
             panel.animator().alphaValue = 1
         }
-        panel.orderFrontRegardless()
+        panel.presentation.clear()
+        panel.presentation.quiet = false
+        shield = CaptionPrivacy.shared.$hidden.sink { [weak panel] hidden in
+            guard let panel else { return }
+            if hidden {
+                panel.presentation.clear()
+                panel.orderOut(nil)
+            } else {
+                panel.orderFrontRegardless()
+            }
+        }
         startInteractionPolling()
     }
 
-    /// Fades the bar while the Mac stays quiet. The panel remains ordered so
-    /// new speech brings it back instantly.
     func setActive(_ active: Bool) {
-        guard let panel else { return }
-        if active {
-            hideWork?.cancel()
-            hideWork = nil
-            if panel.alphaValue < 1 {
-                panel.animator().alphaValue = 1
-            }
-            if !panel.isVisible { panel.orderFrontRegardless() }
-        } else {
-            panel.ignoresMouseEvents = true
-            panel.animator().alphaValue = 0
-        }
+        panel?.presentation.quiet = !active
     }
 
     func hide() {
+        shield = nil
+        panel?.presentation.clear()
         guard let panel else { return }
         stopInteractionPolling()
         panel.ignoresMouseEvents = true
@@ -76,6 +75,8 @@ final class CaptionOverlayController {
     }
 
     func resetPosition() {
+        UserDefaults.standard.removeObject(forKey: "captionsOverlayWidth")
+        UserDefaults.standard.removeObject(forKey: "captionsOverlayHeight")
         UserDefaults.standard.set(0.5, forKey: DefaultsKey.captionsOverlayX)
         UserDefaults.standard.set(0.08, forKey: DefaultsKey.captionsOverlayY)
         if let panel {
@@ -88,8 +89,10 @@ final class CaptionOverlayController {
     private func makePanel(service: CaptionService) -> CaptionBarPanel {
         let size = panelSize(on: pointerScreen())
         let panel = CaptionBarPanel(contentRect: NSRect(origin: .zero, size: size),
-                                    styleMask: [.borderless, .nonactivatingPanel],
+                                    styleMask: [.borderless, .resizable, .nonactivatingPanel],
                                     backing: .buffered, defer: false)
+        panel.minSize = NSSize(width: 390, height: 138)
+        panel.presentation.panel = panel
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -100,7 +103,8 @@ final class CaptionOverlayController {
         panel.becomesKeyOnlyIfNeeded = true
         panel.animationBehavior = .none
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        let host = CaptionBarHostingView(rootView: CaptionBarView(service: service))
+        let host = NSHostingView(rootView: CaptionBarView(service: service, presentation: panel.presentation))
+        host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
         return panel
@@ -109,13 +113,15 @@ final class CaptionOverlayController {
     private func panelSize(on screen: NSScreen) -> NSSize {
         let defaults = UserDefaults.standard
         let visible = screen.visibleFrame
-        let width = min(760, max(320, visible.width - 80))
+        let customWidth = defaults.double(forKey: "captionsOverlayWidth")
+        let customHeight = defaults.double(forKey: "captionsOverlayHeight")
+        let width = min(visible.width - 16, max(390, customWidth > 0 ? customWidth : 760))
         let fontSize = CaptionSupport.sanitizedFontSize(
             defaults.double(forKey: DefaultsKey.captionsFontSize))
         let lines = Self.displayLineCount(defaults)
         let textHeight = CGFloat(lines) * CGFloat(fontSize) * 1.32
         let height = 26 + textHeight + 22 + 20
-        return NSSize(width: width, height: ceil(height))
+        return NSSize(width: width, height: min(visible.height - 16, max(138, customHeight > 0 ? customHeight : ceil(height + 22))))
     }
 
     private static func displayLineCount(_ defaults: UserDefaults) -> Int {
@@ -161,13 +167,9 @@ final class CaptionOverlayController {
 
     // MARK: - Interaction
 
-    /// A borderless panel cannot both be click-through and hold a drag handle,
-    /// so the window ignores the pointer except while it rests on the 22-point
-    /// strip at the top. A short poll is cheaper and more predictable than a
-    /// global mouse monitor, and only runs while the bar is on screen.
     private func startInteractionPolling() {
         interactionTimer?.invalidate()
-        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             self?.updateInteraction()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -190,21 +192,27 @@ final class CaptionOverlayController {
             return
         }
         let mouse = NSEvent.mouseLocation
-        let strip = NSRect(x: panel.frame.minX,
-                           y: panel.frame.maxY - Self.grabStrip,
-                           width: panel.frame.width,
-                           height: Self.grabStrip)
-        let inside = strip.contains(mouse)
-        if panel.ignoresMouseEvents == inside {
-            panel.ignoresMouseEvents = !inside
-        }
+        guard NSEvent.pressedMouseButtons == 0 else { return }
+        let inside = panel.frame.contains(mouse)
+        let controls = inside && (mouse.y >= panel.frame.maxY - 50 ||
+            !panel.frame.insetBy(dx: 10, dy: 10).contains(mouse))
+        if panel.presentation.hovered != inside { panel.presentation.hovered = inside }
+        panel.ignoresMouseEvents = !controls && panel.presentation.snapshot == nil
     }
-
-    private static let grabStrip: CGFloat = 22
 
     // MARK: - Observers
 
     private func installObservers() {
+        if resizeObserver == nil {
+            resizeObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didEndLiveResizeNotification, object: panel, queue: .main
+            ) { [weak self, weak panel] _ in
+                guard let self, let panel, !self.isPositioning else { return }
+                UserDefaults.standard.set(panel.frame.width, forKey: "captionsOverlayWidth")
+                UserDefaults.standard.set(panel.frame.height, forKey: "captionsOverlayHeight")
+                self.place(panel, on: panel.screen ?? self.pointerScreen(), restoringSavedPosition: false)
+            }
+        }
         if moveObserver == nil {
             moveObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didMoveNotification, object: panel, queue: .main
@@ -248,71 +256,102 @@ final class CaptionOverlayController {
     }
 }
 
-/// A borderless panel that never becomes the key window: caption text must not
-/// take focus from the meeting or video it is captioning.
+// The panel only becomes key while selecting an explicitly frozen snapshot.
 final class CaptionBarPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
+    let presentation = CaptionPresentation()
+    override var canBecomeKey: Bool { presentation.snapshot != nil }
     override var canBecomeMain: Bool { false }
     override func accessibilitySubrole() -> NSAccessibility.Subrole? { .unknown }
+    override func cancelOperation(_ sender: Any?) { presentation.resume() }
 }
 
-/// Only the grab strip accepts the pointer. Everywhere else `hitTest` answers
-/// nil, which is what makes the bar click-through without turning the whole
-/// window into a non-interactive overlay.
-final class CaptionBarHostingView: NSHostingView<CaptionBarView> {
-    private static let grabStrip: CGFloat = 22
+final class CaptionPresentation: ObservableObject {
+    @Published var hovered = false
+    @Published var quiet = false
+    @Published var snapshot: String?
+    @Published var translated = ""
+    @Published var translationNotice = ""
+    var initialCount = 0
+    weak var panel: NSPanel?
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let local = superview.map { convert(point, from: $0) } ?? point
-        guard local.y >= bounds.height - Self.grabStrip else { return nil }
-        return super.hitTest(point)
+    func resume() {
+        snapshot = nil
+        if panel?.isKeyWindow == true { panel?.resignKey() }
+    }
+
+    func clear() {
+        resume()
+        translated = ""
+        translationNotice = ""
+        hovered = false
     }
 }
 
 struct CaptionBarView: View {
     @ObservedObject var service: CaptionService
+    @ObservedObject var presentation: CaptionPresentation
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.captionsFontSize) private var fontSize = 20.0
     @AppStorage(DefaultsKey.captionsMaxLines) private var maxLines = 2
     @AppStorage(DefaultsKey.captionsTranslationMode) private var translationMode = "original"
     @AppStorage(DefaultsKey.captionsTranslationTarget) private var translationTarget = ""
+    @AppStorage("captionsAppearance") private var appearance = CaptionAppearance.standard
 
-    private var strings: CaptionFeatureStrings {
-        FeatureStrings.captions(l10n.language)
+    private var expanded: Bool {
+        presentation.hovered || service.isPaused || presentation.snapshot != nil
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            Capsule()
-                .fill(Color.white.opacity(0.34))
-                .frame(width: 42, height: 4)
-                .padding(.top, 4)
-                .accessibilityHidden(true)
-            if service.liveText.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(strings.listening)
-                        .font(.system(size: 13, weight: .medium))
+        VStack(spacing: 4) {
+            // Keep menu and popover anchors mounted while the pointer is outside the bar.
+            CaptionToolbar(service: service, presentation: presentation)
+                .frame(height: 38)
+                .padding(.horizontal, 10)
+                .background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 12))
+                .opacity(expanded ? 1 : 0)
+                .overlay {
+                    if !expanded {
+                HStack {
+                    Capsule().fill(Color.white.opacity(0.5)).frame(width: 48, height: 4)
+                    if service.isRecordingAudio {
+                        Label(CaptionSupport.clock(service.recordingDuration), systemImage: "record.circle")
+                            .foregroundStyle(.red).padding(3).background(.black, in: Capsule())
+                    }
+                }.frame(height: 38)
+                    }
                 }
-                .foregroundStyle(.white.opacity(0.82))
-                .frame(maxHeight: .infinity)
+            if let snapshot = presentation.snapshot {
+                ScrollView {
+                    Text(verbatim: snapshot).textSelection(.enabled).font(.system(size: fontSize))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .background(.black.opacity(0.8))
+                .onExitCommand { presentation.resume() }
+            } else if service.isPaused {
+                Label(captionControls.paused, systemImage: "pause.circle")
+                    .frame(maxHeight: .infinity)
+            } else if service.liveText.isEmpty {
+                Label(service.audioSourceLabel, systemImage: "waveform").frame(maxHeight: .infinity)
+                    .opacity(presentation.quiet && !expanded ? 0 : 1)
             } else {
-                captionLine
+                HStack(spacing: 6) {
+                    if let speaker = service.liveSpeaker {
+                        Text(verbatim: speaker).font(.caption.bold()).lineLimit(1)
+                            .padding(4).background(.black.opacity(0.7), in: Capsule())
+                    }
+                    captionLine
+                }
             }
         }
-        .padding(.horizontal, 26)
-        .padding(.bottom, 14)
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.black.opacity(0.78))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-                )
-        )
-        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 18).fill(appearance.backdrop)
+            .opacity(presentation.quiet && !expanded ? 0 : 1))
+        .overlay(alignment: .bottomTrailing) {
+            if expanded { Image(systemName: "arrow.down.right").font(.caption2).padding(4).allowsHitTesting(false) }
+        }
     }
 
     @ViewBuilder
@@ -320,8 +359,8 @@ struct CaptionBarView: View {
         #if canImport(Translation)
         if #available(macOS 15.0, *),
            let request = request(mode: translationMode, target: translationTarget) {
-            CaptionTranslatedLine(request: request, fontSize: fontSize, maxLines: maxLines) {
-                // Recheck live inputs, not the values last rendered by SwiftUI.
+            CaptionTranslatedLine(request: request, fontSize: fontSize, maxLines: maxLines,
+                                  presentation: presentation, finalSegments: service.liveSegments) {
                 let defaults = UserDefaults.standard
                 return self.request(
                     mode: defaults.string(forKey: DefaultsKey.captionsTranslationMode) ?? "",
@@ -342,40 +381,13 @@ struct CaptionBarView: View {
 
     private func request(mode: String, target: String) -> CaptionTranslationRequest? {
         guard service.phase == .listening, let session = service.session else { return nil }
-        let pair = CaptionTranslationPair(source: session.localeIdentifier, targetPreference: target,
+        let source = session.localeIdentifier == "mul"
+            ? (NLLanguageRecognizer.dominantLanguage(for: service.liveText)?.rawValue ?? "en")
+            : session.localeIdentifier
+        let pair = CaptionTranslationPair(source: source, targetPreference: target,
                                           systemLanguage: Locale.preferredLanguages.first)
         return CaptionTranslationRequest(sessionID: session.id, revision: service.liveTextRevision,
                                          original: service.liveText, pair: pair,
                                          mode: CaptionTranslationMode(preference: mode))
-    }
-}
-
-struct CaptionDisplayLines: View {
-    let lines: [String]
-    let fontSize: Double
-    let maxLines: Int
-
-    var body: some View {
-        Group {
-            if lines.count == 2 {
-                VStack(spacing: 2) {
-                    line(lines[0], limit: 1)
-                    line(lines[1], limit: 1)
-                }
-            } else {
-                line(lines.first ?? "", limit: max(1, maxLines))
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func line(_ text: String, limit: Int) -> some View {
-        Text(verbatim: text)
-            .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
-            .lineLimit(limit)
-            .multilineTextAlignment(.center)
-            .minimumScaleFactor(0.72)
-            .accessibilityLabel(text)
     }
 }

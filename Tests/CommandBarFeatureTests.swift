@@ -3340,10 +3340,31 @@ enum CommandBarInputSourceContract {
 /// The delegate's real termination callback runs in real default and modal
 /// run-loop modes, with inert replies and input sources. No app quits or layout changes.
 enum CommandBarTerminationContract {
+    final class CaptionService {
+        static var shared = CaptionService()
+        var terminating = false
+        var isListening = false
+        var isBusy = false
+        var pending: (() -> Void)?
+        func stop() {
+            isListening = false
+            isBusy = true
+            DispatchQueue.main.async {
+                self.isBusy = false
+                self.pending?()
+                self.pending = nil
+            }
+        }
+        func finishBeforeTermination(_ completion: @escaping () -> Void) {
+            if isBusy { pending = completion } else { completion() }
+        }
+    }
     final class Application {
         enum TerminateReply { case terminateNow, terminateLater, terminateCancel }
         var replies: [Bool] = []
         var sourceAtReply: [String] = []
+        var retryTermination: (() -> Void)?
+        func terminate(_ sender: Any?) { retryTermination?() }
         func reply(toApplicationShouldTerminate accepted: Bool) {
             sourceAtReply.append(CommandBarInputSourceContract.Sources.current)
             replies.append(accepted)
@@ -3446,6 +3467,7 @@ enum CommandBarTerminationContract {
     }
     static func run(_ suite: TestSuite) {
         func reset(borrowed: Bool) -> (Host, Application) {
+            CaptionService.shared = CaptionService()
             Organizer.shared = Organizer()
             Recorder.shared = Recorder()
             Finder.io = FinderNewFileIO()
@@ -3481,6 +3503,27 @@ enum CommandBarTerminationContract {
             CommandBarInputSourceContract.Sources.selected = []
             CommandBarInputSourceContract.Sources.acceptsSelection = true
         }
+        let (captions, captionsApp) = reset(borrowed: false)
+        CaptionService.shared.isListening = true
+        var retries: [Application.TerminateReply] = []
+        captionsApp.retryTermination = { [weak captionsApp] in
+            guard let captionsApp else { return }
+            retries.append(captions.applicationShouldTerminate(captionsApp))
+        }
+        DispatchQueue.main.async {
+            let decision = captions.applicationShouldTerminate(captionsApp)
+            if decision == .terminateLater { awaitReply(captionsApp, mode: .modalPanel) }
+            suite.expect(decision == .terminateCancel && CaptionService.shared.isBusy,
+                         "caption quit unwinds the main-queue callback before draining")
+            suite.expect(captions.applicationShouldTerminate(captionsApp) == .terminateCancel,
+                         "repeated quit does not start another caption drain")
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + 3
+        while retries.isEmpty && ProcessInfo.processInfo.systemUptime < deadline {
+            _ = RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
+        }
+        suite.expect(retries == [.terminateNow] && captionsApp.replies.isEmpty && !CaptionService.shared.isBusy,
+                     "quit retries once after main-queue caption teardown without replying to a cancelled request")
         let (idle, idleApp) = reset(borrowed: false)
         suite.expect(idle.applicationShouldTerminate(idleApp) == .terminateNow
                      && idleApp.replies.isEmpty,

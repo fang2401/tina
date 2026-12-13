@@ -13,12 +13,30 @@ enum CaptionPersistenceTests {
             func bool(forKey key: String) -> Bool { autoSave }
         }
     }
+    enum CaptionRecognizer { static func forgetSpeakers(sessionID: UUID) { CaptionSpeakers.forget(sessionID) } }
+    final class CaptionAudioLibrary {
+        static let shared = CaptionAudioLibrary()
+        struct Clip { let sessionID: UUID }
+        var clips: [Clip] = []
+        var loadError: String?
+        var directoryError: String?
+        func refresh() {}
+        func delete(sessionID: UUID) throws { clips.removeAll { $0.sessionID == sessionID } }
+    }
+    struct Input { func suspend() {} }
     class Fixture {
+        var isPausing = false
+        var switching = false
+        var waitingForSystemSound = false
+        func cancelSourceCheck() {}
+        var queuedSource: Int?
+        func confirm(_ text: String) -> Bool { true }
+        let captionControls = CaptionControlStrings.enUS
         enum Phase { case idle, listening, stopping }
         var phase = Phase.listening
         var restartAfterStop = false
         var startToken = 0
-        var tap: Int?
+        var tap: Input?
         var recognizer: CaptionLifecycleTests.CaptionRecognizer?
         var notice: String?
         var session: CaptionSession?
@@ -32,12 +50,82 @@ enum CaptionPersistenceTests {
         func teardown(endingWith phase: Phase) { self.phase = phase }
     }
 
+    private static func liveReview(_ suite: TestSuite, directory: URL) throws {
+        let service = Service(directory: directory)
+        let cue = CaptionSegment(start: 0, end: 1, text: "Hello")
+        var live = CaptionSession(localeIdentifier: "en", segments: [cue])
+        service.session = live
+        var snapshot = live
+        snapshot.segments[0].translations = ["fr": "Bonjour", "es": "Hola"]
+        var checkpoint = live
+        checkpoint.endedAt = Date()
+        try service.sessionStore.save(checkpoint)
+        service.refreshRecent()
+        suite.expect(service.finalizedReview(for: snapshot) == nil, "a live checkpoint stays read-only")
+
+        live.segments[0].translations = ["es": "¡Hola!"]
+        live.segments.append(CaptionSegment(start: 1, end: 2, text: "Goodbye"))
+        service.session = live
+        service.finalizeSession()
+        guard let original = service.finalizedReview(for: snapshot) else {
+            suite.expect(false, "stopping makes the final saved version available to the open review")
+            return
+        }
+        var edited = original.mergingReviewTranslations(from: snapshot)
+        edited.segments[0].speaker = "Lee"
+        try service.saveReviewedSession(edited, replacing: original)
+        suite.expect(edited.endedAt != nil && edited.spokenText == "Hello Goodbye" &&
+                     edited.segments[0].translations == ["fr": "Bonjour", "es": "¡Hola!"] &&
+                     service.sessionStore.loadAll() == [edited],
+                     "live review saves corrections and translations without losing late changes")
+        suite.expect(service.finalizedReview(for: original) == nil, "an existing review keeps its edit base")
+        do {
+            try service.saveReviewedSession(original, replacing: original)
+            suite.expect(false, "stale edits must still fail after stopping")
+        } catch {
+            suite.expect(service.sessionStore.loadAll() == [edited], "stale edits cannot undo corrections")
+        }
+        service.delete(edited)
+        suite.expect(service.finalizedReview(for: snapshot) == nil, "deleted history stays deleted")
+    }
+
     static func run(_ suite: TestSuite) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("caption-persistence-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try liveReview(suite, directory: root.appendingPathComponent("review"))
             let messageService = Service(directory: root)
+            for clear in [false, true] {
+                let service = Service(directory: root.appendingPathComponent("damaged-audio-\(clear)"))
+                let saved = CaptionSession(localeIdentifier: "en-US", segments: [
+                    CaptionSegment(start: 0, end: 1, text: "recorded")
+                ])
+                _ = try service.sessionStore.save(saved)
+                let library = CaptionAudioLibrary.shared
+                let unrelated = UUID()
+                library.clips = [.init(sessionID: saved.id), .init(sessionID: unrelated)]
+                defer {
+                    library.clips = []
+                    library.loadError = nil
+                    library.directoryError = nil
+                }
+                func remove() {
+                    if clear { service.clearHistory() } else { service.delete(saved) }
+                }
+                library.directoryError = "unreadable recordings"
+                library.loadError = library.directoryError
+                remove()
+                suite.expect(service.sessionStore.loadAll().count == 1 && library.clips.count == 2,
+                             "an unreadable audio directory blocks destructive operations (clear=\(clear))")
+                library.directoryError = nil
+                library.loadError = "damaged metadata"
+                remove()
+                suite.expect(service.sessionStore.loadAll().isEmpty &&
+                             library.clips.map(\.sessionID) == [unrelated] &&
+                             service.notice == library.loadError,
+                             "damaged clips stay visible without blocking valid deletions (clear=\(clear))")
+            }
             let preserved = root.appendingPathComponent("preserved item")
             let preservation = CaptionSessionFileIO.Failure(
                 operation: "restore", code: 17, recoveryURL: preserved, recoveryLocationUnavailable: false)

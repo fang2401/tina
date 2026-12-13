@@ -44,8 +44,25 @@ final class CaptionRecognizer: @unchecked Sendable {
     var onPartial: ((String) -> Void)?
     var onFinal: (([CaptionSegment]) -> Void)?
     var onFailure: ((Failure) -> Void)?
+    var onPhraseRankingFailure: (() -> Void)?
 
-    private let recognizer: SFSpeechRecognizer
+    static let mixedLocale = Locale(identifier: "mul")
+    static var usesSystemSpeech: Bool { !UserDefaults.standard.bool(forKey: "captionsUseWhisper") }
+    static var modelReady: Bool {
+        FileManager.default.isExecutableFile(atPath: CaptionWhisper.executable.path)
+            && FileManager.default.fileExists(atPath: CaptionWhisper.model.path)
+    }
+    static func forgetSpeakers(sessionID: UUID) { CaptionSpeakers.forget(sessionID) }
+
+    private let recognizer: SFSpeechRecognizer?
+    private let speakers: CaptionSpeakers
+    let locale: Locale
+    private var samples: [Float] = []
+    private var sampleStart: TimeInterval = 0
+    private var silenceFrames = 0
+    private var chunkHasSpeech = false
+    private let backlog = DispatchSemaphore(value: 300)
+    private var overloaded = false
     private let sessionStartedAt: Date
     private let queue = DispatchQueue(label: "com.tina.captions.recognizer", qos: .userInitiated)
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -59,25 +76,33 @@ final class CaptionRecognizer: @unchecked Sendable {
     private var stopped = false
     private var rotationTimer: DispatchSourceTimer?
 
-    init?(locale: Locale, sessionStartedAt: Date) {
-        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
-            return nil
+    init?(locale: Locale, sessionStartedAt: Date, sessionID: UUID = UUID()) {
+        if Self.usesSystemSpeech {
+            guard let apple = SFSpeechRecognizer(locale: locale), apple.isAvailable else { return nil }
+            recognizer = apple
+        } else {
+            guard Self.modelReady else { return nil }
+            recognizer = nil
         }
-        self.recognizer = recognizer
+        speakers = CaptionSpeakers.session(sessionID, label: captionControls.speaker)
+        self.locale = locale
         self.sessionStartedAt = sessionStartedAt
     }
 
     var supportsOnDeviceRecognition: Bool {
-        recognizer.supportsOnDeviceRecognition
+        recognizer?.supportsOnDeviceRecognition ?? true
     }
-
-    var locale: Locale { recognizer.locale }
 
     // MARK: - Lifecycle
 
     func start() {
         queue.async { [self] in
             guard !stopped else { return }
+            if recognizer == nil {
+                do { try CaptionWhisper.verify(CaptionWhisper.model) }
+                catch { failOffline(error) }
+                return
+            }
             beginRequest()
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now() + 1, repeating: 1)
@@ -88,10 +113,97 @@ final class CaptionRecognizer: @unchecked Sendable {
     }
 
     func append(_ buffer: AVAudioPCMBuffer) {
-        queue.async { [self] in
-            guard !stopped, let request else { return }
-            request.append(buffer)
+        guard backlog.wait(timeout: .now()) == .success else {
+            queue.async { [weak self] in
+                guard let self, !self.overloaded, !self.stopped else { return }
+                self.overloaded = true
+                self.failOffline(CocoaError(.executableLoad))
+            }
+            return
         }
+        let timestamp = elapsed()
+        queue.async { [self] in
+            defer { backlog.signal() }
+            guard !stopped else { return }
+            if let request {
+                if distinguish { collect(buffer, at: timestamp) }
+                else { samples.removeAll() }
+                request.append(buffer)
+            } else if recognizer == nil {
+                collect(buffer, at: timestamp)
+                if samples.count >= 80_000 || (samples.count >= 8_000 && silenceFrames >= 6_400) {
+                    flushOffline()
+                }
+            }
+        }
+    }
+
+    private var distinguish: Bool {
+        UserDefaults.standard.bool(forKey: "captionsDistinguishSpeakers")
+    }
+
+    private func collect(_ buffer: AVAudioPCMBuffer, at time: TimeInterval) {
+        guard let channel = buffer.floatChannelData?[0] else { return }
+        let incoming = UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
+        if samples.isEmpty { sampleStart = max(0, time - Double(incoming.count) / 16000) }
+        samples.append(contentsOf: incoming)
+        if recognizer != nil {
+            if samples.count > 960_000 {
+                samples.removeFirst(160_000)
+                sampleStart += 10
+            }
+        } else if incoming.contains(where: { abs($0) > 0.012 }) {
+            chunkHasSpeech = true
+            silenceFrames = 0
+        } else {
+            silenceFrames += incoming.count
+        }
+    }
+
+    private func failOffline(_ error: Error) {
+        stopped = true
+        rotationTimer?.cancel()
+        endCurrentRequest()
+        DispatchQueue.main.async { [weak self] in self?.onFailure?(.failed(error.localizedDescription)) }
+    }
+
+    private func flushOffline() {
+        defer {
+            samples.removeAll(keepingCapacity: true)
+            silenceFrames = 0
+            chunkHasSpeech = false
+        }
+        guard chunkHasSpeech, samples.count > 1500 else { return }
+        let mixed = locale == Self.mixedLocale
+        let lang = mixed ? "auto" : locale.language.languageCode?.identifier ?? "auto"
+        do {
+            let phrases = CaptionPhrases.active(locale.identifier)
+            var text = try CaptionWhisper.run(samples, language: lang, mixed: mixed)
+            if mixed, !stopped {
+                text = CaptionPhrases.rank(text, phrases: phrases, decode: {
+                    try CaptionWhisper.run(samples, language: lang)
+                }, onFailure: {
+                    DispatchQueue.main.async { [weak self] in self?.onPhraseRankingFailure?() }
+                })
+            }
+            let end = sampleStart + Double(samples.count) / 16000
+            if let line = CaptionSupport.fallbackSegment(text: text, start: max(sampleStart, committedEnd), end: end) {
+                deliver([line])
+            }
+        } catch { failOffline(error) }
+    }
+
+    private func deliver(_ lines: [CaptionSegment]) {
+        var parts = lines
+        if distinguish {
+            for i in parts.indices {
+                let lo = max(0, Int((parts[i].start - sampleStart) * 16000))
+                let hi = min(samples.count, Int((parts[i].end - sampleStart) * 16000))
+                if lo < hi { parts[i].speaker = speakers.speaker(Array(samples[lo..<hi])) }
+            }
+        }
+        committedEnd = max(committedEnd, lines.last?.end ?? 0)
+        DispatchQueue.main.async { [weak self, parts] in self?.onFinal?(parts) }
     }
 
     func rotateIfNeeded() {
@@ -111,7 +223,9 @@ final class CaptionRecognizer: @unchecked Sendable {
                 stopped = true
                 rotationTimer?.cancel()
                 rotationTimer = nil
-                if completion != nil { flushPartial() }
+                if completion != nil {
+                    if recognizer == nil { flushOffline() } else { flushPartial() }
+                }
                 endCurrentRequest()
             }
             if let completion { DispatchQueue.main.async { completion() } }
@@ -121,13 +235,14 @@ final class CaptionRecognizer: @unchecked Sendable {
     // MARK: - Requests
 
     private func beginRequest() {
-        guard !stopped else { return }
+        guard !stopped, let recognizer else { return }
         requestStartedAt = Date()
         requestBase = elapsed()
         currentPartial = ""
         finalDeduplicator = CaptionFinalDeduplicator()
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        request.contextualStrings = CaptionPhrases.active(locale.identifier)
         // The issue's promise: the Mac's sound is recognized here and never
         // uploaded. A language without an on-device model is refused when the
         // service checks `supportsOnDeviceRecognition`, not silently sent to
@@ -192,8 +307,7 @@ final class CaptionRecognizer: @unchecked Sendable {
             segments = [fallback]
         }
         guard !segments.isEmpty else { return }
-        committedEnd = max(committedEnd, segments.map(\.end).max() ?? committedEnd)
-        DispatchQueue.main.async { [weak self] in self?.onFinal?(segments) }
+        deliver(segments)
     }
 
     /// The partial line is the only complete copy once a request is about to
@@ -207,8 +321,7 @@ final class CaptionRecognizer: @unchecked Sendable {
         let end = max(start + 0.5, elapsed())
         guard let segment = CaptionSupport.fallbackSegment(text: text, start: start, end: end)
         else { return }
-        committedEnd = max(committedEnd, segment.end)
-        DispatchQueue.main.async { [weak self] in self?.onFinal?([segment]) }
+        deliver([segment])
     }
 
     // MARK: - Failures

@@ -40,20 +40,28 @@ struct CaptionSettingsCard: View {
                 permissions.openAudioCaptureSettings()
             }
             .controlSize(.small)
-            if permissions.speechRecognition != .granted {
+            if service.needsMicrophoneAccess {
+                Button(captionControls.allowMicrophone) { permissions.openMicrophoneSettings() }
+            }
+            if CaptionRecognizer.usesSystemSpeech && permissions.speechRecognition != .granted {
                 PermissionRow(kind: .speechRecognition)
             }
 
             Divider()
 
+            CaptionAudioSourceMenu(service: service)
             languageRow
+            CaptionModelSettings(service: service)
             translationRows
             Divider()
             appearanceRows
+            CaptionAppearanceSettings()
             Divider()
             sessionRows
             Divider()
+            CaptionAudioLibraryView()
             shortcutRow
+            CaptionShieldSettings()
 
             Text(strings.privacyNote)
                 .font(.caption)

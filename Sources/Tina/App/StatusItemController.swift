@@ -407,6 +407,8 @@ final class StatusItemController {
         // feature never instantiates its service just to answer this.
         let captionsListening = AppFeature.captions.isAvailable
             && CaptionService.shared.isListening
+        let paused = captionsListening && CaptionService.shared.isPaused
+        let recording = captionsListening && CaptionService.shared.isRecordingAudio
         let optionEnabled = defaults.bool(forKey: DefaultsKey.menuBarHideIconWithMetrics)
         let separateMetrics = defaults.bool(forKey: DefaultsKey.menuBarSeparateMetrics)
         let typingSounds = TypingSoundService.menuBarStatus
@@ -439,7 +441,7 @@ final class StatusItemController {
         let stateKey = [String(hidden), String(mainItemHidden), String(updateAvailable),
                         String(keepAwakeActive), KeepAwakeIconTint.current.rawValue,
                         KeepAwakeActiveIcon.current.rawValue, BlackHoleGlyph.chosenSymbolName,
-                        String(micBadgeActive), String(captionsListening),
+                        String(micBadgeActive), String(captionsListening), String(paused), String(recording),
                         typingSounds?.rawValue ?? ""].joined(separator: "|")
         guard stateKey != lastIconStateKey else { return }
         lastIconStateKey = stateKey
@@ -458,7 +460,9 @@ final class StatusItemController {
         } else {
             stateImage = BlackHoleGlyph.image(active: keepAwakeActive)
         }
-        if micBadgeActive {
+        if paused || recording {
+            button.image = BlackHoleGlyph.captionActivityImage(over: stateImage, paused: paused) ?? stateImage
+        } else if micBadgeActive {
             button.image = BlackHoleGlyph.micMutedImage(over: stateImage) ?? stateImage
         } else if captionsListening {
             button.image = BlackHoleGlyph.captionsListeningImage(over: stateImage) ?? stateImage
@@ -1220,6 +1224,11 @@ enum BlackHoleGlyph {
     /// so the state is visible even when the panel is closed.
     static func captionsListeningImage(over underlying: NSImage?) -> NSImage? {
         badgeImage(symbolName: "captions.bubble.fill", tint: .systemBlue, over: underlying)
+    }
+
+    static func captionActivityImage(over underlying: NSImage?, paused: Bool) -> NSImage? {
+        badgeImage(symbolName: paused ? "pause.circle.fill" : "record.circle",
+                   tint: paused ? .systemOrange : .systemRed, over: underlying)
     }
 
     static func typingSoundsImage(symbol: String, over underlying: NSImage?) -> NSImage? {

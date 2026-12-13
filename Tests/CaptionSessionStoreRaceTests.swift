@@ -267,6 +267,7 @@ enum CaptionSessionStoreRaceTests {
             arguments: [
                 "swiftc", "-Onone", "-target", "arm64-apple-macosx14.0",
                 repository.appendingPathComponent("Sources/Tina/Services/Captions/CaptionSupport.swift").path,
+                repository.appendingPathComponent("Sources/Tina/Services/Captions/CaptionTranslationSupport.swift").path,
                 repository.appendingPathComponent("Sources/Tina/Services/Captions/CaptionSessionFileIO.swift").path,
                 repository.appendingPathComponent("Tests/Fixtures/CaptionSessionStoreCrashProbe.swift").path,
                 "-o", executable.path,

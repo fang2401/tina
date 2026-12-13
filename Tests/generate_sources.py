@@ -283,15 +283,21 @@ def main():
           + "}\n")
     write("CaptionPersistence.swift", "import Foundation\n"
           + "extension CaptionPersistenceTests {\nfinal class Service: Fixture {\n"
+          + declaration(captions, "    @MainActor func saveReviewedSession(").replace("@MainActor ", "", 1)
           + "".join(declaration(captions, prefix).replace("    private ", "    ", 1)
                     for prefix in ["    func stop()", "    private func finalizeSession()",
+                                   "    func finalizedReview(",
                                    "    private func persistIncrementally(", "    func refreshRecent()",
                                    "    func exportRequest(", "    func delete(", "    func clearHistory()",
                                    "    func needsSaveRetry(", "    func retrySave(",
                                    "    private func storageNotice("])
           + "}\n}\n")
-    write("CaptionLifecycle.swift", "import CoreMedia\nimport Foundation\n"
+    write("CaptionLifecycle.swift", "import AppKit\nimport CoreMedia\nimport Foundation\n"
           + "extension CaptionLifecycleTests {\n"
+          + "final class CaptionAudioInput: InputFixture, @unchecked Sendable {\n"
+          + "".join(declaration("Sources/Tina/Services/Captions/CaptionAudioInput.swift", prefix)
+                    for prefix in ["    func prepare(", "    func stop()", "    static func recordingRange("])
+          + "}\n"
           + "final class ScreenRecorderService: RecorderFixture {\nstatic let shared = ScreenRecorderService()\n"
           + declaration(recorder, "    func prepareForSelection()")
           + "}\n"
@@ -300,7 +306,17 @@ def main():
                     for prefix in ["    enum Phase:", "    enum Failure:",
                                    "    func syncWithPreferences()", "    func setLocale(", "    func start()",
                                    "    private func beginListening(", "    private func canContinueStart(",
-                                   "    private func bind(",
+                                   "    private func bind(", "    private func authorize(",
+                                   "    private func startFailed(", "    private func pauseAudio(",
+                                   "    private func resumeAudio(", "    func togglePause()",
+                                   "    var isBusy:", "    func finishBeforeTermination(",
+                                   "    private var clipError:", "    private var captionMicError:",
+                                   "    private var phraseError:", "    func selectAudio(",
+                                   "    private var noSoundMessage:", "    func cancelSourceCheck()",
+                                   "    func toggleAudioRecording()", "    private func finishRecording()",
+                                   "    private(set) var notice:",
+                                   "    private func show(", "    func cacheFinalTranslation(",
+                                   "    var liveSpeaker:",
                                    "    func stop()", "    private func fail(",
                                    "    private func teardown("])
           + "}\n}\n")
