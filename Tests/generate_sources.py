@@ -297,6 +297,8 @@ def main():
                                    "    private func resumeAudio(", "    func togglePause()",
                                    "    var isBusy:", "    func finishBeforeTermination(",
                                    "    private var clipError:", "    private var captionMicError:",
+                                   "    private var phraseError:", "    func selectAudio(",
+                                   "    private func finishRecording()", "    private(set) var notice:",
                                    "    private func show(", "    func cacheFinalTranslation(",
                                    "    var liveSpeaker:",
                                    "    func stop()", "    private func fail(",

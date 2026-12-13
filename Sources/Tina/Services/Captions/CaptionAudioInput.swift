@@ -39,6 +39,8 @@ final class CaptionAudioInput: @unchecked Sendable {
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onLost: (() -> Void)?
     var onWriteError: ((URL) -> Void)?
+    private var failedClip: URL?
+    var failedRecording: URL? { queue.sync { failedClip } }
     private var captureFailed = false
     var failed: Bool { queue.sync { captureFailed } }
     private var recordFrom = 0
@@ -122,7 +124,11 @@ final class CaptionAudioInput: @unchecked Sendable {
         buffer.frameLength = buffer.frameCapacity
         for i in range { data[i - range.lowerBound] = min(1, max(-1, values?[i - offset] ?? 0)) }
         do { try file.write(from: buffer); recordingFrames += range.count }
-        catch { self.file = nil; onWriteError?(file.url) }
+        catch {
+            self.file = nil
+            failedClip = file.url
+            onWriteError?(file.url)
+        }
     }
 
     func suspend() {

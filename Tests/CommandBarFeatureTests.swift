@@ -3349,6 +3349,11 @@ enum CommandBarTerminationContract {
         func stop() {
             isListening = false
             isBusy = true
+            DispatchQueue.main.async {
+                self.isBusy = false
+                self.pending?()
+                self.pending = nil
+            }
         }
         func finishBeforeTermination(_ completion: @escaping () -> Void) {
             if isBusy { pending = completion } else { completion() }
@@ -3358,6 +3363,8 @@ enum CommandBarTerminationContract {
         enum TerminateReply { case terminateNow, terminateLater, terminateCancel }
         var replies: [Bool] = []
         var sourceAtReply: [String] = []
+        var retryTermination: (() -> Void)?
+        func terminate(_ sender: Any?) { retryTermination?() }
         func reply(toApplicationShouldTerminate accepted: Bool) {
             sourceAtReply.append(CommandBarInputSourceContract.Sources.current)
             replies.append(accepted)
@@ -3498,13 +3505,25 @@ enum CommandBarTerminationContract {
         }
         let (captions, captionsApp) = reset(borrowed: false)
         CaptionService.shared.isListening = true
-        suite.expect(captions.applicationShouldTerminate(captionsApp) == .terminateLater
-                     && CaptionService.shared.isBusy && captionsApp.replies.isEmpty,
-                     "quit drains live captions before replying")
-        CaptionService.shared.isBusy = false
-        CaptionService.shared.pending?()
-        awaitReply(captionsApp)
-        suite.expect(captionsApp.replies == [true], "quit completes after captions finish")
+        var retries: [Application.TerminateReply] = []
+        captionsApp.retryTermination = { [weak captionsApp] in
+            guard let captionsApp else { return }
+            retries.append(captions.applicationShouldTerminate(captionsApp))
+        }
+        DispatchQueue.main.async {
+            let decision = captions.applicationShouldTerminate(captionsApp)
+            if decision == .terminateLater { awaitReply(captionsApp, mode: .modalPanel) }
+            suite.expect(decision == .terminateCancel && CaptionService.shared.isBusy,
+                         "caption quit unwinds the main-queue callback before draining")
+            suite.expect(captions.applicationShouldTerminate(captionsApp) == .terminateCancel,
+                         "repeated quit does not start another caption drain")
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + 3
+        while retries.isEmpty && ProcessInfo.processInfo.systemUptime < deadline {
+            _ = RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
+        }
+        suite.expect(retries == [.terminateNow] && captionsApp.replies.isEmpty && !CaptionService.shared.isBusy,
+                     "quit retries once after main-queue caption teardown without replying to a cancelled request")
         let (idle, idleApp) = reset(borrowed: false)
         suite.expect(idle.applicationShouldTerminate(idleApp) == .terminateNow
                      && idleApp.replies.isEmpty,

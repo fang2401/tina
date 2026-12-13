@@ -62,6 +62,17 @@ enum CaptionWhisper {
 }
 
 enum CaptionPhrases {
+    static func rank(_ primary: String, phrases: [String], decode: () throws -> String,
+                     onFailure: () -> Void) -> String {
+        guard !primary.isEmpty, !phrases.isEmpty else { return primary }
+        do {
+            return prefer(primary, over: try decode(), phrases: phrases)
+        } catch {
+            onFailure()
+            return primary
+        }
+    }
+
     /// Rank two complete local decodes. Never substitute words or send the user's
     /// vocabulary through argv. Reject unrelated guesses and changed numbers.
     static func prefer(_ primary: String, over alternative: String, phrases: [String]) -> String {

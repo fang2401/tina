@@ -311,6 +311,15 @@ enum CaptionTests {
     private static func phrasesAndSpeakers(_ suite: TestSuite) {
         let first = "Ship Tena on Friday 12"
         let preferred = "Ship Tina on Friday 12"
+        var notices = 0
+        let fallback = CaptionPhrases.rank(first, phrases: ["Tina"], decode: {
+            throw CocoaError(.executableLoad)
+        }, onFailure: { notices += 1 })
+        suite.expect(fallback == first && notices == 1,
+                     "failed second decode keeps the primary and reports one recoverable warning")
+        let retry = CaptionPhrases.rank(first, phrases: ["Tina"], decode: { preferred },
+                                        onFailure: { notices += 1 })
+        suite.expect(retry == preferred && notices == 1, "ranking recovers on the next line")
         suite.expect(CaptionPhrases.prefer(first, over: preferred, phrases: ["TINA"]) == preferred,
                      "a nearby candidate matching the local vocabulary wins")
         for alternate in ["Ship Tina on Friday 13", "Tina 12", ""] {

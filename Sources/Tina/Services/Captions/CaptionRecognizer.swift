@@ -44,6 +44,7 @@ final class CaptionRecognizer: @unchecked Sendable {
     var onPartial: ((String) -> Void)?
     var onFinal: (([CaptionSegment]) -> Void)?
     var onFailure: ((Failure) -> Void)?
+    var onPhraseRankingFailure: (() -> Void)?
 
     static let mixedLocale = Locale(identifier: "mul")
     static var usesSystemSpeech: Bool { !UserDefaults.standard.bool(forKey: "captionsUseWhisper") }
@@ -178,9 +179,12 @@ final class CaptionRecognizer: @unchecked Sendable {
         do {
             let phrases = CaptionPhrases.active(locale.identifier)
             var text = try CaptionWhisper.run(samples, language: lang, mixed: mixed)
-            if mixed, !phrases.isEmpty, !text.isEmpty,
-               let alternative = try? CaptionWhisper.run(samples, language: lang) {
-                text = CaptionPhrases.prefer(text, over: alternative, phrases: phrases)
+            if mixed, !stopped {
+                text = CaptionPhrases.rank(text, phrases: phrases, decode: {
+                    try CaptionWhisper.run(samples, language: lang)
+                }, onFailure: {
+                    DispatchQueue.main.async { [weak self] in self?.onPhraseRankingFailure?() }
+                })
             }
             let end = sampleStart + Double(samples.count) / 16000
             if let line = CaptionSupport.fallbackSegment(text: text, start: max(sampleStart, committedEnd), end: end) {

@@ -60,6 +60,7 @@ enum CaptionLifecycleTests {
         var onPartial: ((String) -> Void)?
         var onFinal: (([CaptionSegment]) -> Void)?
         var onFailure: ((Failure) -> Void)?
+        var onPhraseRankingFailure: (() -> Void)?
         var supportsOnDeviceRecognition = true
         var starts = 0
         var stops = 0
@@ -109,14 +110,14 @@ enum CaptionLifecycleTests {
         static let shared = CaptionPrivacy()
         func sync(enabled: Bool) {}
     }
-    struct CaptionAudioSource {
+    struct CaptionAudioSource: Equatable {
         var computer = true
         var microphone = false
-        struct App { var isTerminated = false; var processIdentifier = 1 }
+        struct App: Equatable { var isTerminated = false; var processIdentifier = 1 }
         var app: App?
         var device: AVCaptureDevice?
     }
-    struct AVCaptureDevice {
+    struct AVCaptureDevice: Equatable {
         enum Media { case audio }
         static func authorizationStatus(for media: Media) -> SFSpeechRecognizer.Authorization { .authorized }
         static func `default`(for media: Media) -> Self? { Self() }
@@ -141,7 +142,11 @@ enum CaptionLifecycleTests {
         func lost() { failed = true; onLost?() }
         var onMeter: ((Float, Float, Double) -> Void)?
         func receive(_ sample: Int, microphone: Bool) { onBuffer?(sample) }
-        func record(to file: Recording?) {}
+        var failedRecording: URL?
+        var failOnDrain: URL?
+        func record(to file: Recording?) {
+            if file == nil, let failOnDrain { failedRecording = failOnDrain }
+        }
         func activate() {}
         func suspend() {}
     }
@@ -155,9 +160,14 @@ enum CaptionLifecycleTests {
         func hide() {}
     }
     struct Recording { let url: URL }
+    struct CaptionAudioLibrary {
+        static let shared = CaptionAudioLibrary()
+        func finished() {}
+    }
     class Fixture: @unchecked Sendable {
         var phase = Service.Phase.idle
-        var notice: String?
+        var sessionNotice: String?
+        var recordingNotice: String?
         var startToken = 0
         var startTask: Task<Void, Never>?
         var restartAfterStop = false
@@ -168,7 +178,6 @@ enum CaptionLifecycleTests {
         var isTransitioning: Bool { isPausing || switching || phase == .starting || phase == .stopping }
         var elapsed = 0.0
         var source = CaptionAudioSource()
-        var previousSource: CaptionAudioSource?
         var queuedSource: CaptionAudioSource?
         var pausedMicrophoneID: String?
         var recording: Recording?
@@ -182,12 +191,11 @@ enum CaptionLifecycleTests {
         lazy var sessionStore = CaptionSessionStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         func storageNotice(_ error: Error, fallback: String) -> String { fallback }
         var recordingDuration = 0.0
-        var isRecordingAudio: Bool { recording != nil }
+        var isRecordingAudio = false
         var systemLevel: Float = 0
         var microphoneLevel: Float = 0
         var audioSourceLabel = "System"
         let strings = CaptionFeatureStrings.enUS
-        func finishRecording() { recording = nil }
         func confirm(_ text: String) -> Bool { true }
         func captionAudioText(_ zh: String, _ en: String) -> String { en }
         var recognizer: CaptionRecognizer?
@@ -447,6 +455,19 @@ enum CaptionLifecycleTests {
         suite.expect(resumed && identity != nil && paused.session?.id == identity
                      && paused.session?.segments.isEmpty == true,
                      "resume keeps the same session and rejects late audio from before the pause")
+        paused.togglePause()
+        guard await waitFor({ paused.isPaused }) else { return }
+        paused.recording = Recording(url: URL(fileURLWithPath: "/tmp/paused.caf"))
+        paused.isRecordingAudio = true
+        paused.selectAudio(CaptionAudioSource(app: .init()))
+        suite.expect(!paused.isRecordingAudio && paused.recording == nil,
+                     "confirming a source change while paused closes the old clip")
+        paused.source.app?.isTerminated = true
+        paused.togglePause()
+        let unavailable = await waitFor { paused.isPaused && paused.phase == .listening }
+        suite.expect(unavailable && paused.source.app?.isTerminated == true &&
+                     paused.tap == nil && RecorderSystemAudioTap.pending.isEmpty,
+                     "a failed resume cannot silently restore all-app audio")
         paused.stop()
         _ = await waitFor { paused.phase == .idle }
 
@@ -486,8 +507,23 @@ enum CaptionLifecycleTests {
                      "matching final translation is normalized and indexed by target")
         finalized.recognizer?.onPartial?("next")
         suite.expect(finalized.liveSpeaker == nil, "a partial never inherits the previous speaker")
+        let failedURL = URL(fileURLWithPath: "/tmp/clip.caf")
+        finalized.recording = Recording(url: failedURL)
+        finalized.isRecordingAudio = true
+        finalized.tap?.failOnDrain = failedURL
+        finalized.finishRecording()
+        suite.expect(finalized.notice == finalized.clipError,
+                     "final drain reports a failed write even before the delayed error callback")
+        let nextURL = URL(fileURLWithPath: "/tmp/next.caf")
+        finalized.recording = Recording(url: nextURL)
+        finalized.isRecordingAudio = true
+        finalized.tap?.onWriteError?(failedURL)
+        await Task.yield()
+        suite.expect(finalized.recording?.url == nextURL && finalized.notice == finalized.clipError,
+                     "stale failure cannot stop a new recording or lose the warning")
         finalized.stop()
         _ = await waitFor { finalized.phase == .idle }
+        suite.expect(finalized.notice == finalized.clipError, "recording error survives session finalization")
         suite.expect(finalized.finished.last?.segments.count == 1
                         && finalized.finished.last?.segments.first?.end == 1,
                      "stopping after a final does not append or extend the displayed final")
