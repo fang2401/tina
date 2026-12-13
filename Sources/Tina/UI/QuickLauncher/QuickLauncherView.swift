@@ -515,6 +515,7 @@ struct QuickLauncherView: View {
         case .uninstaller: return l10n.s.uninstallerName
         case .cleaner: return l10n.s.cleanerName
         case .screenshot: return FeatureStrings.screenshot(l10n.language).pageTitle
+        case .screenshotWorkspace: return ScreenshotWorkspaceEntry.title(l10n.language)
         case .screenRecorder:
             let strings = FeatureStrings.recorder(l10n.language)
             return recorder.isRecording ? strings.stopButton : strings.pageTitle
@@ -540,6 +541,7 @@ struct QuickLauncherView: View {
         case .uninstaller: return "trash"
         case .cleaner: return "sparkle"
         case .screenshot: return "camera.viewfinder"
+        case .screenshotWorkspace: return "rectangle.stack.badge.plus"
         case .screenRecorder: return recorder.isRecording ? "stop.circle" : "record.circle"
         case .cameraPreview: return "web.camera"
         case .scratchpad: return "note.text"

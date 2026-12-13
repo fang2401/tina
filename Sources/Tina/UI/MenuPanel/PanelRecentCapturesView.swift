@@ -152,6 +152,24 @@ struct RecentCapturesView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.mini)
+                    if entry.kind == .screenshot, AppFeature.screenshot.isAvailable {
+                        if history.hasSource(entry) {
+                            Button {
+                                onClose?()
+                                history.recapture(entry)
+                            } label: {
+                                Image(systemName: "camera.rotate")
+                            }
+                            .controlSize(.mini)
+                            .help(ScreenshotPrecisionText.retake.label())
+                            .accessibilityLabel(ScreenshotPrecisionText.retake.label())
+                        }
+                        Button { history.restoreScreenshot(entry, pin: true) } label: {
+                            Image(systemName: "pin")
+                        }
+                        .controlSize(.mini)
+                        .help(FeatureStrings.screenshot(L10n.shared.language).pinButton)
+                    }
                     Button {
                         history.remove(entry)
                     } label: {

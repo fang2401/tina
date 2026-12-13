@@ -38,6 +38,7 @@ struct ScreenshotCaptureSettings: View {
     @AppStorage(DefaultsKey.screenshotToolOrder) private var toolOrderRaw =
         ScreenshotSupport.Tool.defaultOrderStorage
     @AppStorage(DefaultsKey.screenshotToolShortcutsEnabled) private var toolShortcutsEnabled = true
+    @AppStorage(DefaultsKey.screenshotAnnotateFirst) private var annotateFirst = false
     @AppStorage(DefaultsKey.screenshotCopyToClipboard) private var copyToClipboard = false
     @AppStorage(DefaultsKey.screenshotCopyImageOnly) private var copyImageOnly = false
     @AppStorage(DefaultsKey.screenshotAddToShelf) private var addToShelf = false
@@ -130,6 +131,19 @@ struct ScreenshotCaptureSettings: View {
             }
             .settingsFormSectionAnchor(tool == .scrolling ? .screenshotScrolling : .screenshot)
 
+            if tool == .screenshot {
+                Section {
+                    ScreenshotWorkspaceMenu()
+                    DisclosureGroup(ScreenshotPrecisionText.adjust.label()) {
+                        ScreenshotPrecisionSettings()
+                    }
+                    DisclosureGroup(ScreenshotAutomationStrings().presets) {
+                        ScreenshotAutomationSettings()
+                        ScreenshotLocalShortcutSettings()
+                    }
+                }
+            }
+
             Section {
                 if tool != .scrolling {
                     Toggle(strings.freezeToggle, isOn: $freeze)
@@ -202,6 +216,7 @@ struct ScreenshotCaptureSettings: View {
                 folderRow
                 subfolderRow
                 fileNameRow
+                ScreenshotNamingSettings()
                 Toggle(strings.downscaleToggle, isOn: $downscale)
                 Text(strings.downscaleCaption)
                     .font(.caption)
@@ -309,6 +324,9 @@ struct ScreenshotCaptureSettings: View {
     private var defaultActionRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             ScreenshotDefaultActionPicker(strings: strings, selection: $defaultActionRaw)
+            if defaultAction != .preset {
+                Toggle(strings.editButton + " → " + ScreenshotAutomationStrings().confirm, isOn: $annotateFirst)
+            }
             if defaultActionRaw != ScreenshotDefaultAction.edit.rawValue {
                 Text(strings.defaultActionCaption)
                     .font(.caption)
@@ -337,8 +355,8 @@ struct ScreenshotCaptureSettings: View {
     private var usesAutomaticConfirmationPreview: Bool {
         guard let action = ScreenshotDefaultAction(rawValue: defaultActionRaw) else { return false }
         switch action {
-        case .save, .saveAndCopy, .copy: return true
-        case .none, .edit: return false
+        case .save, .saveAndCopy, .copy, .pin, .copyAndPin: return true
+        case .none, .edit, .preset: return false
         }
     }
 
@@ -677,6 +695,9 @@ struct ScreenshotDefaultActionPicker: View {
             Text(strings.defaultActionSaveAndCopy).tag(ScreenshotDefaultAction.saveAndCopy.rawValue)
             Text(strings.copyButton).tag(ScreenshotDefaultAction.copy.rawValue)
             Text(strings.editButton).tag(ScreenshotDefaultAction.edit.rawValue)
+            Text(strings.pinButton).tag(ScreenshotDefaultAction.pin.rawValue)
+            Text(strings.copyButton + " + " + strings.pinButton).tag(ScreenshotDefaultAction.copyAndPin.rawValue)
+            Text(ScreenshotAutomationStrings().presets).tag(ScreenshotDefaultAction.preset.rawValue)
         }
     }
 }

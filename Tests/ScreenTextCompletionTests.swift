@@ -96,7 +96,12 @@ enum ScreenTextCompletionTests {
         func close() { reading = nil }
     }
     class EditorState {
-        struct Model { var selectedText = "" }
+        struct Model {
+            var selectedText = ""
+            var hasMasks = false
+            var outputBlocked = false
+            var allowsSecondaryOutput: Bool { !outputBlocked }
+        }
         var model = Model()
     }
     class ClipboardPreviewState {

@@ -17,7 +17,8 @@ enum ScreenshotCaptureEngine {
     static func captureDisplay(_ displayID: CGDirectDisplayID,
                                includePointer: Bool,
                                hideTinaWindows: Bool,
-                               protectedWindowIDs: Set<CGWindowID>) async -> CGImage? {
+                               protectedWindowIDs: Set<CGWindowID>,
+                               displayP3: Bool = false) async -> CGImage? {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(
             false, onScreenWindowsOnly: true)
         else { return nil }
@@ -30,7 +31,7 @@ enum ScreenshotCaptureEngine {
         return await captureDisplay(display,
                                     scale: screenScale(for: displayID),
                                     excluding: ownWindows,
-                                    includePointer: includePointer)
+                                    includePointer: includePointer, displayP3: displayP3)
     }
 
     static func captureDisplayRegion(displayID: CGDirectDisplayID,
@@ -101,7 +102,9 @@ enum ScreenshotCaptureEngine {
     /// are simply absent; the caller decides how to degrade.
     static func captureAllDisplays(includePointer: Bool,
                                    hideTinaWindows: Bool,
-                                   protectedWindowIDs: Set<CGWindowID>) async -> [CGDirectDisplayID: CGImage] {
+                                   protectedWindowIDs: Set<CGWindowID>,
+                                   displayIDs: Set<CGDirectDisplayID>? = nil,
+                                   displayP3: Bool = false) async -> [CGDirectDisplayID: CGImage] {
         var span = AppPerf.begin(.quickTools, "captureAllDisplays", thresholdMs: 1_000)
         defer { span.end() }
         let content: SCShareableContent
@@ -118,13 +121,13 @@ enum ScreenshotCaptureEngine {
         var result: [CGDirectDisplayID: CGImage] = [:]
         for screen in NSScreen.screens {
             let id = screen.displayID
-            guard id != 0,
+            guard id != 0, displayIDs?.contains(id) != false,
                   let display = content.displays.first(where: { $0.displayID == id })
             else { continue }
             if let image = await captureDisplay(display,
                                                 scale: screen.backingScaleFactor,
                                                 excluding: ownWindows,
-                                                includePointer: includePointer) {
+                                                includePointer: includePointer, displayP3: displayP3) {
                 result[id] = image
             }
         }
@@ -158,13 +161,13 @@ enum ScreenshotCaptureEngine {
     private static func captureDisplay(_ display: SCDisplay,
                                        scale: CGFloat,
                                        excluding ownWindows: [SCWindow],
-                                       includePointer: Bool) async -> CGImage? {
+                                       includePointer: Bool, displayP3: Bool = false) async -> CGImage? {
         let filter = SCContentFilter(display: display, excludingWindows: ownWindows)
         let configuration = SCStreamConfiguration()
         configuration.width = max(1, Int((CGFloat(display.width) * scale).rounded()))
         configuration.height = max(1, Int((CGFloat(display.height) * scale).rounded()))
         configuration.showsCursor = includePointer
-        configuration.colorSpaceName = CGColorSpace.sRGB
+        configuration.colorSpaceName = displayP3 ? CGColorSpace.displayP3 : CGColorSpace.sRGB
         return try? await SCScreenshotManager.captureImage(contentFilter: filter,
                                                            configuration: configuration)
     }
@@ -237,7 +240,8 @@ enum ScreenshotCaptureEngine {
     /// The window drawn on its own by ScreenCaptureKit, whole wherever it
     /// sits. Watch reads a window through this as well, in its capture turn.
     static func captureIndependentWindow(_ windowID: CGWindowID, scale: CGFloat,
-                                         requireFullFrame: Bool = false) async -> CGImage? {
+                                         requireFullFrame: Bool = false,
+                                         includeShadow: Bool? = nil, includePointer: Bool = false) async -> CGImage? {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(
             false, onScreenWindowsOnly: true),
             let window = content.windows.first(where: { $0.windowID == windowID })
@@ -251,7 +255,8 @@ enum ScreenshotCaptureEngine {
         // for the best one; this is the only window stream here.
         configuration.captureResolution = .best
         if requireFullFrame { configuration.ignoreGlobalClipSingleWindow = true }
-        configuration.showsCursor = false
+        if let includeShadow { configuration.ignoreShadowsSingleWindow = !includeShadow }
+        configuration.showsCursor = includePointer
         configuration.colorSpaceName = CGColorSpace.sRGB
         let filter = SCContentFilter(desktopIndependentWindow: window)
         guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter,
@@ -554,5 +559,44 @@ extension NSScreen {
     /// callers treat as not capturable.
     var displayID: CGDirectDisplayID {
         (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+}
+
+extension ScreenshotCaptureEngine {
+    /// Call once when accepting fresh screen pixels, before opening any editor.
+    /// Imported images, history and retries must never sample the current desktop.
+    static func namingSource(anchorRect: CGRect, refreshOrigin: ScreenshotRefreshOrigin?) -> ScreenshotNaming {
+        let defaults = UserDefaults.standard
+        let pattern = defaults.string(forKey: DefaultsKey.screenshotFileNamePattern) ?? ""
+        let wantsApp = pattern.contains("%app")
+        let wantsTitle = pattern.contains("%title") && defaults.bool(forKey: ScreenshotNaming.titleKey)
+        guard wantsApp || wantsTitle, CGPreflightScreenCaptureAccess() else { return .empty }
+
+        let target: (id: CGWindowID, pid: pid_t)?
+        if case let .window(id, owner, _, _) = refreshOrigin {
+            target = (id, owner)
+        } else {
+            target = nil
+        }
+        let options: CGWindowListOption = target == nil
+            ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionIncludingWindow
+        guard let windows = CGWindowListCopyWindowInfo(options, target?.id ?? kCGNullWindowID)
+            as? [[String: Any]] else { return .empty }
+        let center = CGPoint(x: anchorRect.midX, y: CGDisplayBounds(CGMainDisplayID()).height - anchorRect.midY)
+        for entry in windows {
+            guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid > 0, pid != getpid() else { continue }
+            if let target {
+                guard pid == target.pid, entry[kCGWindowNumber as String] as? CGWindowID == target.id
+                else { continue }
+            } else {
+                guard !anchorRect.isEmpty, entry[kCGWindowLayer as String] as? Int == 0,
+                      (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+                      let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
+                      CGRect(dictionaryRepresentation: bounds)?.contains(center) == true else { continue }
+            }
+            return ScreenshotNaming(app: wantsApp ? entry[kCGWindowOwnerName as String] as? String : nil,
+                                    title: wantsTitle ? entry[kCGWindowName as String] as? String : nil)
+        }
+        return .empty
     }
 }

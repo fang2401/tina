@@ -12,7 +12,11 @@ enum NotchCaptureKeyboardContract {
         var attachedSheet: NSPanel?
         var firstResponder: Any?
     }
-    final class NSText {}
+    class NSText {}
+    final class NSTextView: NSText {
+        func hasMarkedText() -> Bool { true }
+    }
+    enum DefaultsKey { static let precisionBlur = "test.precisionBlur" }
     final class ScreenshotOverlayPanel: NSPanel {
         var overlayView = Overlay()
         let screenFrame = CGRect(x: 0, y: 0, width: 100, height: 100)
@@ -179,6 +183,7 @@ enum NotchCaptureKeyboardTests {
             let dragging = Contract.ScreenshotOverlayPanel()
             dragging.overlayView.isDragging = true
             selection.draggingPanel = dragging
+            selection.panels = [dragging]
             suite.expect(Event.handler?(Event(window: panel, keyCode: UInt16(kVK_Space))) == nil && selection.spaceIsDown,
                    "Space still moves a selection even while a chooser control has focus")
             dragging.overlayView.isDragging = false
@@ -191,6 +196,9 @@ enum NotchCaptureKeyboardTests {
         selection.screenCaptureOptions?.hasFocusedControl = false
         panel.firstResponder = Contract.NSText()
         suite.expect(Event.handler?(enter) != nil && selection.actions.isEmpty, "a chooser text editor retains Return")
+        panel.firstResponder = Contract.NSTextView()
+        suite.expect(Event.handler?(Event(window: panel, keyCode: UInt16(kVK_Escape))) != nil
+                     && selection.actions.isEmpty, "IME composition keeps Escape")
         panel.firstResponder = nil
         let unrelated = Contract.NSPanel()
         suite.expect(Event.handler?(Event(window: unrelated, keyCode: UInt16(kVK_Return))) != nil,

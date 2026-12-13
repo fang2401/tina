@@ -347,14 +347,14 @@ private struct FailableRadialMenuItem: Decodable {
 /// Tina tools a slice can trigger. Raw values persist inside the items
 /// blob; never rename them.
 enum RadialMenuTool: String, Codable, CaseIterable, Identifiable {
-    case screenshot, screenRecorder, colorPicker, screenOCR, micMute, clipboardHistory, quickLauncher,
+    case screenshot, screenshotWorkspace, screenRecorder, colorPicker, screenOCR, micMute, clipboardHistory, quickLauncher,
          cameraPreview, scratchpad, shelf, cleaner, uninstaller, appUpdates, cleaningMode, keepAwake
 
     var id: String { rawValue }
 
     var feature: AppFeature {
         switch self {
-        case .screenshot: return .screenshot
+        case .screenshot, .screenshotWorkspace: return .screenshot
         case .screenRecorder: return .screenRecorder
         case .colorPicker: return .colorPicker
         case .screenOCR: return .screenOCR
@@ -372,7 +372,7 @@ enum RadialMenuTool: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var symbolName: String { feature.symbolName }
+    var symbolName: String { self == .screenshotWorkspace ? "rectangle.stack.badge.plus" : feature.symbolName }
 
     /// Hub availability and a feature's own master switch are separate. A
     /// saved Shelf slice stays dormant while Shelf is explicitly disabled and

@@ -9,6 +9,17 @@ enum ScreenshotCanvasModelTests {
         var baseImage: CGImage
         var imageSize: CGSize { CGSize(width: baseImage.width, height: baseImage.height) }
         var annotations: [ScreenshotSupport.Annotation] = []
+        var pen = ScreenshotAnnotationStyle()
+        var syncing = false
+        var erasing = false
+        var polyline = false
+        var lineID: UUID?
+        var hideNotes = false
+        var outputBlocked = false
+        private var output = ScreenshotEditorOutputPolicy()
+        func revise() { output.revise() }
+        var extraSelection = Set<UUID>()
+        var groupDrag: [ScreenshotSupport.Annotation] = []
         var selectedID: UUID?
         var draftID: UUID?
         var editingSelectedAnnotation = false

@@ -200,6 +200,7 @@ enum SettingsBackupSupport {
         DefaultsKey.commandBarUsage,
         DefaultsKey.commandBarQueryHabits,
         DefaultsKey.commandBarQueryHabitKey,
+        ScreenshotNaming.titleKey,
         // A chosen folder is authority on one Mac, not portable configuration.
         // Restoring it elsewhere could search a different volume or trigger a
         // protected-folder prompt without a fresh choice.

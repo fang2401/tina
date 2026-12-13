@@ -8,7 +8,7 @@ import Foundation
 enum ScreenshotPreviewHoverTests {
     typealias DispatchQueue = NotchScreenRefreshContract.DispatchQueue
 
-    enum Action: Hashable { case edit, copy, save }
+    enum Action: Hashable { case edit, copy, save, pin }
 
     final class Model {
         var disabledActions: Set<Action> = []
@@ -53,6 +53,19 @@ enum ScreenshotPreviewHoverTests {
                 && Controller.disabledActions(for: [.save, .copy]) == [.save]
                 && Controller.disabledActions(for: []).isEmpty,
                "only automatic Save is disabled on the preview; Copy stays available to re-copy")
+        let pinPreview = Controller()
+        var pinAttempts = 0
+        pinPreview.action = { action in
+            pinAttempts += 1
+            return pinAttempts == 1 ? [] : [action]
+        }
+        pinPreview.perform(.pin)
+        suite.expect(!pinPreview.closed, "failed Pin leaves the preview open")
+        pinPreview.perform(.pin)
+        pinPreview.perform(.pin)
+        suite.expect(pinAttempts == 2 && pinPreview.closed, "successful retry closes the preview exactly once")
+        suite.expect(Controller.disabledActions(for: [.pin, .copy]) == [.pin],
+                     "confirmed pin cannot create a duplicate window")
         let confirmedPreview = Controller()
         var performedActions: [Action] = []
         confirmedPreview.action = { action in

@@ -58,9 +58,11 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 **What uses it.** The window switcher and Dock Preview for live thumbnails and titles, window pinning for the live mirror of a chosen window, Menu Bar Organizer for live icon previews (both the Settings visual layout bars and the optional floating bar), Dynamic Island Screen Watch for monitoring a chosen window or region locally, screenshots, copy text and QR code scanning from screen (including TOTP on-screen QR import — importing from a local QR image file needs no Screen Recording), and the screen recorder for the area, window or display you choose.
 
+Screen capture and live refresh require Screen Recording. Precision selection can use Accessibility to identify control bounds. You can still select a rectangle manually without Accessibility. Pinning local files or clipboard content, scanning an image file and drawing on a blank board work without Screen Recording.
+
 The color picker also uses this permission for Tina's magnifier and keyboard controls. Arrow keys select a pixel; Return or keypad Enter copies its color and closes the picker. C copies without closing. Without this permission, the native macOS color picker remains available.
 
-**If you say no.** The switcher falls back to app icons. Dock Preview, screenshots, copy text from screen and screen recording stay unavailable. Previews and text recognition remain local. A screenshot or recording is written only when you ask, and leaves your Mac only when you explicitly share it.
+**If you say no.** The switcher falls back to app icons. Dock Preview, screenshots, copy text from screen and screen recording stay unavailable. Previews and text recognition remain local. Check your screenshot default action and preset outputs to see which captures are saved or handed to another app.
 
 **Optional.** Yes.
 

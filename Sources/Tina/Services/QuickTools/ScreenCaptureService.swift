@@ -285,6 +285,10 @@ final class ScreenCaptureService: ObservableObject {
                        dedicatedTextCapture: Bool,
                        recorderAudio: RecorderSelectionAudioOptions) {
         guard ScreenshotSupport.captureRouteIsAuthorized(selected: selected) else { return }
+        if case .captured = outcome, !CGPreflightScreenCaptureAccess() {
+            showFailure(for: selected)
+            return
+        }
         switch outcome {
         case .captured(let capture):
             switch selected {

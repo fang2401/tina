@@ -31,6 +31,15 @@ enum ScreenshotSpotlightEditingTests {
     class State {
         var tool: ScreenshotSupport.Tool = .spotlight
         var annotations: [ScreenshotSupport.Annotation] = []
+        var pen = ScreenshotAnnotationStyle()
+        var erasing = false
+        var polyline = false
+        var hideNotes = false
+        var outputBlocked = false
+        private var output = ScreenshotEditorOutputPolicy()
+        func revise() { output.revise() }
+        var extraSelection = Set<UUID>()
+        var groupDrag: [ScreenshotSupport.Annotation] = []
         var selectedID: UUID?
         var draftID: UUID?
         let scale: CGFloat = 1

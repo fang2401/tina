@@ -400,6 +400,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func applicationWillTerminate(_ notification: Notification) {
         isTerminating = true
+        if AppFeature.screenshot.isAvailable {
+            ScreenshotAutomation.shared.stop()
+            ScreenshotPinController.shared.shutdown()
+            ScreenshotWhiteboard.shared.stop()
+        }
         AppleMenuLogoController.shared.stop()
         MenuBarOrganizer.shared.stop()
         CommandBarService.shared.restoreBorrowedInputSource()

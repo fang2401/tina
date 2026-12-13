@@ -370,6 +370,12 @@ struct PanelClipboardView: View {
                     .fixedSize()
                     .help(collectionStrings.addToCollection)
                 }
+                if AppFeature.screenshot.isAvailable {
+                    Button { history.pinEntry(entry) } label: { Image(systemName: "pin") }
+                        .buttonStyle(.plain)
+                        .help(FeatureStrings.screenshot(L10n.shared.language).pinButton)
+                        .accessibilityLabel(FeatureStrings.screenshot(L10n.shared.language).pinButton)
+                }
                 if ClipboardHistoryImageSupport.canEdit(entry), AppFeature.screenshot.isAvailable {
                     Button { history.editImage(entry) } label: {
                         Image(systemName: "pencil")

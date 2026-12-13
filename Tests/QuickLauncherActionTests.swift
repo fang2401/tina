@@ -96,6 +96,7 @@ enum QuickLauncherContract {
             (.micMute, .micMute, "micMute.toggle", nil),
             (.screenOCR, .screenOCR, "screenOCR.capture", 0.15),
             (.screenshot, .screenshot, "screenshot.capture", 0.15),
+            (.screenshotWorkspace, .screenshot, "workspace.menu", 0.15),
             (.screenRecorder, .screenRecorder, "recorder.toggle", 0.15),
             (.colorPicker, .colorPicker, "colorPicker.pick", 0.15),
             (.cameraPreview, .cameraPreview, "camera.show", 0.15),

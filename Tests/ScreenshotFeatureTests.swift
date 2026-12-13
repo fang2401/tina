@@ -928,12 +928,28 @@ enum ScreenshotFeatureTests {
                 && ScreenshotDefaultAction(rawValue: "bogus") == nil,
                "after-capture actions decode from their stored raw values")
         suite.expect(ScreenshotDefaultAction.allCases.filter(\.copiesToClipboard)
-                == [.saveAndCopy, .copy],
-               "only Copy and Save and copy put the capture on the clipboard")
+                == [.saveAndCopy, .copy, .copyAndPin],
+               "explicit copy actions include copy and pin")
         suite.expect(ScreenshotDefaultAction.allCases.map(\.withoutCopy)
-                == [.none, .save, .save, .none, .edit]
+                == [.none, .save, .save, .none, .edit, .pin, .pin, .preset]
                 && ScreenshotDefaultAction.allCases.allSatisfy { !$0.withoutCopy.copiesToClipboard },
                "turning automatic copy off drops only the copy half of the after-capture action")
+        for action in [ScreenshotDefaultAction.pin, .copyAndPin] {
+            suite.expect(action.resolvingAutoCopy(true) == .copyAndPin
+                && action.resolvingAutoCopy(false) == action
+                && !ScreenshotSupport.shouldRunBackgroundAutoCopy(autoCopyEnabled: true, defaultAction: action),
+                "auto-copy and explicit pin destinations merge before either one runs")
+            for pinned in [false, true] {
+                for copied in [false, true] {
+                    let complete = pinned && (action == .pin || copied)
+                    suite.expect(ScreenshotSupport.automaticActionSucceeded(action, saved: false,
+                        copied: copied, pinned: pinned) == complete
+                        && ScreenshotSupport.shouldShowQuickPreview(defaultAction: action, saved: false,
+                            copied: copied, pinned: pinned, confirmationEnabled: false) == !complete,
+                        "a partial pin always leaves a recovery preview")
+                }
+            }
+        }
         suite.expect(ScreenshotSupport.confirmationPreviewDurations.contains(1)
                 && ScreenshotSupport.confirmationPreviewDurations.contains(
                     ScreenshotSupport.defaultConfirmationPreviewDuration)
@@ -1041,7 +1057,7 @@ enum ScreenshotFeatureTests {
         let screenshotRouteBody = ((try? String(
             contentsOfFile: "Sources/Tina/Services/QuickTools/ScreenshotService.swift",
             encoding: .utf8)) ?? "")
-            .components(separatedBy: "    private func route(_ capture:").dropFirst().first?
+            .components(separatedBy: "    private func publishCapture(_ capture:").dropFirst().first?
             .components(separatedBy: "\n    }\n").first ?? ""
         suite.expect(screenshotRouteBody.contains("guard case .shown(let dismissInterval) = ScreenshotSupport.quickPreviewPresentation(")
                 && screenshotRouteBody.contains("defaults: defaults)\n        else { return }\n        presentPreview(capture,")
@@ -1077,7 +1093,7 @@ enum ScreenshotFeatureTests {
         let routeCancelAutoCopyRange = screenshotRouteBody.range(of: "cancelPendingAutoCopy()")
         let routeEditBranchRange = screenshotRouteBody.range(of: "if defaultAction == .edit {")
         let routeSnapshotRange = screenshotRouteBody.range(of: "let pasteboardChangeCount = NSPasteboard.general.changeCount")
-        let routeRunDefaultRange = screenshotRouteBody.range(of: "let result = runDefaultAction(defaultAction, capture: capture)")
+        let routeRunDefaultRange = screenshotRouteBody.range(of: "let result = pinResult ?? runDefaultAction(defaultAction, capture: capture)")
         let routePostActionAutoCopyRange = screenshotRouteBody.range(of: "saved: result.saved != nil,\n            copied: result.performed.contains(.copy))")
         suite.expect(screenshotRouteBody.components(separatedBy: "ScreenshotSupport.shouldRunBackgroundAutoCopy(").count == 3
                 && routeCancelAutoCopyRange != nil
@@ -1473,25 +1489,37 @@ enum ScreenshotFeatureTests {
             screenshotServiceCode.components(separatedBy: start).dropFirst().first?
                 .components(separatedBy: "\n    }\n").first ?? ""
         }
-        let routeStatements = serviceBody("    private func route(_ capture:")
+        let routeBody = serviceBody("    private func route(_ input:")
+        let publication = serviceBody("    private func publishCapture(_ capture:")
+        let routeStatements = (routeBody + "\n" + publication)
             .components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+        let routeOrder = routeStatements.compactMap { statement -> String? in
+            if statement.contains("editForOutput(") { return "confirm" }
+            if statement == "beginLatestCapture(capture)" { return "latest" }
+            if statement.contains("RecentCaptureService.shared.recordScreenshot(") { return "history" }
+            if statement.contains("let result = pinResult ?? runDefaultAction(") { return "output" }
+            return nil
+        }
         suite.expect(serviceBody("    private func teardownSurfaces() {").contains("invalidateLatestCaptureUploads()")
-                && routeStatements.dropFirst().first == "beginLatestCapture(capture)",
-               "turning screenshots off invalidates pending shortcut uploads, and every capture starts as the latest one")
+                && routeOrder == ["confirm", "latest", "history", "output"]
+                && routeBody.contains("self.publishCapture(approved, requested: action, pinResult: pinResult)")
+                && routeBody.contains("publishCapture(capture, requested: requested)")
+                && !routeBody.contains("beginLatestCapture("),
+               "teardown invalidates uploads and unconfirmed drafts cannot reach latest capture, history or outputs")
         suite.expect(serviceBody("    func syncWithPreferences() {")
                     .contains("enabled: ScreenshotSharingSupport.uploadShortcutEnabled(in: defaults),"),
                "the upload shortcut is registered only while it and temporary links are both on")
-        suite.expect(serviceBody("    private func route(_ capture:").contains("latestCapture: latestCaptureToken)")
+        suite.expect(publication.contains("latestCapture: latestCaptureToken)")
                 && serviceBody("    func restorePreview(").contains("latestCapture: nil)")
                 && screenshotServiceCode.contains("self.discardLatestCapture(latestCapture)\n                    return [.discard]"),
                "discarding the preview of the latest capture withholds it, while a preview reopened from history does not")
         let previewDiscard = screenshotServiceCode.components(separatedBy: "case .discard:")
             .dropFirst().first?.components(separatedBy: "return [.discard]").first ?? ""
-        let routeBody = serviceBody("    private func route(_ capture:")
         suite.expect(previewDiscard.contains("unshelve(latestCapture)")
-                && routeBody.components(separatedBy: "autoShelve(").count == 2
-                && routeBody.contains("autoShelve(capture, saved: result.saved?.url)"),
+                && !routeBody.contains("autoShelve(")
+                && publication.components(separatedBy: "autoShelve(").count == 2
+                && publication.contains("autoShelve(capture, saved: result.saved?.url)"),
                "a capture that does not open in the editor is offered to the shelf once, and discarding it from its preview takes it back")
         // In the island the menu arrow is hidden, so a click there must open
         // the durations rather than publish at once.
@@ -2878,7 +2906,9 @@ enum ScreenshotFeatureTests {
                 && ScreenshotSupport.mergedRecognition([upperBand, middleBand], tiles: mergeTiles).runs == nil,
                "a band recognition could not read keeps text only areas covering all of themselves")
         suite.expect(screenshotEditorSource.contains("ScreenshotSupport.mergedRecognition(reads, tiles: tiles)")
-                && screenshotEditorSource.contains("self.textRuns = merged.runs")
+                && screenshotEditorSource.contains("self.textWords = self.hasMasks ? [] : merged.words")
+                && screenshotEditorSource.contains("let runs = merged.runs.map")
+                && screenshotEditorSource.contains("self.textRuns = runs")
                 && screenshotEditorSource.contains("reads.append(nil)"),
                "the editor publishes the merged words and runs, and marks a band recognition failed on")
         suite.expect(screenshotEditorSource.contains("annotations[index].blurStyle = blurStyle")

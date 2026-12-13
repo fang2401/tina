@@ -456,6 +456,7 @@ extension RadialMenuItem {
             return GlobalShortcut(storageValue: payload)?.displayString ?? text.kindShortcut
         case .tool:
             guard let tool else { return text.kindTool }
+            if tool == .screenshotWorkspace { return ScreenshotWorkspaceEntry.title(L10n.shared.language) }
             return tool.feature.hubTitle(L10n.shared.s, hub: FeatureStrings.hub(L10n.shared.language))
         case .quickToggle:
             return quickToggle?.radialTitle ?? FeatureStrings.quickToggles(L10n.shared.language).pageTitle

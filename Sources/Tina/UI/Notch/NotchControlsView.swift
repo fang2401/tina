@@ -20,7 +20,7 @@ struct NotchControlsView: View {
         let inBand = NotchLayout.bandLevelCount(levels.count, band: band)
         let bandLevels = Array(levels.prefix(inBand))
         let belowLevels = Array(levels.dropFirst(inBand))
-        let shortcuts = items.filter { !$0.isLevel && $0 != .music }
+        let shortcuts = NotchControlShortcut.shortcuts(for: items)
         let layout = NotchLayout.controls(hasCards: items.contains(.music), levelRow: !belowLevels.isEmpty,
                                           shortcutCount: shortcuts.count, width: size.width, height: size.height)
         if items.isEmpty {
@@ -37,7 +37,18 @@ struct NotchControlsView: View {
                     NotchRail(items: shortcuts, rows: layout.shortcutRows, itemWidth: NotchLayout.shortcutWidth,
                               width: size.width, spacing: NotchLayout.shortcutSpacing,
                               leastSpacing: NotchLayout.shortcutLeastSpacing, rowSpacing: layout.shortcutRowSpacing) { item in
-                        shortcut(item)
+                        switch item {
+                        case .control(let control): shortcut(control)
+                        case .workspace:
+                            NotchActionTile(symbol: "rectangle.stack.badge.plus",
+                                            title: ScreenshotWorkspaceEntry.title(l10n.language)) {
+                                service.perform {
+                                    guard NotchSupport.isEnabled(), NotchControlItem.screenshot.isAvailable(),
+                                          !ScreenshotService.shared.hasActiveCapture else { return }
+                                    ScreenshotWorkspaceAction.showMenu()
+                                }
+                            }
+                        }
                     }
                 }
             }

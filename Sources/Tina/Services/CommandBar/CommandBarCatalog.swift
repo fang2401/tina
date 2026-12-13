@@ -355,6 +355,25 @@ enum CommandBarCatalog {
         // Screen tools first: the beat lets the bar leave before capture.
         if AppFeature.screenshot.isAvailable {
             let screenshot = FeatureStrings.screenshot(language)
+            for action in ScreenshotWorkspaceAction.allCases where action.available {
+                entries.append(CommandBarEntry(
+                    id: "action.screenshot." + action.rawValue,
+                    title: action.title(language: language),
+                    subtitle: area(.screenshot, under: screenshot.pageTitle),
+                    icon: .symbol(action.symbol),
+                    run: { _ in afterBeat { action.perform() } }))
+            }
+            for preset in ScreenshotAutomation.shared.config.presets where preset.valid {
+                entries.append(CommandBarEntry(
+                    id: "action.screenshot.preset." + preset.id.uuidString,
+                    title: preset.name, subtitle: screenshot.pageTitle,
+                    icon: .symbol("play.rectangle"),
+                    run: { _ in afterBeat {
+                        let service = ScreenshotAutomation.shared
+                        guard let current = service.config.preset(preset.id) else { return }
+                        _ = service.run(current)
+                    } }))
+            }
             let autoScroll = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotScrollingAutoScroll)
             entries.append(CommandBarEntry(
                 id: "action.screenshot",

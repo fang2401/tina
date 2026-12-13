@@ -646,6 +646,10 @@ final class ShelfTileView: NSView, NSDraggingSource {
                                   keyEquivalent: "")
             edit.target = self
             menu.addItem(edit)
+            let pin = NSMenuItem(title: FeatureStrings.screenshot(L10n.shared.language).pinButton,
+                                 action: #selector(pinImages), keyEquivalent: "")
+            pin.target = self
+            menu.addItem(pin)
         }
 
         menu.addItem(sharePresenter.shareMenuItem(for: urls, title: strings.shelfActionShare))
@@ -725,6 +729,11 @@ final class ShelfTileView: NSView, NSDraggingSource {
         NSWorkspace.shared.open(actionURLs,
                                 withApplicationAt: applicationURL,
                                 configuration: configuration)
+    }
+
+    @objc private func pinImages() {
+        guard AppFeature.screenshot.isAvailable else { return }
+        ScreenshotPinImport.shared.read(urls: actionURLs, receive: ScreenshotWorkspaceAction.pin)
     }
 
     @objc private func editImage() {

@@ -272,6 +272,7 @@ run_shell_tests() {
     ./Tests/UninstallSpacesTests.sh || test_status=1
     ./Tests/FinderExtensionUninstallTests.sh || test_status=1
     ./Tests/DeveloperInstallIsolationTests.sh || test_status=1
+    python3 -B Tests/RecentCaptureCommitTests.py || test_status=1
     python3 Tests/AgentDocsTests.py || test_status=1
     return $test_status
 }
@@ -651,6 +652,22 @@ if (( TEST )); then
         Sources/Tina/Services/QuickTools/MicMuteSupport.swift
         Sources/Tina/Services/QuickTools/QuickTogglesSupport.swift
         Sources/Tina/Services/QuickTools/ScreenshotCapturePolicy.swift
+        Sources/Tina/Services/QuickTools/ScreenshotPinInput.swift
+        Sources/Tina/Services/QuickTools/ScreenshotPinColor.swift
+        Sources/Tina/Services/QuickTools/BarcodeDetector.swift
+        Sources/Tina/Services/QuickTools/ScreenshotPinWorkspace.swift
+        Sources/Tina/Services/QuickTools/ScreenshotWhiteboardSupport.swift
+        Sources/Tina/Services/QuickTools/ScreenshotAnnotationPolicy.swift
+        Sources/Tina/Services/QuickTools/ScreenshotRegionGeometry.swift
+        Sources/Tina/Services/QuickTools/ScreenshotRefreshOrigin.swift
+        Sources/Tina/Services/QuickTools/ScreenshotWorkspaceEntry.swift
+        Sources/Tina/Services/Recorder/RecorderWindowIsolation.swift
+        Sources/Tina/Services/QuickTools/ScreenshotPreset.swift
+        Sources/Tina/Services/QuickTools/ScreenshotAnnotationApproval.swift
+        Sources/Tina/Services/QuickTools/ScreenshotWorkspaceBatch.swift
+        Sources/Tina/Services/QuickTools/ScreenshotWorkspaceExportCodec.swift
+        Sources/Tina/Core/ScreenshotLocalShortcut.swift
+        Sources/Tina/Services/QuickTools/ScreenshotNaming.swift
         Sources/Tina/Services/QuickTools/ScreenshotSupport.swift
         Sources/Tina/Services/QuickTools/ScreenshotCanvasSupport.swift
         Sources/Tina/Services/QuickTools/ScreenshotImageImport.swift
