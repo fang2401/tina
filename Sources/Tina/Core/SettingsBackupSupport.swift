@@ -75,6 +75,9 @@ enum SettingsBackupSupport {
     /// the built-in behavior"), still part of how the user set the app up.
     static let unregisteredPreferenceKeys: Set<String> = [
         "captionsAppearance", "captionsShieldEnabled", "captionsShieldShortcut",
+        // Bundle identifiers of apps excluded from element capture. Portable,
+        // and the user's deliberate exclusion must survive a restore.
+        DefaultsKey.precisionExcluded,
         DefaultsKey.autoQuitEnabled,
         DefaultsKey.shelfEnabled,
         DefaultsKey.finderCutPasteEnabled,

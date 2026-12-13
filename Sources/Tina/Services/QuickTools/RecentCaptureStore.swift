@@ -135,14 +135,17 @@ final class RecentCaptureStore {
             guard rename(staged.path, index.path) == 0 else { return false }
             entries = kept
             self.persistedEntries = kept
-            guard try Data(contentsOf: index) == data else { return false }
 
+            // The index is committed. From here, a failed unlink is a cleanup
+            // problem rather than a removal failure: returning false would make
+            // the caller publish the committed state as an error. Try every
+            // target, and let the next persist sweep anything left behind.
             // After commit, never restore references to potentially deleted images.
             for name in files where existing.contains(name) {
                 let url = root.appendingPathComponent(name)
-                guard Self.isRegularFile(url), unlink(url.path) == 0 else { return false }
+                if Self.isRegularFile(url) { _ = unlink(url.path) }
             }
-            return try files.isDisjoint(with: manager.contentsOfDirectory(atPath: root.path))
+            return true
         } catch {
             return false
         }

@@ -869,6 +869,7 @@ enum DefaultsKey {
     static let precisionLoop = "screenshotPrecisionLoop"
     static let precisionBlur = "screenshotPrecisionBlur"
     static let precisionAX = "screenshotPrecisionAX"
+    static let precisionExcluded = "screenshotPrecisionExcluded"
     static let precisionOff = "screenshotPrecisionOff"
     static let precisionEnter = "screenshotPrecisionEnter"
     static let precisionDouble = "screenshotPrecisionDouble"

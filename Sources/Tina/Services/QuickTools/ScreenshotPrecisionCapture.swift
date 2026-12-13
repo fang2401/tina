@@ -203,7 +203,7 @@ enum ScreenshotPrecisionAX {
               let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, window) as? [[String: Any]],
               let pid = list.first?[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
               let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { return [] }
-        let excluded = UserDefaults.standard.string(forKey: "screenshotPrecisionExcluded") ?? ""
+        let excluded = UserDefaults.standard.string(forKey: DefaultsKey.precisionExcluded) ?? ""
         guard !excluded.split(whereSeparator: { $0.isWhitespace || $0 == "," }).contains(Substring(bundle)) else { return [] }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.06)

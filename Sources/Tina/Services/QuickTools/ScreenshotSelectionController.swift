@@ -2739,7 +2739,10 @@ fileprivate extension ScreenshotSelectionController {
             guard draft != nil else { return false }
             submit(DefaultsKey.precisionEnter)
         default:
-            guard let delta = Self.delta(key) else { return false }
+            // S/A/D/W are precision aliases only while a selection is being
+            // adjusted. The loupe's pointer nudge must leave the letters to the
+            // scrolling-capture and loupe shortcuts further down the chain.
+            guard let delta = Self.delta(key, letterAliases: precision || draft != nil) else { return false }
             if let draft {
                 let step = (shift ? 10 : CGFloat(1)) / draft.display.scale
                 move(draft, handle: handle, dx: delta.x * step, dy: delta.y * step)
@@ -2752,12 +2755,16 @@ fileprivate extension ScreenshotSelectionController {
         return true
     }
 
-    static func delta(_ key: Int) -> CGPoint? {
+    static func delta(_ key: Int, letterAliases: Bool = true) -> CGPoint? {
         switch key {
-        case kVK_LeftArrow, kVK_ANSI_A: return CGPoint(x: -1, y: 0)
-        case kVK_RightArrow, kVK_ANSI_D: return CGPoint(x: 1, y: 0)
-        case kVK_UpArrow, kVK_ANSI_W: return CGPoint(x: 0, y: -1)
-        case kVK_DownArrow, kVK_ANSI_S: return CGPoint(x: 0, y: 1)
+        case kVK_LeftArrow: return CGPoint(x: -1, y: 0)
+        case kVK_RightArrow: return CGPoint(x: 1, y: 0)
+        case kVK_UpArrow: return CGPoint(x: 0, y: -1)
+        case kVK_DownArrow: return CGPoint(x: 0, y: 1)
+        case kVK_ANSI_A where letterAliases: return CGPoint(x: -1, y: 0)
+        case kVK_ANSI_D where letterAliases: return CGPoint(x: 1, y: 0)
+        case kVK_ANSI_W where letterAliases: return CGPoint(x: 0, y: -1)
+        case kVK_ANSI_S where letterAliases: return CGPoint(x: 0, y: 1)
         default: return nil
         }
     }
