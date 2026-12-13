@@ -37,7 +37,7 @@ enum CleanerPolicy {
 
     /// Removing DerivedData during a build can interrupt Xcode's work.
     static func precheckDeveloperPath(_ path: String, xcodeRunning: Bool) -> Bool {
-        guard developerJunkPaths.contains(path), !deviceSupportPaths.contains(path) else { return false }
+        if path == xcodeArchivePath || deviceSupportPaths.contains(path) { return false }
         return path != derivedDataPath || !xcodeRunning
     }
 

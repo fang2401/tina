@@ -6,14 +6,14 @@ import Foundation
 /// Copy for the verification-code feature: the settings page, the menu panel
 /// block and every add or parse error read from this one set.
 struct TOTPAuthenticatorStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let panelCaption: String
     let addAccount: String
     let addTitle: String
     let pasteLabel: String
-    let pastePlaceholder: String
+    fileprivate(set) var pastePlaceholder: String
     let pasteHelp: String
     let useLink: String
     let manualHeader: String
@@ -76,7 +76,22 @@ struct TOTPAuthenticatorStrings {
 extension FeatureStrings {
     static func totpAuthenticator(_ language: AppLanguage) -> TOTPAuthenticatorStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = TOTPAuthenticatorStrings.enUS
+            text.title = "Verificatiecodes"
+            text.pastePlaceholder = "otpauth://totp/…"
+            return text
+        case .cs:
+            var text = TOTPAuthenticatorStrings.enUS
+            text.title = "Ověřovací kódy"
+            text.pastePlaceholder = "otpauth://totp/…"
+            return text
+        case .ca:
+            var text = TOTPAuthenticatorStrings.enUS
+            text.title = "Codis de verificació"
+            text.pastePlaceholder = "otpauth://totp/…"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

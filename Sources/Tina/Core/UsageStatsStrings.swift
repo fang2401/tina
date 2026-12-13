@@ -4,7 +4,7 @@
 import Foundation
 
 struct UsageStatsStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let today: String
@@ -23,7 +23,19 @@ struct UsageStatsStrings {
 extension FeatureStrings {
     static func usageStats(_ language: AppLanguage) -> UsageStatsStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = UsageStatsStrings.enUS
+            text.title = "Gebruiksstatistieken"
+            return text
+        case .cs:
+            var text = UsageStatsStrings.enUS
+            text.title = "Statistiky používání"
+            return text
+        case .ca:
+            var text = UsageStatsStrings.enUS
+            text.title = "Estadístiques d’ús"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

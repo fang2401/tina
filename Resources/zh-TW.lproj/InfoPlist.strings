@@ -22,3 +22,4 @@
 "NSNetworkVolumesUsageDescription" = "Tina 會將已確認的 WhatsApp 下載項目整理到你明確選擇的目標資料夾。如果你將截圖儲存在這裡，清理功能也會尋找被遺忘的截圖。";
 "NSRemovableVolumesUsageDescription" = "Tina 會將已確認的 WhatsApp 下載項目整理到你明確選擇的目標資料夾。如果你將截圖儲存在這裡，清理功能也會尋找被遺忘的截圖。";
 "NSCalendarsFullAccessUsageDescription" = "在螢幕頂部顯示即將到來的行程。行事曆行程只會保留在這部 Mac 上。";
+"NSSpeechRecognitionUsageDescription" = "讓即時字幕在本機把 Mac 播放的聲音轉換成文字。";

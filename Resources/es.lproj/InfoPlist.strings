@@ -22,3 +22,4 @@
 "NSNetworkVolumesUsageDescription" = "Tina organiza las descargas confirmadas de WhatsApp en una carpeta de destino que tú eliges expresamente. Limpieza también busca capturas olvidadas si guardas tus capturas aquí.";
 "NSRemovableVolumesUsageDescription" = "Tina organiza las descargas confirmadas de WhatsApp en una carpeta de destino que tú eliges expresamente. Limpieza también busca capturas olvidadas si guardas tus capturas aquí.";
 "NSCalendarsFullAccessUsageDescription" = "Muestra tus próximas citas en la parte superior de la pantalla. Los eventos del calendario se quedan en este Mac.";
+"NSSpeechRecognitionUsageDescription" = "Permite que los subtítulos en vivo conviertan el sonido del Mac en texto, con reconocimiento en este Mac.";

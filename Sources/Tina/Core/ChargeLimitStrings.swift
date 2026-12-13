@@ -5,7 +5,7 @@ import Foundation
 
 /// Copy for the charge limit card in Energy settings and its hub entry.
 struct ChargeLimitStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let toggle: String
@@ -31,7 +31,19 @@ struct ChargeLimitStrings {
 extension FeatureStrings {
     static func chargeLimit(_ language: AppLanguage) -> ChargeLimitStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = ChargeLimitStrings.enUS
+            text.title = "Oplaadlimiet"
+            return text
+        case .cs:
+            var text = ChargeLimitStrings.enUS
+            text.title = "Limit nabíjení"
+            return text
+        case .ca:
+            var text = ChargeLimitStrings.enUS
+            text.title = "Límit de càrrega"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

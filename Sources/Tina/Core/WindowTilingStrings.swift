@@ -5,11 +5,11 @@
 /// because it is a self-contained addition: one switch covers every language
 /// and the existing placement text stays untouched.
 struct WindowTilingStrings {
-    let title: String
+    fileprivate(set) var title: String
     let caption: String
-    let tileAll: String
-    let tileRows: String
-    let tileColumns: String
+    fileprivate(set) var tileAll: String
+    fileprivate(set) var tileRows: String
+    fileprivate(set) var tileColumns: String
     let maxPerRow: String
     let maxPerColumn: String
     let limitsCaption: String
@@ -18,7 +18,28 @@ struct WindowTilingStrings {
 
     static func localized(_ language: AppLanguage) -> WindowTilingStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca:
+        case .nl:
+            var text = localized(.enUS)
+            text.title = "Vensters rangschikken"
+            text.tileAll = "Alle vensters rangschikken"
+            text.tileRows = "In rijen"
+            text.tileColumns = "In kolommen"
+            return text
+        case .cs:
+            var text = localized(.enUS)
+            text.title = "Uspořádání oken"
+            text.tileAll = "Uspořádat všechna okna"
+            text.tileRows = "Do řádků"
+            text.tileColumns = "Do sloupců"
+            return text
+        case .ca:
+            var text = localized(.enUS)
+            text.title = "Distribució de finestres"
+            text.tileAll = "Distribueix totes les finestres"
+            text.tileRows = "En files"
+            text.tileColumns = "En columnes"
+            return text
+        case .enUS:
             return .init(title: "Tiling",
                          caption: "Arrange every window on the display of the active window. Press the same shortcut again to cycle through layouts.",
                          tileAll: "Tile all windows",

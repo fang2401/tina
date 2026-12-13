@@ -6,7 +6,7 @@ import Foundation
 /// Copy for hosts profiles: the settings page, the panel block and the
 /// validation messages all read from this one set.
 struct HostsProfilesStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let panelCaption: String
@@ -82,7 +82,19 @@ struct HostsProfilesStrings {
 extension FeatureStrings {
     static func hostsProfiles(_ language: AppLanguage) -> HostsProfilesStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = HostsProfilesStrings.enUS
+            text.title = "Hosts-profielen"
+            return text
+        case .cs:
+            var text = HostsProfilesStrings.enUS
+            text.title = "Profily hosts"
+            return text
+        case .ca:
+            var text = HostsProfilesStrings.enUS
+            text.title = "Perfils de hosts"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

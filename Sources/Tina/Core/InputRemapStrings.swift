@@ -4,7 +4,7 @@
 import Foundation
 
 struct InputRemapStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let addRule: String
@@ -18,7 +18,19 @@ struct InputRemapStrings {
 extension FeatureStrings {
     static func inputRemap(_ language: AppLanguage) -> InputRemapStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = InputRemapStrings.enUS
+            text.title = "Toetsen opnieuw toewijzen"
+            return text
+        case .cs:
+            var text = InputRemapStrings.enUS
+            text.title = "Přemapování kláves"
+            return text
+        case .ca:
+            var text = InputRemapStrings.enUS
+            text.title = "Reassignació de tecles"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

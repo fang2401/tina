@@ -6,7 +6,7 @@ import Foundation
 /// Copy for the night warmth schedule: the settings card, the panel block and
 /// the one-line status both share.
 struct NightWarmthStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let schedule: String
@@ -59,7 +59,19 @@ struct NightWarmthStrings {
 extension FeatureStrings {
     static func nightWarmth(_ language: AppLanguage) -> NightWarmthStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = NightWarmthStrings.enUS
+            text.title = "Warmere nachtkleuren"
+            return text
+        case .cs:
+            var text = NightWarmthStrings.enUS
+            text.title = "Noční teplé barvy"
+            return text
+        case .ca:
+            var text = NightWarmthStrings.enUS
+            text.title = "Tons càlids a la nit"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

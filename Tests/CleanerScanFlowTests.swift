@@ -161,7 +161,7 @@ enum CleanerScanFlowTests {
         workspace.runningApplications = [xcode]
         let scheduled = cleanFixture(scanned, escalate: false)
         suite.expect(scheduled.actions == ordinary.map { .trash($0.url) }
-                     && scheduled.phase == .done(freed: ordinary.reduce(0) { $0 + $1.size }, failed: 1),
+                     && scheduled.phase == .done(freed: 0, failed: 1, moved: ordinary.reduce(0) { $0 + $1.size }),
                      "opening Xcode after a scheduled scan protects DerivedData alone")
 
         let manual = Scanner()

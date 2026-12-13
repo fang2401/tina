@@ -2,18 +2,42 @@
 // Copyright (C) 2026 Vorssaint
 
 struct SwitcherWindowGroupStrings {
-    let title: String
+    fileprivate(set) var title: String
     let caption: String
-    let newGroup: String
-    let name: String
-    let addWindow: String
-    let unavailable: String
+    fileprivate(set) var newGroup: String
+    fileprivate(set) var name: String
+    fileprivate(set) var addWindow: String
+    fileprivate(set) var unavailable: String
 }
 
 extension FeatureStrings {
     static func switcherWindowGroups(_ language: AppLanguage) -> SwitcherWindowGroupStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca:
+        case .nl:
+            var text = switcherWindowGroups(.enUS)
+            text.title = "Venstergroepen"
+            text.newGroup = "Nieuwe groep"
+            text.name = "Groepsnaam"
+            text.addWindow = "Voeg venster toe"
+            text.unavailable = "Niet beschikbaar op dit bureaublad"
+            return text
+        case .cs:
+            var text = switcherWindowGroups(.enUS)
+            text.title = "Skupiny oken"
+            text.newGroup = "Nová skupina"
+            text.name = "Název skupiny"
+            text.addWindow = "Přidat okno"
+            text.unavailable = "Na této ploše není dostupné"
+            return text
+        case .ca:
+            var text = switcherWindowGroups(.enUS)
+            text.title = "Grups de finestres"
+            text.newGroup = "Grup nou"
+            text.name = "Nom del grup"
+            text.addWindow = "Afegeix una finestra"
+            text.unavailable = "No disponible en aquest escriptori"
+            return text
+        case .enUS:
             return .init(title: "Window groups",
                          caption: "Save named groups of windows. Switcher raises matching windows in order on the current display. Groups stay on this Mac.",
                          newGroup: "New group",

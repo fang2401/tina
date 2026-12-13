@@ -4,7 +4,7 @@
 import Foundation
 
 struct AutomationStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let addRule: String
@@ -20,7 +20,19 @@ struct AutomationStrings {
 extension FeatureStrings {
     static func automation(_ language: AppLanguage) -> AutomationStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = AutomationStrings.enUS
+            text.title = "Automatisering"
+            return text
+        case .cs:
+            var text = AutomationStrings.enUS
+            text.title = "Automatizace"
+            return text
+        case .ca:
+            var text = AutomationStrings.enUS
+            text.title = "Automatització"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

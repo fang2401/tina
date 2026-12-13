@@ -4,7 +4,7 @@
 import Foundation
 
 struct MacSettingsStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let current: String
@@ -18,7 +18,19 @@ struct MacSettingsStrings {
 extension FeatureStrings {
     static func macSettings(_ language: AppLanguage) -> MacSettingsStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = MacSettingsStrings.enUS
+            text.title = "Mac-instellingen"
+            return text
+        case .cs:
+            var text = MacSettingsStrings.enUS
+            text.title = "Nastavení Macu"
+            return text
+        case .ca:
+            var text = MacSettingsStrings.enUS
+            text.title = "Configuració del Mac"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

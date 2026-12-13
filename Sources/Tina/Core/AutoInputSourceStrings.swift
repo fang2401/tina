@@ -6,7 +6,7 @@ import Foundation
 /// Copy for automatic input source switching: the Settings page, the menu
 /// panel block and the rules-file errors all read from this one set.
 struct AutoInputSourceStrings {
-    let title: String
+    fileprivate(set) var title: String
     let hubDescription: String
     let caption: String
     let panelCaption: String
@@ -1145,7 +1145,19 @@ struct AutoInputSourceStrings {
 extension FeatureStrings {
     static func autoInputSource(_ language: AppLanguage) -> AutoInputSourceStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = AutoInputSourceStrings.enUS
+            text.title = "Automatische invoerbron"
+            return text
+        case .cs:
+            var text = AutoInputSourceStrings.enUS
+            text.title = "Automatický vstupní zdroj"
+            return text
+        case .ca:
+            var text = AutoInputSourceStrings.enUS
+            text.title = "Font d’entrada automàtica"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru

@@ -3,8 +3,8 @@
 
 /// Controls for the caption overlay, recording library, model settings and review.
 struct CaptionControlStrings {
-    let appearance: String
-    let font: String
+    fileprivate(set) var appearance: String
+    fileprivate(set) var font: String
     let system: String
     let bold: String
     let original: String
@@ -1685,7 +1685,22 @@ struct CaptionControlStrings {
 extension FeatureStrings {
     static func captionControls(_ language: AppLanguage) -> CaptionControlStrings {
         switch language {
-        case .enUS, .nl, .cs, .ca: return .enUS
+        case .nl:
+            var text = CaptionControlStrings.enUS
+            text.appearance = "Weergave"
+            text.font = "Lettertype"
+            return text
+        case .cs:
+            var text = CaptionControlStrings.enUS
+            text.appearance = "Vzhled"
+            text.font = "Písmo"
+            return text
+        case .ca:
+            var text = CaptionControlStrings.enUS
+            text.appearance = "Aspecte"
+            text.font = "Tipus de lletra"
+            return text
+        case .enUS: return .enUS
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru
