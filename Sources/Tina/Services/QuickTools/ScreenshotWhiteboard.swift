@@ -53,8 +53,11 @@ final class ScreenshotWhiteboard: ObservableObject {
         return present(alert) == .alertSecondButtonReturn && number == id(board) ? number : nil
     }
 
-    func startStatic() { start(live: false) }
-    func startTransparent() { start(live: true) }
+    func cancelDialog() {
+        guard let dialog else { return }
+        if let panel = dialog as? NSSavePanel { panel.cancel(nil) }
+        else if NSApp.modalWindow === dialog { NSApp.abortModal() }
+    }
 
     private func present(_ alert: NSAlert) -> NSApplication.ModalResponse {
         dialog = alert.window
@@ -70,12 +73,15 @@ final class ScreenshotWhiteboard: ObservableObject {
         return panel.runModal() == .OK && isActive && dialog === panel
     }
 
-    private func start(live: Bool) {
-        guard AppFeature.screenshot.isAvailable, dialog == nil else { return }
-        if isActive { finish() }
-        guard !isActive else { return }
+    func start(live: Bool) -> String {
+        guard AppFeature.screenshot.isAvailable else { return "denied" }
+        guard dialog == nil else { return "failed" }
+        if isActive {
+            let result = finishResult()
+            guard result == "success" else { return result }
+        }
         let screens = NSScreen.screens
-        guard !screens.isEmpty else { return }
+        guard !screens.isEmpty else { return "failed" }
         let front = NSWorkspace.shared.frontmostApplication
         previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         if !live, let draft = suspendedDraft {
@@ -83,7 +89,7 @@ final class ScreenshotWhiteboard: ObservableObject {
             observeSession()
             let screen = screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? screens[0]
             show(draft, live: false, on: screen)
-            return
+            return isActive ? "success" : "cancelled"
         }
         let picker = NSPopUpButton()
         for (index, screen) in screens.enumerated() {
@@ -111,7 +117,7 @@ final class ScreenshotWhiteboard: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         observeSession()
         guard present(prompt) == .alertFirstButtonReturn, AppFeature.screenshot.isAvailable,
-              screens.indices.contains(picker.indexOfSelectedItem) else { dismiss(); return }
+              screens.indices.contains(picker.indexOfSelectedItem) else { dismiss(); return "cancelled" }
         let screen = screens[picker.indexOfSelectedItem]
         let scale = screen.backingScaleFactor
         let frame = screen.frame
@@ -120,8 +126,9 @@ final class ScreenshotWhiteboard: ObservableObject {
         let fill = live ? nil : ScreenshotRenderer.color(colors[color.indexOfSelectedItem])
         guard NSScreen.screens.contains(screen),
               let image = ScreenshotWhiteboardSupport.bitmap(width: w, height: h, fill: fill)
-        else { dismiss(); fail(); return }
+        else { dismiss(); fail(); return "failed" }
         show(ScreenshotEditorModel(image: image, scale: scale), live: live, on: screen)
+        return isActive ? "success" : "cancelled"
     }
 
     private func show(_ model: ScreenshotEditorModel, live: Bool, on screen: NSScreen) {
@@ -215,8 +222,10 @@ final class ScreenshotWhiteboard: ObservableObject {
         isActive = false
     }
 
-    func finish() {
-        guard let canvas, dialog == nil else { return }
+    func finish() { _ = finishResult() }
+
+    func finishResult() -> String {
+        guard let canvas, dialog == nil else { return "failed" }
         canvas.endStroke()
         if !transparent && canvas.model.isDirty {
             let alert = NSAlert()
@@ -225,12 +234,16 @@ final class ScreenshotWhiteboard: ObservableObject {
             alert.addButton(withTitle: strings.discardConfirm)
             alert.addButton(withTitle: strings.cancel)
             switch present(alert) {
-            case .alertFirstButtonReturn: guard save() else { return }
+            case .alertFirstButtonReturn:
+                let result = saveResult(nil)
+                guard result == "success" else { return result }
             case .alertSecondButtonReturn: break
-            default: return
+            default: return "cancelled"
             }
         }
+        guard self.canvas === canvas else { return "cancelled" }
         dismiss()
+        return "success"
     }
 
     static func allowed(_ tool: ScreenshotSupport.Tool) -> Bool {
@@ -330,8 +343,10 @@ final class ScreenshotWhiteboard: ObservableObject {
     }
 
     @discardableResult
-    func save(_ preview: CGImage? = nil) -> Bool {
-        guard let canvas, let image = preview ?? canvas.rendered() else { fail(); return false }
+    func save(_ preview: CGImage? = nil) -> Bool { saveResult(preview) == "success" }
+
+    private func saveResult(_ preview: CGImage?) -> String {
+        guard let canvas, let image = preview ?? canvas.rendered() else { fail(); return "failed" }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = labels.title + ".png"
@@ -340,14 +355,14 @@ final class ScreenshotWhiteboard: ObservableObject {
         defer { dialog = nil }
         guard panel.runModal() == .OK, let url = panel.url, canvas === self.canvas,
               AppFeature.screenshot.isAvailable, preview == nil || CGPreflightScreenCaptureAccess()
-        else { return false }
+        else { return "cancelled" }
         guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-        else { fail(); return false }
+        else { fail(); return "failed" }
         do {
             try data.write(to: url, options: .atomic)
             if preview == nil { canvas.model.markExported() }
-            return true
-        } catch { fail(); return false }
+            return "success"
+        } catch { fail(); return "failed" }
     }
 
     func saveWithScreen() {

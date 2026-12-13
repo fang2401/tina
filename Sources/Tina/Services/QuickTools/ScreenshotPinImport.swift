@@ -9,20 +9,44 @@ final class ScreenshotPinImport {
     static let shared = ScreenshotPinImport()
     typealias Receiver = (ScreenshotPinInput) -> Void
     private var task: Task<Void, Never>?
+    private var batch: ScreenshotWorkspaceBatch?
     private var modal: NSWindow?
     private var revision: Int?
     private var configureInput = false
     private var labels: ScreenshotPinInputStrings { .strings(L10n.shared.language) }
     private var shot: ScreenshotFeatureStrings { FeatureStrings.screenshot(L10n.shared.language) }
 
+    func cancelWorkspace() {
+        if batch != nil { cancel() }
+    }
+
     func cancel() {
+        let old = batch
+        batch = nil
         task?.cancel()
         task = nil
         if let modal, NSApp.modalWindow === modal { NSApp.abortModal() }
-        modal?.orderOut(nil)
+        let window = modal
         modal = nil
+        (window as? NSOpenPanel)?.cancel(nil)
+        window?.orderOut(nil)
         revision = nil
         configureInput = false
+        if let old {
+            ScreenshotRecognition.shared.cancelWorkspace(old)
+            old.cancel()
+        }
+    }
+
+    private func finishImport() {
+        guard !Task.isCancelled else { return }
+        let completed = batch
+        batch = nil
+        task = nil
+        let valid = current
+        revision = nil
+        configureInput = false
+        if valid { completed?.close() } else { completed?.cancel() }
     }
 
     private var current: Bool {
@@ -50,13 +74,15 @@ final class ScreenshotPinImport {
         }
     }
 
-    func readClipboard(receive: @escaping Receiver) {
+    func readClipboard(batch: ScreenshotWorkspaceBatch? = nil, receive: @escaping Receiver) {
         cancel()
-        guard AppFeature.screenshot.isAvailable else { return }
+        guard AppFeature.screenshot.isAvailable else { batch?.record("denied"); batch?.close(); return }
+        self.batch = batch
         configureInput = NSEvent.modifierFlags.contains(.option)
         let count = NSPasteboard.general.changeCount
         revision = count
         task = Task {
+            defer { finishImport() }
             let items = await Task.detached(priority: .userInitiated) { () -> [Item]? in
                 let board = NSPasteboard.general
                 guard board.changeCount == count else { return nil }
@@ -76,14 +102,16 @@ final class ScreenshotPinImport {
                                 html: entry.string(forType: .html), rtf: entry.data(forType: .rtf))
                 }
             }.value
-            guard current, let items else { return }
+            guard current else { return }
+            guard let items else { batch?.record("denied"); return }
             await process(items, receive)
         }
     }
 
-    func readFiles(receive: @escaping Receiver) {
+    func readFiles(batch: ScreenshotWorkspaceBatch? = nil, receive: @escaping Receiver) {
         cancel()
-        guard AppFeature.screenshot.isAvailable else { return }
+        guard AppFeature.screenshot.isAvailable else { batch?.record("denied"); batch?.close(); return }
+        self.batch = batch
         let picker = NSOpenPanel()
         picker.allowsMultipleSelection = true
         picker.allowedContentTypes = [.image]
@@ -91,13 +119,19 @@ final class ScreenshotPinImport {
         picker.begin { [weak self] response in
             guard let self, self.modal === picker else { return }
             self.modal = nil
-            if response == .OK { self.read(urls: picker.urls, receive: receive) }
+            guard response == .OK else { self.cancel(); return }
+            self.processFiles(picker.urls, receive: receive)
         }
     }
 
     func read(urls: [URL], receive: @escaping Receiver) {
         cancel()
+        processFiles(urls, receive: receive)
+    }
+
+    private func processFiles(_ urls: [URL], receive: @escaping Receiver) {
         task = Task {
+            defer { finishImport() }
             await process(urls.map { $0.isFileURL ? Item(url: $0) : Item(text: $0.absoluteString) }, receive)
         }
     }
@@ -135,7 +169,7 @@ final class ScreenshotPinImport {
         }
         let result = alert.runModal()
         watcher?.invalidate()
-        modal = nil
+        if modal === alert.window { modal = nil }
         if NSApp.isActive, previous?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             previous?.activate(options: [])
         }
@@ -143,7 +177,15 @@ final class ScreenshotPinImport {
     }
 
     private func failed(_ message: String, _ receive: @escaping Receiver) {
-        if ask(message, action: L10n.shared.s.mediaSelectFile) == 0 { readFiles(receive: receive) }
+        let retry = ask(message, action: L10n.shared.s.mediaSelectFile) == 0
+        guard current else { return }
+        if retry {
+            let pending = batch
+            batch = nil
+            readFiles(batch: pending, receive: receive)
+        } else {
+            batch?.record("failed")
+        }
     }
 
     private func process(_ items: [Item], _ receive: @escaping Receiver) async {
@@ -166,6 +208,7 @@ final class ScreenshotPinImport {
             let choice = ask("\(shot.pinButton) · \(items.count)", detail: "⚠︎ " + labels.empty,
                              view: scroll, alternate: items.contains { $0.url != nil } ? labels.paths : nil)
             selected = zip(items, checks).compactMap { $1.state == .on ? $0 : nil }
+            guard current else { return }
             if choice == 2 {
                 let paths = selected.compactMap { $0.url?.path }.joined(separator: "\n")
                 if !paths.isEmpty { render(paths, html: nil, receive: receive) }
@@ -174,7 +217,7 @@ final class ScreenshotPinImport {
             guard choice == 0 else { return }
         }
         for (index, item) in selected.enumerated() {
-            guard current else { return }
+            guard current, batch?.stopped != true else { return }
             if item.url != nil || item.bitmap != nil {
                 let source = await Task.detached(priority: .userInitiated) { () -> (ScreenshotImageImport, Data, URL?)? in
                     if let url = item.url, url.host?.isEmpty != false || url.host == "localhost",
@@ -192,7 +235,10 @@ final class ScreenshotPinImport {
                 let error = "\(index + 1) · " + shot.imageImportFailed
                 guard let (input, data, url) = source else { failed(error, receive); continue }
                 if input.requiresSizeChoice && ask(shot.largeImageTitle, detail: shot.largeImageMessageFormat,
-                                                   action: shot.editReducedImage) != 0 { continue }
+                                                   action: shot.editReducedImage) != 0 {
+                    if current { batch?.record("cancelled") }
+                    continue
+                }
                 let result = await Task.detached(priority: .userInitiated) { () -> ScreenshotPinInput? in
                     guard let decoded = input.decode() else { return nil }
                     var animation: Data?
@@ -206,6 +252,7 @@ final class ScreenshotPinImport {
                 guard current else { return }
                 if let result {
                     receive(result)
+                    if current { await batch?.waitForOutput() }
                 } else if url != nil, let bitmap = item.bitmap {
                     await process([Item(bitmap: bitmap)], receive)
                 } else {
@@ -238,7 +285,10 @@ final class ScreenshotPinImport {
             view.string = text
             view.isEditable = false
             repeat {
-                guard ask(labels.select + " ≤ 20,000", view: scroll) == 0 else { return }
+                guard ask(labels.select + " ≤ 20,000", view: scroll) == 0 else {
+                    if current { batch?.record("cancelled") }
+                    return
+                }
                 text = (original as NSString).substring(with: view.selectedRange())
             } while text.isEmpty || text.count > 20_000
             markup = nil
@@ -248,7 +298,10 @@ final class ScreenshotPinImport {
         if configure || configureInput {
             let controls = ScreenshotPinImportControls(text: text, rich: markup != nil, color: card != nil)
             while true {
-                guard ask(shot.pinButton, view: controls.stack) == 0 else { return }
+                guard ask(shot.pinButton, view: controls.stack) == 0 else {
+                    if current { batch?.record("cancelled") }
+                    return
+                }
                 let value = controls.field.stringValue
                 guard !value.isEmpty, value.count <= 20_000 else { NSSound.beep(); continue }
                 card = nil

@@ -220,3 +220,27 @@ extension ScreenshotRegion {
         return Self(rect, on: display, layout: layout)
     }
 }
+
+extension ScreenshotRegionDisplay {
+    /// Fixed presets store desktop points. Switching editor units never rewrites the binding.
+    func presetCoordinates(_ rect: CGRect, pixels: Bool) -> CGRect {
+        let factor = pixels ? scale : 1
+        return local(rect).applying(.init(scaleX: factor, y: factor))
+    }
+
+    func presetDesktop(_ coordinates: CGRect, pixels: Bool) -> CGRect {
+        let factor = pixels ? 1 / scale : 1
+        return desktop(coordinates.applying(.init(scaleX: factor, y: factor)))
+    }
+
+    /// Never round an invalid preset into a different crop, or use a resized result as its source.
+    func presetPixels(_ rect: CGRect, imageSize: CGSize? = nil) -> CGRect? {
+        guard rect.size.width > 0, rect.size.height > 0, scale.isFinite, scale > 0,
+              frame.contains(rect) else { return nil }
+        let pixels = presetCoordinates(rect, pixels: true)
+        guard imageSize == nil || imageSize == pixels.size,
+              ScreenshotRegion.crop(displayID: id, pixels: pixels, scale: scale, layout: [self])?.rect == rect
+        else { return nil }
+        return pixels
+    }
+}

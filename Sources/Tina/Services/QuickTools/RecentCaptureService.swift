@@ -403,14 +403,22 @@ final class RecentCaptureService: ObservableObject {
         guard AppFeature.screenshot.isAvailable, entries.contains(entry) else { return nil }
         let generation = currentScreenshotGeneration()
         let image: CGImage? = await withCheckedContinuation { continuation in
-            queue.async {
-                let valid = self.currentScreenshotGeneration() == generation && self.store.entries.contains(entry)
-                continuation.resume(returning: valid ? self.loadScreenshot(entry)?.image : nil)
-            }
+            loadOriginal(entry, generation: generation, continuation: continuation)
         }
         guard !Task.isCancelled, generation == currentScreenshotGeneration(),
               AppFeature.screenshot.isAvailable, entries.contains(entry) else { return nil }
         return image
+    }
+
+    private func loadOriginal(_ entry: RecentCaptureEntry, generation: Int,
+                              continuation: CheckedContinuation<CGImage?, Never>) {
+        queue.async { [weak self] in
+            guard let self, self.currentScreenshotGeneration() == generation, self.store.entries.contains(entry) else {
+                continuation.resume(returning: nil)
+                return
+            }
+            continuation.resume(returning: self.loadScreenshot(entry)?.image)
+        }
     }
 
     func hasSource(_ entry: RecentCaptureEntry) -> Bool {

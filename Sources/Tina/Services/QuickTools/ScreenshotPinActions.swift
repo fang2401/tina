@@ -54,7 +54,7 @@ extension ScreenshotPinWindow {
                 menu.pinAction(codes ? app.qrScanName : "OCR") {
                     self.movie?.playing = false
                     self.schedule()
-                    ScreenshotRecognition.shared.recognize(image: self.result, codes: codes)
+                    ScreenshotRecognition.shared.recognize(image: self.result, codes: codes, owner: self.id)
                 }
             }
         }

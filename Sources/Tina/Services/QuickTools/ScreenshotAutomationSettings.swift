@@ -42,7 +42,7 @@ struct ScreenshotAutomationSettings: View {
                         }
                     }
                     Text(latest.results.keys.sorted().map {
-                        t.label($0) + (latest.results[$0] == "success" ? " ✓" : " ✗")
+                        t.label($0) + latest.indicator(for: $0)
                     }.joined(separator: " · "))
                 }
             }
@@ -205,6 +205,24 @@ struct ScreenshotAutomationSettings: View {
 
     @ViewBuilder private func destinationEditor(_ binding: Binding<ScreenshotPreset>) -> some View {
         let plan = binding.wrappedValue
+        if plan.destinations.contains("pin") {
+            let pins = ScreenshotPinController.shared
+            HStack {
+                Menu(pinText(.group) + " · " + (service.pinGroup(plan).map { pins.groupName($0) }
+                        ?? (plan.needsPinGroup ? "⚠" : t.defaultPlan))) {
+                    Button(t.defaultPlan) { service.setPinGroup(plan, group: nil) }
+                    ForEach(pins.order, id: \.self) { id in
+                        Button(pins.groupName(id)) { service.setPinGroup(plan, group: id) }
+                    }
+                }
+                Picker(pinText(.align), selection: binding.pinPosition) {
+                    Text(t.defaultPlan).tag(Int?.none)
+                    ForEach(0..<9, id: \.self) { index in
+                        Text(["↖", "↑", "↗", "←", "◎", "→", "↙", "↓", "↘"][index]).tag(Optional(index))
+                    }
+                }
+            }
+        }
         if plan.destinations.contains("save") {
             HStack {
                 Button(t.shot.folderChoose) { service.chooseTarget(plan, application: false) }
@@ -256,6 +274,7 @@ struct ScreenshotAutomationSettings: View {
                 local.regions[copy.id] = local.regions[plan.id]
                 local.directories?[copy.id] = service.local.directories?[plan.id]
                 local.receivers?[copy.id] = service.local.receivers?[plan.id]
+                local.pinGroups?[copy.id] = service.local.pinGroups?[plan.id]
                 service.local = local
             }
             if let index = service.config.presets.firstIndex(where: { $0.id == plan.id }) {
@@ -269,58 +288,96 @@ struct ScreenshotAutomationSettings: View {
                 service.local.regions[plan.id] = nil
                 service.local.directories?[plan.id] = nil
                 service.local.receivers?[plan.id] = nil
+                service.local.pinGroups?[plan.id] = nil
                 service.local.corners = service.local.corners.filter { $0.value != plan.id }
                 if service.config.dragPreset == plan.id { service.config.dragPreset = nil }
             }
         }
     }
 
+    @State private var pointUnits: Set<UUID> = []
+
     @ViewBuilder private func region(_ binding: Binding<ScreenshotPreset>) -> some View {
         let plan = binding.wrappedValue
         let id = plan.id
+        let pixels = !pointUnits.contains(id)
         Menu(service.local.regions[id]?.screen?.localizedName ?? t.choose) {
             ForEach(NSScreen.screens, id: \.displayID) { screen in
                 Button(screen.localizedName) {
                     var area = ScreenshotTriggerRegion(screen: screen, rect: screen.frame)
-                    area.linkDimensions(plan.aspect, widthChanged: true)
-                    if area.rect.height > screen.frame.height {
-                        area.rect.size.height = screen.frame.height
-                        area.linkDimensions(plan.aspect, widthChanged: false)
+                    let display = area.geometry(on: screen)
+                    if let previous = service.local.regions[id], let scale = previous.scale, scale > 0 {
+                        let old = ScreenshotRegionDisplay(id: display.id, frame: previous.frame, scale: scale)
+                        area.rect = display.presetDesktop(old.presetCoordinates(previous.rect, pixels: pixels), pixels: pixels)
+                    } else {
+                        area.linkDimensions(plan.aspect, widthChanged: true)
+                        if area.rect.height > screen.frame.height {
+                            area.rect.size.height = screen.frame.height
+                            area.linkDimensions(plan.aspect, widthChanged: false)
+                        }
+                        area.rect.origin.y = screen.frame.maxY - area.rect.height
                     }
                     service.local.regions[id] = area
                 }
             }
         }
-        if let region = service.local.regions[id] {
-            TextField("W:H", text: Binding(get: { plan.fixedRatio ?? "" }, set: { value in
-                var revised = plan
-                revised.fixedRatio = value.isEmpty ? nil : value
-                binding.wrappedValue = revised
-                service.local.regions[id]?.linkDimensions(revised.aspect, widthChanged: true)
-            }))
+        if let region = service.local.regions[id], let screen = region.screen {
+            let display = region.geometry(on: screen)
             HStack {
-                coordinate("X", id, region, \.origin.x)
-                coordinate("Y", id, region, \.origin.y)
-                coordinate("W", id, region, \.size.width)
-                coordinate("H", id, region, \.size.height)
+                Picker(ScreenshotPrecisionText.coordinates.label(), selection: Binding(get: { pixels }, set: {
+                    if $0 { pointUnits.remove(id) } else { pointUnits.insert(id) }
+                })) {
+                    Text("px").tag(true)
+                    Text("pt").tag(false)
+                }.pickerStyle(.segmented).fixedSize()
+                TextField("W:H", text: Binding(get: { plan.fixedRatio ?? "" }, set: { value in
+                    var revised = binding.wrappedValue
+                    revised.fixedRatio = value.isEmpty ? nil : value
+                    binding.wrappedValue = revised
+                    guard var area = service.local.regions[id] else { return }
+                    let top = area.rect.maxY
+                    area.linkDimensions(revised.aspect, widthChanged: true)
+                    area.rect.origin.y = top - area.rect.height
+                    service.local.regions[id] = area
+                }))
+            }
+            HStack {
+                coordinate("X", id, display, pixels, \.origin.x)
+                coordinate("Y", id, display, pixels, \.origin.y)
+                coordinate("W", id, display, pixels, \.size.width)
+                coordinate("H", id, display, pixels, \.size.height)
+            }.id(pixels)
+            if let output = display.presetPixels(region.rect), region.valid, region.fits(plan.aspect),
+               plan.fixedRatio == nil || plan.aspect != nil {
+                Text("\(Int(output.width)) × \(Int(output.height)) px").font(.caption)
+            } else {
+                Text(ScreenshotPrecisionText.invalid.label()).foregroundStyle(.red)
             }
         }
     }
 
-    private func coordinate(_ label: String, _ id: UUID, _ region: ScreenshotTriggerRegion,
+    private func coordinate(_ label: String, _ id: UUID, _ display: ScreenshotRegionDisplay, _ pixels: Bool,
                             _ key: WritableKeyPath<CGRect, CGFloat>) -> some View {
         HStack {
             Text(label)
-            TextField(label, value: Binding(get: { Double(region.rect[keyPath: key]) },
-                set: { value in
-                    var area = region
-                    area.rect[keyPath: key] = CGFloat(value)
-                    if label == "W" || label == "H" {
-                        let aspect = service.config.presets.first(where: { $0.id == id })?.aspect
-                        area.linkDimensions(aspect, widthChanged: label == "W")
-                    }
-                    service.local.regions[id] = area
-                }), format: .number)
+            TextField(label, value: Binding(get: {
+                guard let area = service.local.regions[id] else { return 0.0 }
+                return Double(display.presetCoordinates(area.rect, pixels: pixels)[keyPath: key])
+            }, set: { value in
+                guard value.isFinite, var area = service.local.regions[id],
+                      area.screen?.displayID == display.id else { return }
+                var local = display.presetCoordinates(area.rect, pixels: pixels)
+                local[keyPath: key] = CGFloat(value)
+                guard local.size.width >= 0, local.size.height >= 0 else { NSSound.beep(); return }
+                area.rect = display.presetDesktop(local, pixels: pixels)
+                if label == "W" || label == "H" {
+                    let top = area.rect.maxY
+                    let aspect = service.config.presets.first(where: { $0.id == id })?.aspect
+                    area.linkDimensions(aspect, widthChanged: label == "W")
+                    area.rect.origin.y = top - area.rect.height
+                }
+                service.local.regions[id] = area
+            }), format: .number.grouping(.never))
         }
     }
 }

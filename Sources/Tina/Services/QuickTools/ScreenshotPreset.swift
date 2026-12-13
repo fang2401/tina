@@ -18,6 +18,8 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
     // Absent options preserve the encoded form of previously authorized plans.
     var fixedRatio: String?
     var customDirectory: Bool?
+    var customPinGroup: Bool?
+    var pinPosition: Int?
     var includePointer: Bool?
     var includeShadow: Bool?
     var freeze: Bool?
@@ -41,13 +43,14 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
         let directory: ScreenshotAutomationTarget?
         let receiver: ScreenshotAutomationTarget?
         let displays: [ScreenshotTriggerRegion]?
+        let pinGroup: Int?
     }
 
     func grantData(region: ScreenshotTriggerRegion?, save: ScreenshotPresetSaveBinding?,
                    directory: ScreenshotAutomationTarget?, receiver: ScreenshotAutomationTarget?,
-                   displays: [ScreenshotTriggerRegion]? = nil) -> Data? {
+                   displays: [ScreenshotTriggerRegion]? = nil, pinGroup: Int? = nil) -> Data? {
         guard source != "each" || (displays?.isEmpty == false && displays?.allSatisfy(\.valid) == true),
-              permitsGrant, !destinations.contains("save") || save != nil,
+              permitsGrant, !needsPinGroup || pinGroup != nil, !destinations.contains("save") || save != nil,
               !needsDirectory || (directory != nil && directory?.path == save?.folder && directory?.bundleID == nil),
               !destinations.contains("open") || receiver?.bundleID != nil else { return nil }
         let encoder = JSONEncoder()
@@ -58,7 +61,7 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
         let grant = Grant(preset: copy, region: region, save: save,
                           directory: needsDirectory ? directory : nil,
                           receiver: destinations.contains("open") ? receiver : nil,
-                          displays: source == "each" ? displays : nil)
+                          displays: source == "each" ? displays : nil, pinGroup: needsPinGroup ? pinGroup : nil)
         guard var bytes = try? encoder.encode(grant) else { return nil }
         bytes.append(Data(destinations.sorted().joined(separator: ",").utf8))
         return bytes
@@ -70,9 +73,9 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
 
     var finalOutputs: Set<String> { destinations.subtracting(["edit"]) }
 
-    var allowsMultipleFiles: Bool {
-        source == "file" && destinations.isDisjoint(with: ["copy", "ocr"])
-    }
+    var allowsBatch: Bool { destinations.isDisjoint(with: ["copy", "ocr"]) }
+
+    var allowsMultipleFiles: Bool { source == "file" && allowsBatch }
 
     var aspect: CGFloat? {
         guard let parts = fixedRatio?.split(separator: ":", omittingEmptySubsequences: false),
@@ -80,6 +83,8 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
               w > 0, h > 0, (w / h).isFinite, w / h > 0 else { return nil }
         return CGFloat(w / h)
     }
+
+    var needsPinGroup: Bool { customPinGroup == true && destinations.contains("pin") }
 
     var needsDirectory: Bool { customDirectory == true && destinations.contains("save") }
 
@@ -91,8 +96,8 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
     }
 
     var valid: Bool {
-        enabled && (source != "fixed" || fixedRatio == nil || aspect != nil)
-            && (source != "each" || destinations.isDisjoint(with: ["copy", "ocr"])) && Self.sources.contains(source) && (0...60).contains(delay)
+        enabled && (pinPosition.map { (0...8).contains($0) } ?? true) && (source != "fixed" || fixedRatio == nil || aspect != nil)
+            && (source != "each" || allowsBatch) && Self.sources.contains(source) && (0...60).contains(delay)
             && !finalOutputs.isEmpty && destinations.isSubset(of: Self.outputs)
             && !destinations.isSuperset(of: ["copy", "ocr"])
     }
@@ -164,6 +169,14 @@ enum ScreenshotAutomationCommand: Equatable {
     }
 }
 
+enum ScreenshotOutputResult: String {
+    case success, failed, cancelled, denied
+
+    init(_ success: Bool) {
+        self = success ? .success : .failed
+    }
+}
+
 struct ScreenshotPresetTask: Encodable {
     let id = UUID()
     let preset: UUID
@@ -185,8 +198,31 @@ struct ScreenshotPresetTask: Encodable {
     }
 
     mutating func record(_ key: String, success: Bool) {
+        record(key, result: ScreenshotOutputResult(success))
+    }
+
+    mutating func record(_ key: String, result: ScreenshotOutputResult) {
         guard state == "running", results[key] == "pending" else { return }
-        results[key] = success ? "success" : "failed"
+        results[key] = result.rawValue
+    }
+
+    var outcome: String {
+        let values = Set(results.values)
+        if values.contains("failed") || values.contains("pending") { return "failed" }
+        if values.contains("denied") { return "denied" }
+        if values.contains("cancelled") { return "cancelled" }
+        return "success"
+    }
+
+    func indicator(for key: String) -> String {
+        switch results[key] {
+        case "success": return " ✓"
+        case "cancelled": return " ⊘"
+        case "denied": return " 🔒"
+        case "timeout": return " ⏱"
+        case "pending": return " …"
+        default: return " ✗"
+        }
     }
 
     var failedDestinations: Set<String> {

@@ -267,6 +267,21 @@ final class ScreenshotService: ObservableObject {
         route(capture)
     }
 
+    func receiveDisplayCaptures(_ captures: [ScreenshotSelectionController.Capture]) {
+        guard AppFeature.screenshot.isAvailable else { return }
+        if captures.allSatisfy({ ($0.outputOverride ?? ScreenshotDefaultAction.current) == .preset }) {
+            let annotate = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotAnnotateFirst)
+            let batch = captures.map { input in
+                var capture = input
+                if annotate, input.outputOverride == nil { capture.outputOverride = .edit }
+                return capture
+            }
+            ScreenshotAutomation.shared.runDefault(captures: batch)
+            return
+        }
+        for capture in captures where AppFeature.screenshot.isAvailable { route(capture) }
+    }
+
     func receiveUnifiedScrollingRegion(_ region: RecorderSupport.Region) {
         captureScrolling(region)
     }
@@ -427,32 +442,48 @@ final class ScreenshotService: ObservableObject {
         default: break
         }
         let requested = capture.outputOverride ?? ScreenshotDefaultAction.current
+        let annotateFirst = capture.outputOverride == nil &&
+            UserDefaults.standard.bool(forKey: DefaultsKey.screenshotAnnotateFirst)
         if requested == .preset {
+            // Let the preset own confirmation, including when it already has an edit step.
+            if annotateFirst { capture.outputOverride = .edit }
             ScreenshotAutomation.shared.runDefault(capture: capture)
             return
         }
-        if capture.outputOverride == .edit || (capture.outputOverride == nil &&
-            UserDefaults.standard.bool(forKey: DefaultsKey.screenshotAnnotateFirst)) {
+        if capture.outputOverride == .edit || annotateFirst {
             cancelPendingAutoCopy()
             preview?.close()
-            let action: ScreenshotDefaultAction = requested == .edit ? .none : requested
+            let generation = outputGeneration
+            var approval = ScreenshotAnnotationApproval(requested: requested, automatic: annotateFirst)
             let naming = capture.naming
             weak var editor: ScreenshotEditorController?
             editor = editForOutput(image: capture.image, scale: capture.scale, refreshOrigin: capture.refreshOrigin) {
                 [weak self] image, scale in
-                guard let self, let editor, AppFeature.screenshot.isAvailable else { return false }
+                guard let self, let editor, self.outputGeneration == generation,
+                      AppFeature.screenshot.isAvailable else { return false }
                 var approved = ScreenshotSelectionController.Capture(image: image, scale: scale,
-                                                                     anchorRect: .zero, outputOverride: action)
+                                                                     anchorRect: .zero, outputOverride: approval.outputOverride)
                 approved.naming = naming
+                let action = approval.action
+                var pinResult: AutomaticActionResult?
                 if action == .pin || action == .copyAndPin {
                     approved.pinDocument = PinDocument(editor.model)
                     if approved.pinDocument != nil { approved.refreshOrigin = editor.refreshOrigin }
+                    let autoCopy = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotCopyToClipboard)
+                    guard approval.confirmPin(autoCopy: autoCopy, copy: { self.copyDirect(approved) },
+                                              pin: { self.pinCapture(approved) }) else { return false }
+                    pinResult = AutomaticActionResult(performed: approval.copied ? [.copy, .pin] : [.pin], saved: nil)
                 }
-                self.route(approved)
+                self.publishCapture(approved, requested: action, pinResult: pinResult)
                 return true
             }
             return
         }
+        publishCapture(capture, requested: requested)
+    }
+
+    private func publishCapture(_ capture: ScreenshotSelectionController.Capture,
+                                requested: ScreenshotDefaultAction, pinResult: AutomaticActionResult? = nil) {
         beginLatestCapture(capture)
         // The island's companion blinks hard, as a flash, if it is there to see.
         NotchService.shared.reactMascot(.flash, patience: 1)
@@ -474,7 +505,7 @@ final class ScreenshotService: ObservableObject {
             return
         }
         let pasteboardChangeCount = NSPasteboard.general.changeCount
-        let result = runDefaultAction(defaultAction, capture: capture)
+        let result = pinResult ?? runDefaultAction(defaultAction, capture: capture)
         if ScreenshotSupport.shouldRunBackgroundAutoCopy(
             autoCopyEnabled: autoCopyEnabled,
             defaultAction: defaultAction,
@@ -667,10 +698,11 @@ final class ScreenshotService: ObservableObject {
         }
     }
 
-    private func pinCapture(_ capture: ScreenshotSelectionController.Capture) -> Bool {
+    private func pinCapture(_ capture: ScreenshotSelectionController.Capture, group: Int? = nil,
+                            position: Int? = nil) -> Bool {
         let input = ScreenshotPinInput(image: capture.image, scale: capture.scale)
         guard ScreenshotPinController.shared.pin(input: input, refreshOrigin: capture.refreshOrigin,
-                                                  document: capture.pinDocument) else {
+                                                  document: capture.pinDocument, group: group, position: position) else {
             QuickToolHUD.show(icon: "pin.slash", message: strings.pinButton + " · " + pinText(.failed))
             return false
         }
@@ -772,15 +804,18 @@ final class ScreenshotService: ObservableObject {
             id, includePointer: includePointer, hideTinaWindows: hideTinaWindows, protectedWindowIDs: protectedWindowIDs),
             NSScreen.screens.contains(where: { $0.displayID == id && $0.frame == frame && $0.backingScaleFactor == scale })
         else { return nil }
-        return .init(image: image, scale: scale, anchorRect: frame)
+        return .init(image: image, scale: scale, anchorRect: frame,
+                     refreshOrigin: .region(displayID: id, pixelRect: CGRect(x: 0, y: 0,
+                        width: image.width, height: image.height), scale: scale))
     }
 
     func performOutputs(_ capture: ScreenshotSelectionController.Capture, destinations: Set<String>,
-                        directory: URL? = nil, receiver: URL? = nil,
+                        directory: URL? = nil, receiver: ScreenshotAutomationTarget? = nil,
+                        pinGroup: Int? = nil, pinPosition: Int? = nil,
                         isCurrent: @escaping () -> Bool = { true },
-                        progress: @escaping (String, Bool) -> Void = { _, _ in },
-                        completion: @escaping ([String: Bool]) -> Void) {
-        var results = Dictionary(uniqueKeysWithValues: destinations.map { ($0, false) })
+                        progress: @escaping (String, ScreenshotOutputResult) -> Void = { _, _ in },
+                        completion: @escaping ([String: ScreenshotOutputResult]) -> Void) {
+        var results = Dictionary(uniqueKeysWithValues: destinations.map { ($0, ScreenshotOutputResult.failed) })
         guard !destinations.contains("edit"), capture.outputOverride != .edit,
               !destinations.isSuperset(of: ["copy", "ocr"]), AppFeature.screenshot.isAvailable,
               isCurrent() else { completion(results); return }
@@ -793,22 +828,23 @@ final class ScreenshotService: ObservableObject {
         for output in ["save", "copy", "pin", "shelf", "saveAs", "print"]
             where destinations.contains(output) {
             guard current() else { completion(results); return }
-            defer { progress(output, results[output] == true) }
+            defer { progress(output, results[output] ?? .failed) }
             switch output {
             case "copy":
-                results[output] = NSPasteboard.general.changeCount == change && copyDirect(capture, savedFile: saved, silent: ScreenshotAutomation.shared.activePreset?.silent)
-            case "pin": results[output] = pinCapture(capture)
+                results[output] = ScreenshotOutputResult(NSPasteboard.general.changeCount == change
+                    && copyDirect(capture, savedFile: saved, silent: ScreenshotAutomation.shared.activePreset?.silent))
+            case "pin": results[output] = ScreenshotOutputResult(pinCapture(capture, group: pinGroup, position: pinPosition))
             case "save":
                 saved = savePreset(capture, base: directory, current: current)?.url
-                results[output] = saved != nil
+                results[output] = ScreenshotOutputResult(saved != nil)
             case "shelf":
                 guard AppFeature.shelf.isAvailable, let export = flatten(capture),
                       let data = ScreenshotRenderer.pngData(from: export.image, scale: export.scale) else { continue }
                 let name = ScreenshotSupport.fileName(prefix: strings.fileNamePrefix, date: Date())
-                results[output] = ShelfService.shared.shelveGeneratedFile(data, named: name) != nil
+                results[output] = ScreenshotOutputResult(ShelfService.shared.shelveGeneratedFile(data, named: name) != nil)
             case "saveAs":
                 guard let export = flatten(capture) else { continue }
-                results[output] = MainActor.assumeIsolated { ScreenshotWorkspaceExport.save(export, current: current) }
+                results[output] = MainActor.assumeIsolated { ScreenshotWorkspaceExport.saveResult(export, current: current) }
             case "print":
                 guard let export = flatten(capture) else { continue }
                 let view = NSImageView(image: NSImage(cgImage: export.image, size: .zero))
@@ -818,7 +854,9 @@ final class ScreenshotService: ObservableObject {
                 let answer = operation.printPanel.runModal(with: operation.printInfo)
                 if answer == NSApplication.ModalResponse.OK.rawValue, current(), presetPrint === operation {
                     operation.showsPrintPanel = false
-                    results[output] = operation.run()
+                    results[output] = ScreenshotOutputResult(operation.run())
+                } else if answer == NSApplication.ModalResponse.cancel.rawValue {
+                    results[output] = .cancelled
                 }
                 presetPrint = nil
             default: break
@@ -829,18 +867,17 @@ final class ScreenshotService: ObservableObject {
             let previous = results
             func didOpen(_ success: Bool) {
                 guard current() else { return }
-                progress("open", success)
+                progress("open", ScreenshotOutputResult(success))
                 var reported = previous
-                reported["open"] = success
+                reported["open"] = ScreenshotOutputResult(success)
                 guard !remaining.isEmpty else { completion(reported); return }
                 performOutputs(capture, destinations: remaining, isCurrent: isCurrent, progress: progress) {
                     completion(reported.merging($0) { _, latest in latest })
                 }
             }
-            guard let receiver, let target = ScreenshotAutomationTarget(receiver, application: true),
-                  let export = flatten(capture),
+            guard let receiver, let export = flatten(capture),
                   let file = Self.temporaryExportFile(image: export.image, scale: export.scale, strings: strings),
-                  let app = target.resolve(application: true), current() else { didOpen(false); return }
+                  current(), let app = receiver.resolve(application: true) else { didOpen(false); return }
             let config = NSWorkspace.OpenConfiguration()
             config.addsToRecentItems = false
             NSWorkspace.shared.open([file], withApplicationAt: app, configuration: config) { application, error in
@@ -851,9 +888,9 @@ final class ScreenshotService: ObservableObject {
         if destinations.contains("history"), current() {
             let otherResults = results
             RecentCaptureService.shared.recordScreenshot(capture, isCurrent: current) { saved in
-                progress("history", saved)
+                progress("history", ScreenshotOutputResult(saved))
                 var final = otherResults
-                final["history"] = saved
+                final["history"] = ScreenshotOutputResult(saved)
                 completion(final)
             }
             return
@@ -872,9 +909,9 @@ final class ScreenshotService: ObservableObject {
                 var final = initialResults
                 if current(), AppFeature.screenOCR.isAvailable, NSPasteboard.general.changeCount == change,
                    case .text(let value) = outcome, !value.isEmpty {
-                    final["ocr"] = ScreenTextService.copyAndConfirm(value)
+                    final["ocr"] = ScreenshotOutputResult(ScreenTextService.copyAndConfirm(value))
                 }
-                progress("ocr", final["ocr"] == true)
+                progress("ocr", final["ocr"] ?? .failed)
                 completion(final)
             }
         }

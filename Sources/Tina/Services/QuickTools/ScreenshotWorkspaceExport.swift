@@ -30,7 +30,11 @@ final class ScreenshotWorkspaceExport: NSObject, NSTextFieldDelegate, NSOpenSave
     }
 
     static func save(_ export: ScreenshotRenderer.Export, current: () -> Bool) -> Bool {
-        guard current() else { return false }
+        saveResult(export, current: current) == .success
+    }
+
+    static func saveResult(_ export: ScreenshotRenderer.Export, current: () -> Bool) -> ScreenshotOutputResult {
+        guard current() else { return .cancelled }
         return ScreenshotWorkspaceExport(export).run(current: current)
     }
 
@@ -152,10 +156,10 @@ final class ScreenshotWorkspaceExport: NSObject, NSTextFieldDelegate, NSOpenSave
         }
     }
 
-    private func run(current: () -> Bool) -> Bool {
+    private func run(current: () -> Bool) -> ScreenshotOutputResult {
         defer { NSObject.cancelPreviousPerformRequests(withTarget: self) }
         while current(), panel.runModal() == .OK, current(), let url = panel.url {
-            guard selected.accepts(url), let payload else { return false }
+            guard selected.accepts(url), let payload else { return .failed }
             do {
                 try payload.write(to: url, options: .atomic)
                 ScreenshotSupport.markAsScreenCapture(url)
@@ -176,8 +180,8 @@ final class ScreenshotWorkspaceExport: NSObject, NSTextFieldDelegate, NSOpenSave
                     }
                 }
             }
-            return true
+            return .success
         }
-        return false
+        return .cancelled
     }
 }

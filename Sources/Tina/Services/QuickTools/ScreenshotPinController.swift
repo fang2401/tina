@@ -78,10 +78,11 @@ final class ScreenshotPinController: NSObject {
     }
 
     @discardableResult func pin(input: ScreenshotPinInput, refreshOrigin: ScreenshotRefreshOrigin? = nil,
-                                document: PinDocument? = nil) -> Bool {
+                                document: PinDocument? = nil, group: Int? = nil, position: Int? = nil) -> Bool {
         guard AppFeature.screenshot.isAvailable else { return false }
         watch()
-        guard !locked, !NSScreen.screens.isEmpty, let image = prepare(input) else { return false }
+        guard !locked, groups[group ?? active] != nil, !NSScreen.screens.isEmpty,
+              let image = prepare(input) else { return false }
         if let document, !fits(document.pixels + [image], replacing: nil) {
             pinWarning(pinText(.memory))
             return false
@@ -92,7 +93,14 @@ final class ScreenshotPinController: NSObject {
         let offset = CGFloat(pins.count % 5) * 20
         var rect = CGRect(
             origin: .zero, size: CGSize(width: max(1, size.width * ratio), height: max(1, size.height * ratio)))
-        rect.origin = CGPoint(x: screen.midX - rect.midX + offset, y: screen.midY - rect.midY - offset)
+        if let position {
+            guard let origin = ScreenshotPinLayout.position(position, size: rect.size, in: screen) else { return false }
+            rect.origin = origin
+        } else {
+            rect.origin = CGPoint(x: screen.midX - rect.midX + offset, y: screen.midY - rect.midY - offset)
+        }
+        let prior = (active, previous, solo, selected)
+        if let group, group != active { switchGroup(group) }
         let pin = add(input, image, ScreenshotPinLayout(group: active, rect: rect, scale: input.scale), refreshOrigin: refreshOrigin)
         pin.document = document
         pin.edited = document != nil
@@ -103,7 +111,7 @@ final class ScreenshotPinController: NSObject {
         else {
             pin.dispose()
             pins.removeAll { $0 === pin }
-            solo?.remove(pin.id)
+            (active, previous, solo, selected) = prior
             refresh()
             return false
         }

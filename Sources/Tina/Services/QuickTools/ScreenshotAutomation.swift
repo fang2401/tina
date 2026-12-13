@@ -14,6 +14,7 @@ final class ScreenshotAutomation: ObservableObject {
         var regions: [UUID: ScreenshotTriggerRegion] = [:]
         var directories: [UUID: ScreenshotAutomationTarget]?
         var receivers: [UUID: ScreenshotAutomationTarget]?
+        var pinGroups: [UUID: Int]?
         var external = false
         var grants: [UUID: Data] = [:]
     }
@@ -89,7 +90,7 @@ final class ScreenshotAutomation: ObservableObject {
 
     private func changed() {
         if !repairing { clearRetry() }
-        if active != nil { finish("cancelled") }
+        if active != nil && !ScreenshotWorkspaceAction.changingTriggers { finish("cancelled") }
         if running { refresh() }
     }
 
@@ -129,8 +130,18 @@ final class ScreenshotAutomation: ObservableObject {
     }
 
     func runDefault(capture: Capture) {
-        guard let plan = config.presets.first(where: { $0.valid && $0.workspace == nil }) else { showPresets(); return }
-        run(plan, capture: capture)
+        runDefault(captures: [capture])
+    }
+
+    func runDefault(captures: [Capture]) {
+        guard let first = captures.first,
+              let plan = config.presets.first(where: { $0.valid && $0.workspace == nil }),
+              captures.count == 1 || plan.allowsBatch,
+              run(plan, capture: first, batch: captures.count > 1 ? captures : []) else {
+            QuickToolHUD.show(icon: "exclamationmark.triangle", message: ScreenshotAutomationStrings().shot.captureFailed)
+            showPresets()
+            return
+        }
     }
 
     /// Call for successful, fresh region selections only. Never retain the image.
@@ -153,6 +164,23 @@ final class ScreenshotAutomation: ObservableObject {
 
     func directory(_ plan: ScreenshotPreset) -> URL? {
         plan.needsDirectory ? local.directories?[plan.id]?.resolve(application: false) : nil
+    }
+
+    func pinGroup(_ plan: ScreenshotPreset) -> Int? {
+        guard plan.needsPinGroup, let id = local.pinGroups?[plan.id],
+              ScreenshotPinController.shared.groups[id] != nil else { return nil }
+        return id
+    }
+
+    func setPinGroup(_ plan: ScreenshotPreset, group: Int?) {
+        guard let index = config.presets.firstIndex(of: plan) else { return }
+        repairing = latest?.preset == plan.id
+        defer { repairing = false }
+        var updated = local
+        if updated.pinGroups == nil { updated.pinGroups = [:] }
+        updated.pinGroups?[plan.id] = group
+        local = updated
+        config.presets[index].customPinGroup = group == nil ? nil : true
     }
 
     func receiver(_ plan: ScreenshotPreset) -> URL? {
@@ -195,6 +223,10 @@ final class ScreenshotAutomation: ObservableObject {
         if plan.source == "fixed", let area = local.regions[plan.id] {
             lines.append((area.screen?.localizedName ?? "⚠") + " " + NSStringFromRect(area.rect))
         }
+        if plan.needsPinGroup {
+            let group = pinGroup(plan).map { ScreenshotPinController.shared.groupName($0) }
+            lines.append(t.shot.pinButton + " · " + (group ?? "⚠"))
+        }
         if plan.needsDirectory { lines.append(t.shot.folderLabel + " · " + (directory(plan)?.path ?? "⚠")) }
         if plan.destinations.contains("open") { lines.append(t.label("open") + " · " + (receiver(plan)?.path ?? "⚠")) }
         return lines.joined(separator: "\n")
@@ -215,7 +247,7 @@ final class ScreenshotAutomation: ObservableObject {
         }
         return plan.grantData(region: local.regions[plan.id], save: save,
                               directory: local.directories?[plan.id], receiver: local.receivers?[plan.id],
-                              displays: plan.source == "each" ? ScreenshotTriggerRegion.layout : nil)
+                              displays: plan.source == "each" ? ScreenshotTriggerRegion.layout : nil, pinGroup: pinGroup(plan))
     }
 
     func authorized(_ plan: ScreenshotPreset) -> Bool {
@@ -252,10 +284,11 @@ final class ScreenshotAutomation: ObservableObject {
     }
 
     @discardableResult
-    func run(_ plan: ScreenshotPreset, capture: Capture? = nil, region: ScreenshotTriggerRegion? = nil,
+    func run(_ plan: ScreenshotPreset, capture: Capture? = nil, batch: [Capture] = [], region: ScreenshotTriggerRegion? = nil,
              timeout: Double = 120, external: Bool = false) -> Bool {
         guard plan.valid, running, AppFeature.screenshot.isAvailable, active == nil, picker == nil,
               !ScreenshotTrigger.locked,
+              batch.isEmpty || (capture != nil && plan.allowsBatch && region == nil),
               !external || (local.external && authorized(plan) && capture == nil && region == nil),
               capture != nil || region != nil || ready(plan),
               capture != nil || ScreenshotTrigger.permits(workspace: plan.workspace) else { return false }
@@ -266,11 +299,14 @@ final class ScreenshotAutomation: ObservableObject {
                   action.available else { return false }
             let job = ScreenshotPresetTask(plan)
             active = job.id
+            activePreset = plan
             externalTask = external ? job.id : nil
             latest = job
             latest?.results = [key: "pending"]
-            action.perform()
-            if active == job.id { finish("success") }
+            action.perform { [weak self] result in
+                guard let self, self.active == job.id else { return }
+                self.finish(result)
+            }
             return true
         }
         let windowJob = capture == nil && region == nil && plan.source == "window"
@@ -282,6 +318,11 @@ final class ScreenshotAutomation: ObservableObject {
         panel?.orderOut(nil)
         if capture == nil && (region != nil || !plan.localInput) { layout = ScreenshotTriggerRegion.layout }
         var pending = ScreenshotPresetTask(plan)
+        if batch.count > 1 {
+            displays = batch
+            layout = ScreenshotTriggerRegion.layout
+            pending.beginBatch(count: batch.count)
+        }
         if !retryQueue.isEmpty {
             pending.results = [:]
             for retry in retryQueue {
@@ -294,17 +335,26 @@ final class ScreenshotAutomation: ObservableObject {
         externalTask = external ? job.id : nil
         latest = job
         deadline = ProcessInfo.processInfo.systemUptime + timeout
-        let expire = Timer(timeInterval: timeout, repeats: false) { [weak self] _ in
-            if self?.active == job.id { self?.finish("timeout") }
+        if external {
+            scheduleTimeout(job.id, after: timeout)
+        } else {
+            // A local editor or panel can remain open for as long as the user needs.
+            deadline = .infinity
         }
-        timeoutTimer = expire
-        RunLoop.main.add(expire, forMode: .common)
-        RunLoop.main.add(expire, forMode: .modalPanel)
         DispatchQueue.main.asyncAfter(deadline: .now() + (capture == nil ? plan.delay : 0)) { [weak self] in
             self?.beginCapture(plan, id: job.id, capture: capture, region: region,
                                captureRegion: captureRegion, target: target)
         }
         return true
+    }
+
+    private func scheduleTimeout(_ id: UUID, after timeout: Double) {
+        let expire = Timer(timeInterval: timeout, repeats: false) { [weak self] _ in
+            if self?.active == id { self?.finish("timeout") }
+        }
+        timeoutTimer = expire
+        RunLoop.main.add(expire, forMode: .common)
+        RunLoop.main.add(expire, forMode: .modalPanel)
     }
 
     private func beginCapture(_ plan: ScreenshotPreset, id: UUID, capture: Capture?,
@@ -368,8 +418,13 @@ final class ScreenshotAutomation: ObservableObject {
         return true
     }
 
-    private func deliver(_ image: Capture, _ id: UUID, _ plan: ScreenshotPreset) {
+    private func deliver(_ input: Capture, _ id: UUID, _ plan: ScreenshotPreset) {
         guard check(id, plan) else { return }
+        var image = input
+        if !input.anchorRect.isEmpty, input.naming == .empty {
+            image.naming = ScreenshotCaptureEngine.namingSource(anchorRect: input.anchorRect,
+                                                               refreshOrigin: input.refreshOrigin)
+        }
         if plan.confirm || plan.localInput {
             let dialog = NSAlert()
             dialog.messageText = resultPrefix + plan.name
@@ -390,6 +445,7 @@ final class ScreenshotAutomation: ObservableObject {
             dispatchApproved(image, id, plan)
             return
         }
+        let naming = image.naming
         guard let editor = ScreenshotService.shared.editForOutput(
             image: image.image, scale: image.scale, refreshOrigin: image.refreshOrigin,
             onConfirm: { [weak self] flattened, scale in
@@ -398,6 +454,7 @@ final class ScreenshotAutomation: ObservableObject {
                 self.outputEditor = nil
                 self.latest?.record(self.resultPrefix + "edit", success: true)
                 var approved = Capture(image: flattened, scale: scale, anchorRect: .zero)
+                approved.naming = naming
                 if plan.finalOutputs.contains("pin") {
                     approved.pinDocument = PinDocument(editor.model, withBackdrop: true)
                     if approved.pinDocument != nil { approved.refreshOrigin = editor.refreshOrigin }
@@ -427,20 +484,22 @@ final class ScreenshotAutomation: ObservableObject {
         // Only the live pin needs editable layers. OCR and retries retain the raster alone.
         let raster = image.rasterOnly
         let base = directory(plan)
-        let app = receiver(plan)
-        let missing = plan.unavailableOutputs(directory: base, receiver: app)
+        let app = local.receivers?[plan.id]
+        var missing = plan.unavailableOutputs(directory: base, receiver: app?.resolve(application: true))
+        let group = pinGroup(plan)
+        if plan.needsPinGroup && group == nil { missing.insert("pin") }
         ScreenshotService.shared.performOutputs(image, destinations: keys.subtracting(missing),
-            directory: base, receiver: app,
+            directory: base, receiver: app, pinGroup: group, pinPosition: plan.pinPosition,
             isCurrent: { [weak self] in !completed && self?.check(id, plan) == true },
-            progress: { [weak self] key, success in
+            progress: { [weak self] key, result in
                 guard let self, !completed, self.active == id, keys.contains(key) else { return }
-                self.latest?.record(prefix + key, success: success)
+                self.latest?.record(prefix + key, result: result)
                 _ = self.check(id, plan)
             }) { [raster] results in
             guard !completed, self.check(id, plan), prefix == self.resultPrefix else { return }
             completed = true
             for key in keys {
-                self.latest?.record(prefix + key, success: results[key] == true)
+                self.latest?.record(prefix + key, result: results[key] ?? .failed)
             }
             if self.latest?.results[self.resultPrefix + "ocr"] == "pending" {
                 self.output(raster, id, plan, keys: ["ocr"])
@@ -464,7 +523,7 @@ final class ScreenshotAutomation: ObservableObject {
                 self.deliver(self.displays[self.fileIndex], id, plan)
                 return
             }
-            self.finish(self.latest?.results.values.contains("failed") == true ? "failed" : "success")
+            self.finish(self.latest?.outcome ?? "failed")
         }
     }
 
@@ -614,7 +673,7 @@ final class ScreenshotAutomation: ObservableObject {
         if fileIndex < files.count {
             readFile(id, plan)
         } else {
-            finish(latest?.results.values.contains("failed") == true ? "failed" : "success")
+            finish(latest?.outcome ?? "failed")
         }
     }
 
@@ -633,6 +692,7 @@ final class ScreenshotAutomation: ObservableObject {
 
     private func finish(_ reason: String) {
         guard active != nil else { return }
+        let workspace = activePreset?.workspace.flatMap { ScreenshotWorkspaceAction(rawValue: $0) }
         active = nil
         activePreset = nil
         files.removeAll()
@@ -646,7 +706,11 @@ final class ScreenshotAutomation: ObservableObject {
         } else { clearRetry() }
         fileIndex = 0
         if ["cancelled", "timeout", "denied"].contains(reason) {
-            ScreenshotService.shared.cancelPresetWork()
+            if let workspace {
+                MainActor.assumeIsolated { workspace.cancelPending() }
+            } else {
+                ScreenshotService.shared.cancelPresetWork()
+            }
         }
         picker?.cancel(nil)
         picker = nil
@@ -654,7 +718,9 @@ final class ScreenshotAutomation: ObservableObject {
         timeoutTimer = nil
         clipboardRevision = nil
         outputEditor?.onOutputCancel = nil
-        outputEditor?.discardAndClose()
+        // Detach expired or cancelled destinations. Preserve an in-progress
+        // document as an ordinary editor, including its unsaved-change prompt.
+        outputEditor?.onConfirm = nil
         outputEditor = nil
         captureWork?.cancel()
         captureWork = nil
@@ -668,7 +734,7 @@ final class ScreenshotAutomation: ObservableObject {
            reason == "failed" || (reason == "success" && plan.silent == false) {
             let strings = ScreenshotAutomationStrings()
             let summary = latest.results.keys.sorted().map {
-                strings.label($0) + (latest.results[$0] == "success" ? " ✓" : " ✗")
+                strings.label($0) + latest.indicator(for: $0)
             }.joined(separator: " · ")
             QuickToolHUD.show(icon: "camera.viewfinder", message: summary)
         }

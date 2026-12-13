@@ -42,9 +42,46 @@ enum ScreenshotAutomationTests {
         batch.finish("cancelled")
         suite.expect(batch.results.count == 4 && batch.results["1:save"] == "success"
                      && batch.results["2:save"] == "cancelled", "batch cancellation preserves completed output")
+        var dialog = ScreenshotPresetTask(ScreenshotPreset(name: "outputs", destinations: ["saveAs", "pin", "print"]))
+        dialog.record("saveAs", result: .cancelled)
+        dialog.record("pin", result: .success)
+        dialog.record("print", result: .cancelled)
+        dialog.record("print", result: .failed)
+        suite.expect(dialog.outcome == "cancelled" && dialog.failedDestinations.isEmpty
+                     && dialog.results["pin"] == "success", "dismissed panels do not create retry actions")
+        suite.expect(dialog.indicator(for: "print") != dialog.indicator(for: "pin"),
+                     "cancelled dialogs have a separate status")
+        var pin = ScreenshotPreset(name: "pin", destinations: ["pin"])
+        pin.customPinGroup = true
+        pin.pinPosition = 8
+        func grantPin(_ id: Int?) -> Data? {
+            pin.grantData(region: nil, save: nil, directory: nil, receiver: nil, pinGroup: id)
+        }
+        suite.expect(pin.valid && grantPin(nil) == nil && grantPin(0) != nil && grantPin(1) != grantPin(2),
+                     "pin group authorization requires a local binding and tracks the specific group")
+        let frameForPin = CGRect(x: -1400, y: 40, width: 1000, height: 800)
+        func anchor(_ index: Int) -> CGPoint? {
+            ScreenshotPinLayout.position(index, size: CGSize(width: 200, height: 150), in: frameForPin)
+        }
+        suite.expect(anchor(0) == CGPoint(x: -1400, y: 690) && anchor(4) == CGPoint(x: -1000, y: 365)
+                     && anchor(8) == CGPoint(x: -600, y: 40), "pin position in display's visible frame")
+        pin.pinPosition = -1
+        suite.expect(!pin.valid && grantPin(1) == nil && anchor(-1) == nil, "invalid pin anchor denied")
+        var distribution = ScreenshotPresetTask(plan)
+        distribution.beginBatch(count: 2)
+        distribution.record("1:save", result: .cancelled)
+        distribution.record("2:save", result: .failed)
+        distribution.record("1:history", result: .success)
+        distribution.record("2:history", result: .success)
+        suite.expect(distribution.outcome == "failed" && distribution.failedDestinations == ["2:save"],
+                     "only actual failures can be retried across displays")
         var input = plan
         input.destinations = ["copy"]
         suite.expect(!input.allowsMultipleFiles, "no competing clipboard writes across files")
+        input.source = "window"
+        suite.expect(input.valid && !input.allowsBatch, "default preset cannot overwrite another display's copy")
+        input.destinations = ["pin", "save"]
+        suite.expect(input.valid && input.allowsBatch, "pre-captured displays use one job for a default preset")
         input.source = "clipboard"
         suite.expect(!input.permitsGrant, "CLI cannot authorize private clipboard reads")
         input.source = "last"
@@ -157,6 +194,25 @@ enum ScreenshotAutomationTests {
                          "directory cannot become receiver and remote schemes are denied")
             let app = URL(fileURLWithPath: "/System/Applications/Preview.app")
             let receiver = ScreenshotAutomationTarget(app, application: true)
+            let selected = root.appendingPathComponent("Receiver.app")
+            func installReceiver() throws {
+                let contents = selected.appendingPathComponent("Contents")
+                let executable = contents.appendingPathComponent("MacOS/Receiver")
+                try fm.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let info = ["CFBundleIdentifier": "test.tina.receiver", "CFBundlePackageType": "APPL",
+                            "CFBundleExecutable": "Receiver", "CFBundleName": "Receiver"]
+                try PropertyListEncoder().encode(info).write(to: contents.appendingPathComponent("Info.plist"))
+                try Data().write(to: executable)
+                try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+            }
+            try installReceiver()
+            let authorized = ScreenshotAutomationTarget(selected, application: true)
+            suite.expect(authorized?.resolve(application: true) != nil, "receiver initially authorized")
+            try fm.moveItem(at: selected, to: root.appendingPathComponent("original.app"))
+            try installReceiver()
+            suite.expect(ScreenshotAutomationTarget(selected, application: true) != nil
+                         && authorized?.resolve(application: true) == nil,
+                         "same-path replacement during a save dialog cannot receive the export")
             suite.expect(receiver?.resolve(application: true)?.path == app.resolvingSymlinksInPath().path,
                          "local application selection resolves exactly")
             suite.expect(plan.unavailableOutputs(directory: binding?.resolve(application: false),

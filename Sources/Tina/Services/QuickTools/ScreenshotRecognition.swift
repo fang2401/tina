@@ -8,6 +8,20 @@ import SwiftUI
 final class ScreenshotRecognition: NSObject, NSWindowDelegate, ObservableObject {
     static let shared = ScreenshotRecognition()
     private var owner: UUID?
+    private weak var workspace: ScreenshotWorkspaceBatch?
+    private var completion: ((String) -> Void)?
+    private var previousRows = [String]()
+
+    func cancelWorkspace(_ batch: ScreenshotWorkspaceBatch) {
+        if workspace === batch { cancel() }
+    }
+
+    private func complete(_ status: String) {
+        let callback = completion
+        completion = nil
+        callback?(status)
+    }
+
     fileprivate private(set) var session = UUID()
     private var panel: NSPanel?
     private var request: VNImageBasedRequest?
@@ -31,6 +45,9 @@ final class ScreenshotRecognition: NSObject, NSWindowDelegate, ObservableObject 
         status = ""
         rows.removeAll()
         busy = false
+        workspace = nil
+        previousRows.removeAll()
+        complete("cancelled")
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -38,9 +55,17 @@ final class ScreenshotRecognition: NSObject, NSWindowDelegate, ObservableObject 
         cancel()
     }
 
-    func recognize(image: CGImage, codes: Bool, owner: UUID? = nil) {
+    func recognize(image: CGImage, codes: Bool, owner: UUID? = nil,
+                   batch: ScreenshotWorkspaceBatch? = nil) {
+        let prior = batch != nil && workspace === batch ? rows : []
         cancel()
-        guard AppFeature.screenshot.isAvailable, AppFeature.screenOCR.isAvailable else { return }
+        guard AppFeature.screenshot.isAvailable, AppFeature.screenOCR.isAvailable else {
+            batch?.record("denied")
+            return
+        }
+        workspace = batch
+        previousRows = prior
+        completion = batch?.submit()
         let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 510),
                              styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
                              backing: .buffered, defer: false)
@@ -58,10 +83,14 @@ final class ScreenshotRecognition: NSObject, NSWindowDelegate, ObservableObject 
     }
 
     fileprivate func scan(_ image: CGImage, codes: Bool) {
-        guard panel != nil, AppFeature.screenOCR.isAvailable, AppFeature.screenshot.isAvailable else { return }
+        guard panel != nil, AppFeature.screenOCR.isAvailable, AppFeature.screenshot.isAvailable else {
+            complete("denied")
+            cancel()
+            return
+        }
         request?.cancel()
         let strings = ScreenshotPinInputStrings.strings(L10n.shared.language)
-        rows = []
+        rows = previousRows
         status = strings.busy
         busy = true
         let work: VNImageBasedRequest
@@ -93,14 +122,17 @@ final class ScreenshotRecognition: NSObject, NSWindowDelegate, ObservableObject 
             DispatchQueue.main.async {
                 guard self.request === work else { return }
                 guard AppFeature.screenOCR.isAvailable, AppFeature.screenshot.isAvailable else {
+                    self.complete("denied")
                     self.cancel()
                     return
                 }
                 self.request = nil
                 self.busy = false
-                self.rows = result?.filter { !$0.isEmpty } ?? []
+                let values = result?.filter { !$0.isEmpty } ?? []
+                self.rows = self.previousRows + values
                 self.status = result == nil ? strings.failed :
-                    self.rows.isEmpty ? (codes ? strings.none : L10n.shared.s.ocrNoText) : ""
+                    values.isEmpty ? (codes ? strings.none : L10n.shared.s.ocrNoText) : ""
+                self.complete(values.isEmpty ? "failed" : "success")
             }
         }
     }

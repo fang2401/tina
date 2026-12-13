@@ -69,23 +69,41 @@ enum ScreenshotPrecisionCapture {
         QuickToolHUD.show(icon: "camera.viewfinder", message: FeatureStrings.screenshot(L10n.shared.language).captureFailed)
     }
 
-    private static func run(delay: Int?, operation: @escaping @MainActor () async -> [ScreenshotSelectionController.Capture]) {
-        guard pending == nil, AppFeature.screenshot.isAvailable,
-              !ScreenshotSelectionController.isSessionOnScreen else { return }
-        guard allowed else { Permissions.shared.requestScreenRecording(); return }
+    private static func run(delay: Int?, completion: ((String) -> Void)? = nil,
+                            operation: @escaping @MainActor () async -> [ScreenshotSelectionController.Capture]) {
+        guard AppFeature.screenshot.isAvailable else { completion?("denied"); return }
+        guard pending == nil, !ScreenshotSelectionController.isSessionOnScreen else { completion?("failed"); return }
+        guard allowed else { Permissions.shared.requestScreenRecording(); completion?("denied"); return }
         let seconds = ScreenshotSupport.sanitizedDelay(delay ?? UserDefaults.standard.integer(forKey: DefaultsKey.screenshotDelay))
         let layout = ScreenshotRegionDisplay.connected
         pending = Task {
-            defer { if !Task.isCancelled { pending = nil } }
+            var result = "failed"
+            var callback = completion
+            defer {
+                if !Task.isCancelled {
+                    pending = nil
+                    if completion != nil { ScreenshotWorkspaceAction.cancelWindow = nil }
+                }
+                callback?(Task.isCancelled ? "cancelled" : result)
+            }
             if seconds > 0 { try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000) }
-            guard !Task.isCancelled, allowed else { return }
+            guard !Task.isCancelled, allowed else { result = "denied"; return }
             guard layout == ScreenshotRegionDisplay.connected else { failed(); return }
             let captures = await operation()
-            guard !Task.isCancelled, allowed else { return }
+            guard !Task.isCancelled, allowed else { result = "denied"; return }
             guard !captures.isEmpty, layout == ScreenshotRegionDisplay.connected else { failed(); return }
-            for capture in captures where !Task.isCancelled && allowed {
-                ScreenshotService.shared.receiveUnifiedCapture(capture)
+            // Run Preset needs the workspace job released before it can claim the capture.
+            if captures.count == 1, (captures[0].outputOverride ?? ScreenshotDefaultAction.current) == .preset {
+                callback?("success")
+                callback = nil
+                guard !Task.isCancelled, allowed else { return }
             }
+            if captures.count > 1 {
+                ScreenshotService.shared.receiveDisplayCaptures(captures)
+            } else {
+                ScreenshotService.shared.receiveUnifiedCapture(captures[0])
+            }
+            result = "success"
         }
     }
 
@@ -98,14 +116,29 @@ enum ScreenshotPrecisionCapture {
         ScreenshotCaptureEngine.pickableWindows(hideTinaWindows: true, protectedWindowIDs: [])
     }
 
-    static func captureFrontWindow() {
-        guard AppFeature.screenshot.isAvailable else { return }
+    static func captureFrontWindow(completion: ((String) -> Void)? = nil) {
+        guard AppFeature.screenshot.isAvailable else { completion?("denied"); return }
+        guard !ScreenshotSelectionController.isSessionOnScreen else { completion?("failed"); return }
         guard allowed else {
             if !Permissions.shared.screenRecording { Permissions.shared.requestScreenRecording() }
+            completion?("denied")
             return
         }
-        guard let target = ScreenshotWorkspaceTarget.front() else { failed(); return }
-        capture(target)
+        guard let target = ScreenshotWorkspaceTarget.front() else { failed(); completion?("failed"); return }
+        guard pending == nil else { completion?("failed"); return }
+        run(delay: nil, completion: completion) {
+            guard let output = await target.capture() else { return [] }
+            return [output]
+        }
+        // Cancelling a preset must not clear the user's precision selection history.
+        if completion != nil, let task = pending {
+            ScreenshotWorkspaceAction.cancelWindow = {
+                guard pending == task else { return }
+                task.cancel()
+                pending = nil
+                ScreenshotWorkspaceAction.cancelWindow = nil
+            }
+        }
     }
 
     static func captureWindow(_ id: CGWindowID, action: ScreenshotDefaultAction? = nil) {

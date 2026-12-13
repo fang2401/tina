@@ -24,6 +24,10 @@ extension ScreenshotTriggerRegion {
         NSScreen.screens.map { Self(screen: $0, rect: $0.frame) }
     }
 
+    func geometry(on screen: NSScreen) -> ScreenshotRegionDisplay {
+        .init(id: screen.displayID, frame: frame, scale: screen.backingScaleFactor)
+    }
+
     @MainActor static func capture(_ region: Self?, all: Bool, separate: Bool,
                                    includePointer: Bool?) async -> [ScreenshotSelectionController.Capture]? {
         guard !Task.isCancelled, CGPreflightScreenCaptureAccess() else { return nil }
@@ -31,17 +35,20 @@ extension ScreenshotTriggerRegion {
         let hide = defaults.bool(forKey: DefaultsKey.screenshotHideTinaWindows)
         let pointer = includePointer ?? defaults.bool(forKey: DefaultsKey.screenshotIncludePointer)
         let ids = ScreenshotService.shared.protectedWindowIDsForCapture(honoursVisibilityPreference: true)
+        let displays = ScreenshotRegionDisplay.connected
         if !all && !separate {
             guard let region, let screen = region.screen, region.valid else { return nil }
-            let scale = screen.backingScaleFactor
-            let pixels = CGRect(x: (region.rect.minX - region.frame.minX) * scale,
-                                y: (region.frame.maxY - region.rect.maxY) * scale,
-                                width: region.rect.width * scale, height: region.rect.height * scale)
+            let display = region.geometry(on: screen)
+            guard let pixels = display.presetPixels(region.rect) else { return nil }
             guard let image = await ScreenshotCaptureEngine.captureDisplayRegion(
-                displayID: screen.displayID, pixelRect: pixels, includePointer: pointer,
+                displayID: display.id, pixelRect: pixels, includePointer: pointer,
                 hideTinaWindows: hide, protectedWindowIDs: ids),
-                !Task.isCancelled, region.screen?.displayID == screen.displayID else { return nil }
-            return [.init(image: image, scale: scale, anchorRect: region.rect)]
+                !Task.isCancelled, CGPreflightScreenCaptureAccess(), displays == ScreenshotRegionDisplay.connected,
+                region.screen?.displayID == display.id,
+                display.presetPixels(region.rect, imageSize: CGSize(width: image.width, height: image.height)) == pixels
+            else { return nil }
+            return [.init(image: image, scale: display.scale, anchorRect: region.rect,
+                          refreshOrigin: .region(displayID: display.id, pixelRect: pixels, scale: display.scale))]
         }
         let screens = NSScreen.screens
         let snapshot = layout
@@ -53,12 +60,16 @@ extension ScreenshotTriggerRegion {
               separate || bounds.width * bounds.height * scale * scale <= 64_000_000 else { return nil }
         let images = await ScreenshotCaptureEngine.captureAllDisplays(
             includePointer: pointer, hideTinaWindows: hide, protectedWindowIDs: ids)
-        guard !Task.isCancelled, snapshot == layout else { return nil }
+        guard !Task.isCancelled, CGPreflightScreenCaptureAccess(), snapshot == layout,
+              displays == ScreenshotRegionDisplay.connected else { return nil }
         if separate {
             var captures: [ScreenshotSelectionController.Capture] = []
-            for screen in screens {
-                guard let image = images[screen.displayID] else { return nil }
-                captures.append(.init(image: image, scale: screen.backingScaleFactor, anchorRect: screen.frame))
+            for display in displays {
+                guard let image = images[display.id],
+                      let pixels = display.presetPixels(display.frame, imageSize: CGSize(width: image.width, height: image.height))
+                else { return nil }
+                captures.append(.init(image: image, scale: display.scale, anchorRect: display.frame,
+                                      refreshOrigin: .region(displayID: display.id, pixelRect: pixels, scale: display.scale)))
             }
             return captures
         }

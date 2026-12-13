@@ -663,6 +663,8 @@ if (( TEST )); then
         Sources/Tina/Services/QuickTools/ScreenshotWorkspaceEntry.swift
         Sources/Tina/Services/Recorder/RecorderWindowIsolation.swift
         Sources/Tina/Services/QuickTools/ScreenshotPreset.swift
+        Sources/Tina/Services/QuickTools/ScreenshotAnnotationApproval.swift
+        Sources/Tina/Services/QuickTools/ScreenshotWorkspaceBatch.swift
         Sources/Tina/Services/QuickTools/ScreenshotWorkspaceExportCodec.swift
         Sources/Tina/Core/ScreenshotLocalShortcut.swift
         Sources/Tina/Services/QuickTools/ScreenshotNaming.swift

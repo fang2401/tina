@@ -58,7 +58,7 @@ final class ScreenshotPinWindow: OverlayPanel {
     var editor: ScreenshotEditorController? { editSession?.editor }
     var editing: Bool { editor != nil }
     var revision = UUID() {
-        didSet { MainActor.assumeIsolated { ScreenshotRecognition.shared.cancel() } }
+        didSet { MainActor.assumeIsolated { ScreenshotRecognition.shared.cancel(owner: id) } }
     }
     var refreshOrigin: ScreenshotRefreshOrigin?
     var layout: ScreenshotPinLayout

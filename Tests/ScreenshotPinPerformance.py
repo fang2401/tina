@@ -55,7 +55,7 @@ class ScreenshotEditorController {
 }
 struct ScreenshotRecognition {
     static let shared = ScreenshotRecognition()
-    func cancel() {}
+    func cancel(owner: UUID) {}
 }
 enum ProbeMonitor {
     static var tokens = Set<UUID>()

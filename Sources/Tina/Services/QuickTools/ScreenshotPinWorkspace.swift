@@ -31,6 +31,13 @@ struct ScreenshotPinLayout: Codable {
     var rect: CGRect
     var scale: CGFloat
 
+    // Rows are ordered from the top in the settings grid. Cocoa's Y axis points up.
+    static func position(_ index: Int, size: CGSize, in frame: CGRect) -> CGPoint? {
+        guard (0...8).contains(index), frame.width >= size.width, frame.height >= size.height else { return nil }
+        return CGPoint(x: frame.minX + (frame.width - size.width) * CGFloat(index % 3) / 2,
+                       y: frame.minY + (frame.height - size.height) * CGFloat(2 - index / 3) / 2)
+    }
+
     func visible(id: UUID, active: Int, solo: Set<UUID>?) -> Bool {
         group == active && !hidden && !suspended && (solo?.contains(id) ?? true)
     }
