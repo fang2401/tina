@@ -6,6 +6,15 @@ import ImageIO
 
 enum ScreenshotPinWorkspaceTests {
     static func run(_ suite: TestSuite) {
+        let draft = NSMutableString(string: "unsaved")
+        var edit = ScreenshotPinEdit(editor: draft)
+        suite.expect(!edit.setVisible(true), "ordinary refresh leaves editor alone")
+        suite.expect(edit.setVisible(false) && edit.suspended, "hide suspends editor")
+        suite.expect(!edit.setVisible(false) && edit.editor === draft, "lock while hidden retains draft")
+        suite.expect(edit.setVisible(true) && !edit.suspended, "visible pin resumes editing")
+        suite.expect(edit.editor === draft && edit.editor == "unsaved", "resume keeps the original editor")
+        suite.expect(!edit.setVisible(true), "repeated refresh does not raise editor again")
+
         let rect = CGRect(x: -50, y: 10, width: 100, height: 50)
         var a = ScreenshotPinLayout(rect: rect, scale: 2)
         var b = a

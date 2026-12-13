@@ -25,6 +25,8 @@ final class ScreenshotSelectionController {
         var sourceFormat: MediaImageFormat = .png
         var outputOverride: ScreenshotDefaultAction? = nil
         var refreshOrigin: ScreenshotRefreshOrigin? = nil
+        // Only a confirmed pin may consume this document. All other outputs use image.
+        var pinDocument: PinDocument? = nil
     }
 
     /// What the caller wants out of the same gesture. The screenshot tool

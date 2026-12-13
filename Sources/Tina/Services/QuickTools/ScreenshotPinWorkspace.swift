@@ -4,6 +4,19 @@
 import CoreImage
 import ImageIO
 
+// Keep the same draft and interaction lock across temporary visibility changes.
+struct ScreenshotPinEdit<Editor: AnyObject> {
+    let editor: Editor
+    private(set) var suspended = false
+
+    mutating func setVisible(_ visible: Bool) -> Bool {
+        let shouldSuspend = !visible
+        guard suspended != shouldSuspend else { return false }
+        suspended = shouldSuspend
+        return true
+    }
+}
+
 struct ScreenshotPinLayout: Codable {
     var group = 0
     var hidden = false

@@ -101,7 +101,7 @@ final class ScreenshotPinController: NSObject {
             pin.layout.presented(locked: locked, visible: pin.isVisible, onActiveSpace: pin.isOnActiveSpace,
                                  screens: NSScreen.screens.map(\.visibleFrame))
         else {
-            pin.apply(false)
+            pin.dispose()
             pins.removeAll { $0 === pin }
             solo?.remove(pin.id)
             refresh()
@@ -236,7 +236,6 @@ final class ScreenshotPinController: NSObject {
     }
 
     func toggleVisibility() {
-        guard !pins.contains(where: \.editing) else { return }
         let restore = pins.contains { $0.layout.suspended }
         for pin in restore ? pins : visible { pin.layout.suspended = !restore }
         refresh()
@@ -245,12 +244,12 @@ final class ScreenshotPinController: NSObject {
     func remove(_ targets: [ScreenshotPinWindow], destroy: Bool = false, scope: String = "", batch: Bool = false) {
         guard !targets.isEmpty else { return }
         let label = destroy ? pinText(.destroy) : L10n.shared.s.menuClose
-        if destroy || batch || targets.count > 1 {
+        if destroy || batch || targets.count > 1 || targets.contains(where: \.editing) {
             guard pinPrompt("\(label) · \(scope) × \(targets.count)", accept: label) != nil else { return }
         }
-        guard targets.allSatisfy({ pins.contains($0) && !$0.editing }) else { return }
+        guard !locked, targets.allSatisfy({ pins.contains($0) }) else { return }
         for pin in targets {
-            pin.apply(false)
+            pin.dispose()
             pin.revision = UUID()
             selected.remove(pin.id)
             pins.removeAll { $0 === pin }
@@ -276,7 +275,7 @@ final class ScreenshotPinController: NSObject {
         generation = UUID()
         manager?.cancelTracking()
         manager = nil
-        pins.forEach { $0.apply(false) }
+        pins.forEach { $0.dispose() }
         pins.removeAll()
         closed.removeAll()
         selected.removeAll()
@@ -297,8 +296,26 @@ final class ScreenshotPinController: NSObject {
     func showManager() {
         guard AppFeature.screenshot.isAvailable else { return }
         watch()
-        guard !locked, !pins.contains(where: \.editing) else { return }
-        let menu = managerMenu()
+        guard !locked else { return }
+        let menu: NSMenu
+        if pins.contains(where: \.editing) {
+            // Keep the normal mutation commands locked, including during suspension.
+            menu = NSMenu()
+            menu.pinAction("\(pinText(.hidden)) ⇄ \(pinText(.show))") { self.toggleVisibility() }
+            let screens = NSScreen.screens.map(\.visibleFrame)
+            for pin in pins where pin.editing && !pin.layout.reachable(on: screens) {
+                menu.pinAction(pinText(.find) + " · " + pin.label) {
+                    guard pin.editing, self.pins.contains(pin) else { return }
+                    let area = NSScreen.pointerVisibleFrame
+                    let rect = pin.layout.rect
+                    pin.place(rect.offsetBy(dx: area.midX - rect.midX, dy: area.midY - rect.midY))
+                    pin.layout.suspended = false
+                    self.refresh()
+                }
+            }
+        } else {
+            menu = managerMenu()
+        }
         manager = menu
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         manager = nil

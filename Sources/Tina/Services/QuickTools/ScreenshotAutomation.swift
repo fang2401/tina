@@ -250,13 +250,13 @@ final class ScreenshotAutomation: ObservableObject {
                 }
                 self.captureWork = Task { @MainActor in
                     guard self.check(job.id, plan) else { return }
-                    guard let image = await ScreenshotTriggerRegion.capture(captureRegion, all: region == nil && plan.source == "all")
-                    else {
-                        if self.active == job.id { self.finish("failed") }
+                    let image = await ScreenshotTriggerRegion.capture(captureRegion, all: region == nil && plan.source == "all")
+                    guard self.check(job.id, plan) else { return }
+                    guard Permissions.shared.screenRecording, CGPreflightScreenCaptureAccess() else {
+                        self.finish("denied")
                         return
                     }
-                    guard self.check(job.id, plan) else { return }
-                    guard Permissions.shared.screenRecording else { self.finish("denied"); return }
+                    guard let image else { self.finish("failed"); return }
                     if let region { self.lastRegion = region }
                     self.deliver(image, job.id, plan)
                 }
@@ -316,7 +316,11 @@ final class ScreenshotAutomation: ObservableObject {
                 editor.onOutputCancel = nil
                 self.outputEditor = nil
                 self.latest?.record(self.resultPrefix + "edit", success: true)
-                let approved = Capture(image: flattened, scale: scale, anchorRect: .zero)
+                var approved = Capture(image: flattened, scale: scale, anchorRect: .zero)
+                if plan.finalOutputs.contains("pin") {
+                    approved.pinDocument = PinDocument(editor.model, withBackdrop: true)
+                    if approved.pinDocument != nil { approved.refreshOrigin = editor.refreshOrigin }
+                }
                 self.dispatchApproved(approved, id, plan)
                 return true
             }) else { finish("failed"); return }
@@ -339,20 +343,23 @@ final class ScreenshotAutomation: ObservableObject {
     private func output(_ image: Capture, _ id: UUID, _ plan: ScreenshotPreset, keys: Set<String>) {
         let prefix = resultPrefix
         var completed = false
+        // Only the live pin needs editable layers. OCR and retries retain the raster alone.
+        var raster = image
+        raster.pinDocument = nil
         ScreenshotService.shared.performOutputs(image, destinations: keys,
             isCurrent: { [weak self] in !completed && self?.check(id, plan) == true },
             progress: { [weak self] key, success in
                 guard let self, !completed, self.active == id, keys.contains(key) else { return }
                 self.latest?.record(prefix + key, success: success)
                 _ = self.check(id, plan)
-            }) { results in
+            }) { [raster] results in
             guard !completed, self.check(id, plan), prefix == self.resultPrefix else { return }
             completed = true
             for key in keys {
                 self.latest?.record(prefix + key, success: results[key] == true)
             }
             if self.latest?.results[self.resultPrefix + "ocr"] == "pending" {
-                self.output(image, id, plan, keys: ["ocr"])
+                self.output(raster, id, plan, keys: ["ocr"])
                 return
             }
             if self.files.count > 1 {
@@ -361,7 +368,7 @@ final class ScreenshotAutomation: ObservableObject {
             }
             let failed = self.latest?.results.values.contains("failed") == true
             if failed && self.externalTask == nil {
-                self.retryImage = image
+                self.retryImage = raster
                 let expiry = DispatchWorkItem { [weak self] in self?.clearRetry() }
                 self.retryExpiry = expiry
                 DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: expiry)

@@ -29,11 +29,11 @@ enum ScreenshotAutomationTests {
                      "selection override forces review even without an edit destination")
         var review = plan
         review.destinations.insert("edit")
-        suite.expect(review.requiresEditor(overrideEdit: false) && review.finalOutputs == plan.destinations,
+        suite.expect(review.valid && review.requiresEditor(overrideEdit: false) && review.finalOutputs == plan.destinations,
                      "edit gates every output and never runs again as a destination")
         review.destinations = ["edit"]
-        suite.expect(review.requiresEditor(overrideEdit: true) && review.finalOutputs.isEmpty,
-                     "edit alone cannot implicitly copy or save")
+        suite.expect(!review.valid && !review.permitsGrant && review.finalOutputs.isEmpty,
+                     "edit alone cannot run or receive a CLI grant")
         testSaveBinding(suite)
         var batch = ScreenshotPresetTask(plan)
         batch.beginBatch(count: 2)

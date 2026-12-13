@@ -39,7 +39,7 @@ struct ScreenshotPreset: Codable, Identifiable, Equatable {
 
     var valid: Bool {
         enabled && Self.sources.contains(source) && (0...60).contains(delay)
-            && !destinations.isEmpty && destinations.isSubset(of: Self.outputs)
+            && !finalOutputs.isEmpty && destinations.isSubset(of: Self.outputs)
             && !destinations.isSuperset(of: ["copy", "ocr"])
     }
 

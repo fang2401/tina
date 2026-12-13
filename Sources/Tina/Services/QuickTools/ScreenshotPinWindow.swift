@@ -53,8 +53,9 @@ final class ScreenshotPinWindow: OverlayPanel {
     let id = UUID()
     let number: Int
     var document: PinDocument?
-    private(set) var editor: ScreenshotEditorController?
-    private weak var attached: NSWindow?
+    private var editSession: ScreenshotPinEdit<ScreenshotEditorController>?
+    private weak var editWindow: NSWindow?
+    var editor: ScreenshotEditorController? { editSession?.editor }
     var editing: Bool { editor != nil }
     var revision = UUID() {
         didSet { MainActor.assumeIsolated { ScreenshotRecognition.shared.cancel() } }
@@ -122,9 +123,17 @@ final class ScreenshotPinWindow: OverlayPanel {
         schedule()
     }
 
+    func dispose() {
+        editor?.discardAndClose()
+        apply(false)
+    }
+
     func apply(_ show: Bool) {
         if !show {
-            editor?.discardAndClose()
+            if editSession?.setVisible(false) == true {
+                editor?.releaseRefresh()
+                editWindow?.orderOut(nil)
+            }
             timer?.invalidate()
             timer = nil
             if isVisible { orderOut(nil) }
@@ -138,6 +147,12 @@ final class ScreenshotPinWindow: OverlayPanel {
             ? [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle] : [.fullScreenAuxiliary, .ignoresCycle]
         if frame != layout.rect { setFrame(layout.rect, display: true) }
         if !isVisible { orderFrontRegardless() }
+        if isVisible, editSession?.setVisible(true) == true {
+            if let editWindow, let screen {
+                editWindow.setFrame(editWindow.constrainFrameRect(editWindow.frame, to: screen), display: true)
+            }
+            editWindow?.orderFront(nil)
+        }
         updateHit()
         canvas.needsDisplay = true
         if timer == nil || !isOnActiveSpace { schedule() }
@@ -239,13 +254,13 @@ final class ScreenshotPinWindow: OverlayPanel {
         let controller = ScreenshotEditorController(capture: capture)
         document?.restore(controller.model)
         controller.sourcePin = self
-        editor = controller
+        editSession = ScreenshotPinEdit(editor: controller)
         WindowActivationPolicy.retain()
         layout.through = false
         schedule()
         controller.onOutputCancel = { [weak self] in self?.finishEditing(through) }
         controller.onConfirm = { [weak self, weak controller] output, scale in
-            guard let self, let controller, self.editor === controller, !self.owner.locked,
+            guard let self, let controller, self.editor === controller, self.editSession?.suspended == false, !self.owner.locked,
                 self.owner.pins.contains(self), AppFeature.screenshot.isAvailable,
                 !controller.model.outputBlocked else { return false }
             var separate = self.movie != nil
@@ -260,7 +275,7 @@ final class ScreenshotPinWindow: OverlayPanel {
                 case .alertSecondButtonReturn: separate = true
                 default: return false
                 }
-                guard self.editor === controller, !controller.model.outputBlocked,
+                guard self.editor === controller, self.editSession?.suspended == false, !controller.model.outputBlocked,
                     !self.owner.locked, self.owner.pins.contains(self), AppFeature.screenshot.isAvailable
                 else { return false }
             }
@@ -288,16 +303,11 @@ final class ScreenshotPinWindow: OverlayPanel {
             return true
         }
         controller.show()
-        owner.refresh()
         guard editor === controller else { return }
+        editWindow = NSApp.windows.first(where: { $0.delegate === controller })
         if movie != nil { QuickToolHUD.show(icon: "film", message: pinText(.frame)) }
-        if inPlace {
+        if inPlace, let surface = editWindow, let screen {
             // Keep the editor's own event monitors, sheets and F5 exclusion window.
-            guard let surface = NSApp.windows.first(where: { $0.delegate === controller }),
-                let screen else {
-                controller.discardAndClose()
-                return
-            }
             let area = screen.visibleFrame
             var box = surface.frame
             box.origin.x = max(area.minX, min(area.maxX - box.width, frame.midX - box.width / 2))
@@ -305,19 +315,19 @@ final class ScreenshotPinWindow: OverlayPanel {
             surface.isMovable = false
             surface.setFrame(box, display: true)
             addChildWindow(surface, ordered: .above)
-            attached = surface
             canvas.isHidden = true
             surface.makeKeyAndOrderFront(nil)
         }
-        if refresh { controller.refresh(held: true) }
+        owner.refresh()
+        if refresh, editSession?.suspended == false { controller.refresh(held: true) }
     }
 
     private func finishEditing(_ through: Bool) {
         guard editing else { return }
-        if let attached, attached.parent === self { removeChildWindow(attached) }
-        attached = nil
+        if let editWindow, editWindow.parent === self { removeChildWindow(editWindow) }
+        editWindow = nil
         canvas.isHidden = false
-        editor = nil
+        editSession = nil
         layout.through = through
         WindowActivationPolicy.release()
         schedule()

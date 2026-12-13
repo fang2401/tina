@@ -258,35 +258,39 @@ final class RecentCaptureService: ObservableObject {
                 }
             }
             guard let self, let root = self.root, self.currentScreenshotGeneration() == generation else { return }
-            func valid() -> Bool {
-                guard self.currentScreenshotGeneration() == generation else { return false }
-                guard let isCurrent else { return true }
-                return DispatchQueue.main.sync(execute: isCurrent)
-            }
             guard self.store.loadIfNeeded() else { return }
             do {
                 guard let full = ScreenshotRenderer.pngData(from: image, scale: scale),
                       let smallImage = Self.thumbnail(from: image),
                       let small = ScreenshotRenderer.pngData(from: smallImage, scale: 1)
                 else { return }
-                guard valid() else { return }
-                try RecentCaptureStore.write(full, to: root.appendingPathComponent(screenshotName))
-                do {
-                    try RecentCaptureStore.write(small, to: root.appendingPathComponent(thumbnailName))
-                } catch {
-                    try? self.manager.removeItem(at: root.appendingPathComponent(screenshotName))
-                    try? self.manager.removeItem(at: root.appendingPathComponent(thumbnailName))
-                    throw error
+                guard self.currentScreenshotGeneration() == generation else { return }
+                if let isCurrent, !DispatchQueue.main.sync(execute: isCurrent) { return }
+                let screenshotURL = root.appendingPathComponent(screenshotName)
+                let thumbnailURL = root.appendingPathComponent(thumbnailName)
+                defer {
+                    if !persisted {
+                        try? self.manager.removeItem(at: screenshotURL)
+                        try? self.manager.removeItem(at: thumbnailURL)
+                    }
                 }
-                guard valid() else {
-                    try? self.manager.removeItem(at: root.appendingPathComponent(screenshotName))
-                    try? self.manager.removeItem(at: root.appendingPathComponent(thumbnailName))
-                    return
+                try RecentCaptureStore.write(full, to: screenshotURL)
+                try RecentCaptureStore.write(small, to: thumbnailURL)
+
+                // Invalidation and clear take the same lock. Never wait for
+                // main or invoke caller code while holding it.
+                func commit() -> Bool {
+                    self.generationLock.withLock {
+                        guard self.screenshotGeneration == generation else { return false }
+                        return self.prepend(entry)
+                    }
                 }
-                persisted = self.prepend(entry)
-                if !persisted {
-                    try? self.manager.removeItem(at: root.appendingPathComponent(screenshotName))
-                    try? self.manager.removeItem(at: root.appendingPathComponent(thumbnailName))
+                if let isCurrent {
+                    // Automation cancellation runs on main. Keep its last
+                    // check and the index commit in one turn of that queue.
+                    persisted = DispatchQueue.main.sync { isCurrent() && commit() }
+                } else {
+                    persisted = commit()
                 }
             } catch {
                 return

@@ -37,6 +37,7 @@ final class ScreenshotService: ObservableObject {
     private var presetSelection: ScreenshotSelectionController?
     private var presetTask: Task<Void, Never>?
     private var presetScrolling = false
+    private var presetPrint: NSPrintOperation?
     private var outputGeneration = 0
     private var directCaptureTask: Task<Void, Never>?
     private var autoCopyTask: Task<Void, Never>?
@@ -430,9 +431,17 @@ final class ScreenshotService: ObservableObject {
             cancelPendingAutoCopy()
             preview?.close()
             let action: ScreenshotDefaultAction = requested == .edit ? .none : requested
-            editForOutput(image: capture.image, scale: capture.scale, refreshOrigin: capture.refreshOrigin) { [weak self] image, scale in
-                guard let self, AppFeature.screenshot.isAvailable else { return false }
-                self.route(.init(image: image, scale: scale, anchorRect: .zero, outputOverride: action))
+            weak var editor: ScreenshotEditorController?
+            editor = editForOutput(image: capture.image, scale: capture.scale, refreshOrigin: capture.refreshOrigin) {
+                [weak self] image, scale in
+                guard let self, let editor, AppFeature.screenshot.isAvailable else { return false }
+                var approved = ScreenshotSelectionController.Capture(image: image, scale: scale,
+                                                                     anchorRect: .zero, outputOverride: action)
+                if action == .pin || action == .copyAndPin {
+                    approved.pinDocument = PinDocument(editor.model)
+                    approved.refreshOrigin = editor.refreshOrigin
+                }
+                self.route(approved)
                 return true
             }
             return
@@ -652,8 +661,9 @@ final class ScreenshotService: ObservableObject {
     }
 
     private func pinCapture(_ capture: ScreenshotSelectionController.Capture) -> Bool {
-        guard ScreenshotPinController.shared.pin(image: capture.image, scale: capture.scale,
-                                                  refreshOrigin: capture.refreshOrigin) else {
+        let input = ScreenshotPinInput(image: capture.image, scale: capture.scale)
+        guard ScreenshotPinController.shared.pin(input: input, refreshOrigin: capture.refreshOrigin,
+                                                  document: capture.pinDocument) else {
             QuickToolHUD.show(icon: "pin.slash", message: strings.pinButton + " · " + pinText(.failed))
             return false
         }
@@ -677,6 +687,11 @@ final class ScreenshotService: ObservableObject {
     // Each preset owns its selection and completion. A cancelled request cannot
     // accidentally consume the next ordinary screenshot.
     func cancelPresetWork() {
+        if let operation = presetPrint {
+            presetPrint = nil
+            operation.printInfo.jobDisposition = .cancel
+            if NSApp.modalWindow != nil { NSApp.abortModal() }
+        }
         presetTask?.cancel()
         presetTask = nil
         let selection = presetSelection
@@ -789,7 +804,14 @@ final class ScreenshotService: ObservableObject {
                 guard let export = flatten(capture) else { continue }
                 let view = NSImageView(image: NSImage(cgImage: export.image, size: .zero))
                 view.frame.size = view.image?.size ?? .zero
-                results[output] = NSPrintOperation(view: view).run()
+                let operation = NSPrintOperation(view: view)
+                presetPrint = operation
+                let answer = operation.printPanel.runModal(with: operation.printInfo)
+                if answer == NSApplication.ModalResponse.OK.rawValue, current(), presetPrint === operation {
+                    operation.showsPrintPanel = false
+                    results[output] = operation.run()
+                }
+                presetPrint = nil
             default: break
             }
         }
