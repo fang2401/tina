@@ -100,6 +100,8 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     private var pausedMicrophoneID: String?
     var isTransitioning: Bool { isPausing || isBusy || switching }
     @Published private var switching = false
+    @Published private(set) var waitingForSystemSound = false
+    private let soundTimeout: Duration = .seconds(15)
     var terminating = false
     @Published private(set) var needsMicrophoneAccess = false
 
@@ -501,6 +503,7 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         }
         switching = true
         let token = startToken
+        let verifySound = target.computer && (!source.computer || target.app != source.app)
         startTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let candidate = CaptionAudioInput()
@@ -519,6 +522,26 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
                 }
                 return
             }
+            if verifySound {
+                self.waitingForSystemSound = true
+                let deadline = ContinuousClock.now.advanced(by: self.soundTimeout)
+                while valid(), !Task.isCancelled, !candidate.failed,
+                      target.app?.isTerminated != true, target.device?.isConnected != false,
+                      !candidate.hasSystemSound, ContinuousClock.now < deadline {
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
+                }
+                guard valid(), !Task.isCancelled, !candidate.failed, candidate.hasSystemSound,
+                      target.app?.isTerminated != true, target.device?.isConnected != false else {
+                    await candidate.stop()
+                    if valid() {
+                        self.switching = false
+                        self.waitingForSystemSound = false
+                        if !Task.isCancelled { self.notice = self.noSoundMessage }
+                    }
+                    return
+                }
+                self.waitingForSystemSound = false
+            }
             self.needsMicrophoneAccess = false
             self.preparedInput = candidate
             self.queuedSource = target
@@ -526,8 +549,17 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    private var noSoundMessage: String {
+        captionAudioText("新音源没有可用声音，已保留当前音源。请播放声音并检查系统音频录制权限。",
+                         "No sound from the new source. Kept the current source. Play audio and check System Audio Recording permission.")
+    }
+
+    func cancelSourceCheck() {
+        if waitingForSystemSound { startTask?.cancel() }
+    }
+
     func togglePause() {
-        guard phase == .listening, !isTransitioning else { return }
+        guard phase == .listening, !isTransitioning || waitingForSystemSound else { return }
         if isPaused { resumeAudio() } else { pauseAudio() }
     }
 
@@ -548,6 +580,8 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     private func pauseAudio() {
         guard phase == .listening, !isPausing, !isPaused, let tap, let recognizer else { return }
         isPausing = true
+        cancelSourceCheck()
+        waitingForSystemSound = false
         pausedMicrophoneID = tap.microphoneID
         switching = false
         silenceTimer?.invalidate()
@@ -587,6 +621,8 @@ final class CaptionService: ObservableObject, @unchecked Sendable {
     }
 
     func stop() {
+        cancelSourceCheck()
+        waitingForSystemSound = false
         queuedSource = nil
         switching = false
         restartAfterStop = false

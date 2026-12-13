@@ -26,7 +26,8 @@ enum CaptionPersistenceTests {
     class Fixture {
         var isPausing = false
         var switching = false
-        var previousSource: Int?
+        var waitingForSystemSound = false
+        func cancelSourceCheck() {}
         var queuedSource: Int?
         func confirm(_ text: String) -> Bool { true }
         func captionAudioText(_ zh: String, _ en: String) -> String { en }

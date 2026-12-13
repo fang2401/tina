@@ -141,7 +141,11 @@ enum CaptionLifecycleTests {
         var failed = false
         func lost() { failed = true; onLost?() }
         var onMeter: ((Float, Float, Double) -> Void)?
-        func receive(_ sample: Int, microphone: Bool) { onBuffer?(sample) }
+        var hasSystemSound = false
+        func receive(_ sample: Int, microphone: Bool) {
+            if !microphone && sample != 0 { hasSystemSound = true }
+            onBuffer?(sample)
+        }
         var failedRecording: URL?
         var failOnDrain: URL?
         func record(to file: Recording?) {
@@ -174,6 +178,8 @@ enum CaptionLifecycleTests {
         var tap: CaptionAudioInput?
         var isPaused = false
         var switching = false
+        var waitingForSystemSound = false
+        var soundTimeout: Duration = .milliseconds(200)
         var isPausing = false
         var isTransitioning: Bool { isPausing || switching || phase == .starting || phase == .stopping }
         var elapsed = 0.0
@@ -442,6 +448,32 @@ enum CaptionLifecycleTests {
         RecorderSystemAudioTap.pending.removeFirst().resume(returning: beforePause)
         guard await waitFor({ paused.phase == .listening }) else { return }
         let identity = paused.session?.id
+        let originalInput = paused.tap
+        let originalClip = URL(fileURLWithPath: "/tmp/source-check.caf")
+        paused.recording = Recording(url: originalClip)
+        paused.isRecordingAudio = true
+        for cancel in [false, true] {
+            paused.selectAudio(CaptionAudioSource(app: .init()))
+            guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+            let silent = RecorderSystemAudioTap()
+            RecorderSystemAudioTap.pending.removeFirst().resume(returning: silent)
+            guard await waitFor({ paused.waitingForSystemSound }) else { return }
+            silent.onSample?(0)
+            if cancel { paused.cancelSourceCheck() }
+            let done = await waitFor { !paused.isTransitioning }
+            suite.expect(done && silent.stops == 1 && paused.tap === originalInput &&
+                         paused.recording?.url == originalClip && paused.source.app == nil,
+                         "silent candidate times out or cancels without stopping capture or recording")
+        }
+        paused.selectAudio(CaptionAudioSource(app: .init()))
+        guard await waitFor({ !RecorderSystemAudioTap.pending.isEmpty }) else { return }
+        let audible = RecorderSystemAudioTap()
+        RecorderSystemAudioTap.pending.removeFirst().resume(returning: audible)
+        guard await waitFor({ paused.waitingForSystemSound }) else { return }
+        audible.onSample?(1)
+        let switched = await waitFor { paused.source.app != nil && paused.phase == .listening && !paused.isPaused }
+        suite.expect(switched && paused.recording == nil && paused.tap !== originalInput,
+                     "the new source is committed only after an audible sample")
         let previous = paused.recognizer
         paused.togglePause()
         let released = await waitFor { paused.isPaused }
@@ -459,7 +491,7 @@ enum CaptionLifecycleTests {
         guard await waitFor({ paused.isPaused }) else { return }
         paused.recording = Recording(url: URL(fileURLWithPath: "/tmp/paused.caf"))
         paused.isRecordingAudio = true
-        paused.selectAudio(CaptionAudioSource(app: .init()))
+        paused.selectAudio(CaptionAudioSource(app: .init(processIdentifier: 2)))
         suite.expect(!paused.isRecordingAudio && paused.recording == nil,
                      "confirming a source change while paused closes the old clip")
         paused.source.app?.isTerminated = true

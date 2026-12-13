@@ -28,6 +28,8 @@ final class CaptionAudioInput: @unchecked Sendable {
     private var frames: [Int: [Float]] = [:]
     private var next = 0
     private var active = false
+    private var detectedSystemAudio = false
+    var hasSystemSound: Bool { queue.sync { detectedSystemAudio } }
     private var origin = 0.0
     private var timer: DispatchSourceTimer?
     private var ticks = 0
@@ -62,7 +64,10 @@ final class CaptionAudioInput: @unchecked Sendable {
             else { return false }
             self.tap = tap
             guard await canContinue(), source.app?.isTerminated != true else { return false }
-            tap.onSample = { [weak self] in self?.receive($0, microphone: false) }
+            tap.onSample = { [weak self] sample in
+                guard let self else { return }
+                self.receive(sample, microphone: false)
+            }
             tap.onReaderLost = { [weak self] in self?.lost() }
             guard await tap.start(synchronizingTo: clock) else { return false }
         }
@@ -150,10 +155,13 @@ final class CaptionAudioInput: @unchecked Sendable {
     }
 
     private func receive(_ sample: CMSampleBuffer, microphone: Bool) {
+        let audible = !microphone && RecorderAudioProbe.containsSound(sample)
         let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
         guard time.isFinite, let pcm = CaptionAudioBuffer.pcmBuffer(from: sample) else { return }
         queue.async { [weak self] in
-            guard let self, self.active, time >= self.origin else { return }
+            guard let self else { return }
+            if audible { self.detectedSystemAudio = true }
+            guard self.active, time >= self.origin else { return }
             self.mix(pcm, start: Int(((time - self.origin) * 16_000).rounded()), microphone: microphone)
         }
     }

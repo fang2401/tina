@@ -298,6 +298,7 @@ def main():
                                    "    var isBusy:", "    func finishBeforeTermination(",
                                    "    private var clipError:", "    private var captionMicError:",
                                    "    private var phraseError:", "    func selectAudio(",
+                                   "    private var noSoundMessage:", "    func cancelSourceCheck()",
                                    "    private func finishRecording()", "    private(set) var notice:",
                                    "    private func show(", "    func cacheFinalTranslation(",
                                    "    var liveSpeaker:",

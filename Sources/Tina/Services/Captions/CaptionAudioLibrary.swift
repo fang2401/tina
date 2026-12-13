@@ -143,11 +143,29 @@ struct CaptionAudioSourceMenu: View {
 
     var body: some View {
         Button { showing.toggle() } label: {
-            Label(service.audioSourceLabel, systemImage: "waveform").lineLimit(1)
+            Label(service.waitingForSystemSound ? captionAudioText("等待声音…", "Waiting for sound…") : service.audioSourceLabel,
+                  systemImage: "waveform").lineLimit(1)
         }
-        .disabled(service.isTransitioning)
+        .disabled(service.isTransitioning && !service.waitingForSystemSound)
         .popover(isPresented: $showing) {
             VStack(alignment: .leading) {
+                if service.waitingForSystemSound {
+                    Text(captionAudioText("请在新音源播放声音。等待期间继续使用原音源，15 秒后自动取消。",
+                                          "Play sound from the new source. The current source stays active. Cancels in 15 seconds."))
+                    Button(captionAudioText("系统音频设置", "System Audio Settings")) {
+                        Permissions.shared.openAudioCaptureSettings()
+                    }
+                    Button(captionAudioText("取消切换", "Cancel switch")) { service.cancelSourceCheck() }
+                    Button(captionAudioText("暂停收听", "Pause listening")) { service.togglePause() }
+                } else {
+                    sourceControls
+                }
+            }.padding().frame(width: 280)
+        }
+    }
+
+    private var sourceControls: some View {
+        VStack(alignment: .leading) {
                 Toggle(captionAudioText("电脑声音", "Computer audio"), isOn: flag(\.computer))
                     .disabled(!source.microphone)
                 if source.computer {
@@ -203,7 +221,7 @@ struct CaptionAudioSourceMenu: View {
                         }
                     }
                 }
-            }.padding().frame(width: 280)
+            }
             .task {
                 guard #available(macOS 14.4, *) else { return }
                 while !Task.isCancelled {
@@ -211,7 +229,6 @@ struct CaptionAudioSourceMenu: View {
                     do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 }
             }
-        }
     }
 
     private func flag(_ key: WritableKeyPath<CaptionAudioSource, Bool>) -> Binding<Bool> {
