@@ -82,7 +82,7 @@ moving parts.
 | Part | Responsibility |
 |---|---|
 | `Services/TOTPAuthenticator/TOTPSupport.swift` | Pure logic: Base32, the `otpauth` grammar, imported name formatting (`Issuer - emailPrefix`), recommended shortcuts, RFC 6238 code generation, counters, grouping and masking. |
-| `Services/TOTPAuthenticator/TOTPKeychainStore.swift` | One Keychain generic-password item per account. |
+| `Services/TOTPAuthenticator/TOTPKeychainStore.swift` | Local owner-only secret file store (`TOTPFileSecretStore`), legacy Keychain fallback (`TOTPKeychainStore`), and one-time migration wrapper (`TOTPMigratingSecretStore`). |
 | `Services/TOTPAuthenticator/TOTPAuthenticatorService.swift` | Account metadata, ordering, Keychain reads, code generation and the concealed pasteboard copy. |
 | `Services/TOTPAuthenticator/TOTPAuthenticatorHotkeyService.swift` | Carbon global hotkeys per account, conflict/takeover coordination and concealed `TransientPaste` dispatch. |
 | `Services/TOTPAuthenticator/TOTPQRImageReader.swift` | Offline QR/barcode decoding from local image files via Vision with CoreImage fallback. |
@@ -117,21 +117,28 @@ the Settings page stops the redraw.
 
 ### Storage and backups
 
-- **Secrets.** Keychain generic-password items under the service
-  `<bundle id>.totp`, account name equal to the account's UUID. The item is
-  `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and not synchronizable, so it
-  never travels through iCloud, is not readable while the Mac is locked, and is
-  separate between the Developer and official builds.
+- **Secrets.** Stored locally in an owner-only JSON file under Tina's
+  Application Support container
+  (`~/Library/Application Support/<bundle id>/totp-secrets.json`, `0700`
+  directory and `0600` file via `PrivateFileStore`). Secrets are never synced
+  to iCloud and avoid macOS login-keychain password prompts on app upgrades or
+  restarts. Accounts saved by older versions in the login Keychain
+  (`<bundle id>.totp`) are migrated automatically into `totp-secrets.json` on
+  first read, after which the Keychain is no longer queried.
 - **Metadata.** The account labels, issuer, optional global paste shortcut and
-  TOTP parameters are one JSON string in `totpAccountsData`. The key is
-  deliberately not registered as a preference, and it is named in the settings
-  backup's machine-state exclusions: a settings file cannot carry Keychain
-  items, and restoring labels without their secrets would leave rows that cannot
-  produce a code. Deleting an account or clearing its shortcut releases any
-  system-shortcut takeover claim.
-- **Deletion.** Deleting an account deletes its Keychain item and then the
-  metadata. Uninstalling the feature or the app does not remove Keychain items;
-  remove accounts first if that matters.
+  TOTP parameters are one JSON string in `totpAccountsData`. The key stays
+  excluded from global settings backups (`SettingsBackupSupport`) so secrets
+  are never mixed into dotfiles backups. Deleting an account or clearing its
+  shortcut releases any system-shortcut takeover claim.
+- **Unencrypted backup and import.** The Verification Codes settings page
+  provides Export and Import buttons. Export writes an unencrypted JSON file
+  (`Tina Verification Codes.json`) containing all accounts, Base32 secrets,
+  TOTP parameters, and shortcuts. Import accepts Tina's JSON backup format (or
+  a plaintext list of `otpauth://totp/...` links), skips duplicate accounts,
+  and drops conflicting shortcuts without dropping the account.
+- **Deletion.** Deleting an account removes its secret from `totp-secrets.json`
+  (plus best-effort cleanup of any legacy Keychain item) and then removes the
+  metadata. Uninstalling Tina removes its Application Support container.
 
 ### Security boundaries
 

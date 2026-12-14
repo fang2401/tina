@@ -112,9 +112,61 @@ enum TOTPError: Error, Equatable {
     case storageFailed
 }
 
-/// Where secrets live. The Keychain implementation is app-only; the tests use
-/// an in-memory double, so code generation runs without touching the system
-/// keychain.
+/// One entry in an unencrypted TOTP backup file.
+struct TOTPBackupEntry: Codable, Equatable {
+    var name: String
+    var issuer: String
+    var secret: String
+    var algorithm: TOTPAlgorithm
+    var digits: Int
+    var period: Int
+    var shortcut: String?
+
+    init(name: String,
+         issuer: String = "",
+         secret: String,
+         algorithm: TOTPAlgorithm = .sha1,
+         digits: Int = TOTPSupport.defaultDigits,
+         period: Int = TOTPSupport.defaultPeriod,
+         shortcut: String? = nil) {
+        self.name = name
+        self.issuer = issuer
+        self.secret = secret
+        self.algorithm = algorithm
+        self.digits = digits
+        self.period = period
+        self.shortcut = shortcut
+    }
+}
+
+/// Plaintext JSON envelope written by Export and accepted by Import.
+struct TOTPBackupDocument: Codable, Equatable {
+    static let currentVersion = 1
+
+    var version: Int
+    var accounts: [TOTPBackupEntry]
+}
+
+/// A validated account parsed from a backup file, ready to be added to the service.
+struct TOTPBackupImportedAccount: Equatable {
+    let account: TOTPImportedAccount
+    let shortcut: GlobalShortcut?
+}
+
+enum TOTPBackupImportError: Error, Equatable {
+    case invalidFile
+    case unsupportedVersion
+    case noAccounts
+}
+
+struct TOTPBackupImportSummary: Equatable {
+    let imported: Int
+    let skipped: Int
+    let failed: Int
+}
+
+/// Where secrets live. The app defaults to a local owner-only file store with
+/// one-time migration from legacy Keychain items; tests use an in-memory double.
 protocol TOTPSecretStore {
     func secret(for id: UUID) -> Data?
     func save(_ secret: Data, for id: UUID) -> Bool
@@ -472,5 +524,84 @@ enum TOTPSupport {
         return recommendedShortcuts.first { candidate in
             !taken.contains(candidate) && isAvailable(candidate)
         }
+    }
+
+    // MARK: - Unencrypted backup
+
+    static let maximumBackupBytes = 10 * 1024 * 1024
+
+    /// Encodes accounts into an unencrypted, pretty-printed JSON backup document.
+    static func encodeBackup(_ entries: [TOTPBackupEntry]) -> Data? {
+        let document = TOTPBackupDocument(version: TOTPBackupDocument.currentVersion,
+                                          accounts: entries)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? encoder.encode(document)
+    }
+
+    /// Parses an unencrypted TOTP backup. Accepts Tina's JSON envelope, a bare
+    /// JSON array of entries, or a newline-separated list of `otpauth://totp/...`
+    /// setup links.
+    static func parseBackup(_ data: Data) -> Result<[TOTPBackupImportedAccount], TOTPBackupImportError> {
+        guard !data.isEmpty, data.count <= maximumBackupBytes else {
+            return .failure(.invalidFile)
+        }
+
+        let decoder = JSONDecoder()
+        if let document = try? decoder.decode(TOTPBackupDocument.self, from: data) {
+            guard document.version >= 1, document.version <= TOTPBackupDocument.currentVersion else {
+                return .failure(.unsupportedVersion)
+            }
+            let validated = document.accounts.compactMap(validateBackupEntry)
+            return validated.isEmpty ? .failure(.noAccounts) : .success(validated)
+        }
+
+        if let entries = try? decoder.decode([TOTPBackupEntry].self, from: data) {
+            let validated = entries.compactMap(validateBackupEntry)
+            return validated.isEmpty ? .failure(.noAccounts) : .success(validated)
+        }
+
+        if let text = String(data: data, encoding: .utf8) {
+            var parsed: [TOTPBackupImportedAccount] = []
+            for rawLine in text.split(whereSeparator: \.isNewline) {
+                let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line.isEmpty || line.hasPrefix("#") { continue }
+                if case .success(let imported) = parse(line) {
+                    parsed.append(TOTPBackupImportedAccount(account: imported, shortcut: nil))
+                }
+            }
+            if !parsed.isEmpty {
+                return .success(parsed)
+            }
+        }
+
+        return .failure(.invalidFile)
+    }
+
+    private static func validateBackupEntry(_ entry: TOTPBackupEntry) -> TOTPBackupImportedAccount? {
+        guard validatedName(entry.name, issuer: entry.issuer) != nil else { return nil }
+        guard let secret = base32Decode(entry.secret),
+              secret.count >= minimumSecretBytes,
+              secret.count <= maximumSecretBytes
+        else { return nil }
+        guard TOTPAccount.allowedDigits.contains(entry.digits),
+              TOTPAccount.allowedPeriodRange.contains(entry.period)
+        else { return nil }
+        let cleanName = sanitizeLabel(entry.name)
+        let cleanIssuer = sanitizeLabel(entry.issuer)
+        let shortcut = entry.shortcut.flatMap(GlobalShortcut.init(storageValue:)).flatMap {
+            $0.isValid ? $0 : nil
+        }
+        return TOTPBackupImportedAccount(
+            account: TOTPImportedAccount(
+                name: cleanName.isEmpty ? cleanIssuer : cleanName,
+                issuer: cleanIssuer,
+                secret: secret,
+                algorithm: entry.algorithm,
+                digits: entry.digits,
+                period: entry.period
+            ),
+            shortcut: shortcut
+        )
     }
 }
