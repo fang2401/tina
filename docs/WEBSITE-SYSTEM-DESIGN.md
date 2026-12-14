@@ -20,7 +20,7 @@
 | 发布 | GitHub Actions 生成静态文件，GitHub Pages 托管，GitHub Releases 分发 DMG | 减少运维，链接和构建需覆盖项目子路径。没有服务端动态重定向 |
 | 数据 | macOS 导出版本快照，网站构建只消费通过校验的 JSON 与维护者文案 | 普通网页开发无需编译 Swift。新增功能需要补齐文案与条件说明 |
 
-上游的[启动入口](https://vorssaint.com/js/main.js)、[功能目录](https://vorssaint.com/js/core/catalog.js)和[演示加载器](https://vorssaint.com/js/demos/demos.js)提供了交互参考。Tina 自行实现组件、图标和示例。按 [Astro 的局部交互模型](https://docs.astro.build/en/concepts/islands/)划分运行时边界。
+Tina 官网自行实现交互组件、图标和示例，按 [Astro 的局部交互模型](https://docs.astro.build/en/concepts/islands/)划分运行时边界。
 
 ## 2. 系统边界与数据流
 
