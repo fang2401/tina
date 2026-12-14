@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "tag": "v3.18.1",
-  "sourceCommit": "b95b133e19415e831457868ee29aaf359c0ce02e",
-  "version": "3.18.1",
-  "build": "132",
+  "tag": "v3.20.1",
+  "sourceCommit": "739a611c77d9e6b85f17ead89e881ce3533383aa",
+  "version": "3.20.1",
+  "build": "135",
   "minimumOS": "14.0",
-  "assetName": "Tina-3.18.1.dmg",
-  "releaseURL": "https://github.com/zbl-jerry/tina/releases/tag/v3.18.1",
-  "href": "https://github.com/zbl-jerry/tina/releases/download/v3.18.1/Tina-3.18.1.dmg"
+  "assetName": "Tina-3.20.1.dmg",
+  "releaseURL": "https://github.com/zbl-jerry/tina/releases/tag/v3.20.1",
+  "href": "https://github.com/zbl-jerry/tina/releases/download/v3.20.1/Tina-3.20.1.dmg"
 }

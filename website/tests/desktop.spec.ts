@@ -1,165 +1,135 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-async function desktop(page: Page, start: string) {
-  await page.goto('playground/' + start)
-  const root = page.locator('.desktop-ready')
-  await expect(root).toBeVisible()
-  return {
-    root,
-    dock: (name: string) => root.locator('.td-dock [data-app="' + name + '"]'),
-    app: (name: string) => root.locator('.td-window.td-' + name),
-  }
-}
+test('dynamic island expands from notch and switches between AI Agents, Timer, Music, and Mixer', async ({
+  page,
+}) => {
+  await page.goto('./')
+  await expect(page.locator('.mac-screen')).toBeVisible()
 
-test('organizer keeps always-hidden icons out of the normal expansion', async ({ page }) => {
-  const { root, app } = await desktop(page, '#organizer')
-  const win = app('organizer')
-  const sync = win.getByRole('combobox', { name: '移到 同步' })
-  const status = root.locator('.td-status svg')
-  await expect(status).toHaveCount(4)
-  await sync.selectOption('1')
-  await expect(status).toHaveCount(3)
-  await win.getByRole('button', { name: '打开', exact: true }).click()
-  await expect(status).toHaveCount(5)
-  await sync.selectOption('2')
-  await expect(status).toHaveCount(4)
-  await win.getByRole('button', { name: '显示全部' }).click()
-  await expect(status).toHaveCount(5)
-  await win.getByRole('button', { name: '重置' }).click()
-  await expect(sync).toHaveValue('0')
-  await expect(status).toHaveCount(4)
-})
-
-test('caption playback and translation are independent on a paused line', async ({ page }) => {
-  const { app } = await desktop(page, '#captions')
-  const win = app('captions')
-  await win.getByRole('button', { name: '播放' }).click()
-  await win.getByRole('button', { name: '暂停' }).click()
-  const line = win.locator('.td-sky span')
-  await expect(line).toHaveCount(2)
-  const original = await line.first().innerText()
-  await win.getByRole('button', { name: '仅译文' }).click()
-  await expect(line).toHaveCount(1)
-  await expect(line).not.toHaveText(original)
-  await win.getByRole('checkbox').check()
-  await expect(line).toHaveText(original)
-})
-
-test('window group raises in saved order and skips a closed member', async ({ page }) => {
-  const { app } = await desktop(page, '#window-groups')
-  const win = app('window-groups')
-  await win.getByRole('checkbox', { name: '文档' }).check()
-  await win.getByRole('checkbox', { name: '编辑器' }).check()
-  await win.getByRole('button', { name: '保存' }).click()
-  await win.getByRole('button', { name: '打乱' }).click()
-  await win.getByRole('button', { name: '唤起' }).click()
-  await expect(win.locator('.td-stack>div').last()).toContainText('编辑器')
-  await win.getByRole('button', { name: '关闭 编辑器' }).click()
-  await win.getByRole('button', { name: '唤起' }).click()
-  await expect(win).toContainText('已跳过 1')
-  await expect(win.locator('.td-stack>div').last()).toContainText('文档')
-})
-
-test('mixer and island share independent volumes, mute restores old level', async ({ page }) => {
-  const { app, dock, root } = await desktop(page, '#mixer')
-  const win = app('mixer')
-  const music = win.getByRole('slider', { name: '音乐' })
-  await music.fill('30')
-  await music.press('ArrowUp')
-  await expect(music).toHaveValue('31')
-  const mute = win.getByRole('button', { name: '静音 音乐' })
-  await mute.click()
-  await expect(win.locator('.td-zone b').first()).toHaveText('0%')
-  await mute.click()
-  await expect(win.locator('.td-zone b').first()).toHaveText('31%')
-  await expect(win.getByRole('slider', { name: 'FaceTime' })).toHaveValue('100')
-  await dock('island').click()
-  const island = app('island')
-  await island.getByRole('button', { name: '控制', exact: true }).click()
-  await expect(island.getByRole('slider', { name: '音乐' })).toHaveValue('31')
-  await island.getByRole('button', { name: '计时器' }).click()
-  await island.getByRole('button', { name: '播放' }).click()
-  const notch = root.locator('.td-notch')
-  await expect(notch).toHaveText(/\d\d:\d\d/)
-  await notch.click()
-  await expect(island).toBeHidden()
-  await expect(notch).toHaveText(/\d\d:\d\d/)
-  await notch.click()
+  // Expand from notch
+  await page.locator('.mac-notch-pill').click()
+  const island = page.locator('.mac-island-body')
   await expect(island).toBeVisible()
-  await island.getByRole('button', { name: '重置' }).click()
-  await expect(notch).toHaveText('')
+  await expect(island).toContainText('Claude')
+  await expect(island).toContainText('Codex')
+
+  // Switch to Timer via satellite button and start countdown
+  await page.locator('.mac-sat-btn[aria-label="计时器"]').click()
+  await expect(island).toContainText('5:00')
+  await island.getByRole('button', { name: '1m' }).click()
+  await expect(island).toContainText('1:00')
+
+  // Switch to Volume Mixer via satellite button
+  await page.locator('.mac-sat-btn[aria-label="音量混音器"]').click()
+  const musicSlider = island.locator('input[type="range"]').first()
+  await musicSlider.fill('120')
+  await expect(island).toContainText('120%')
+
+  // Switch to Now Playing via bottom satellite button
+  await page.locator('.mac-sat-btn[aria-label="正在播放"]').click()
+  await expect(island).toContainText('Midnight Sequoia')
+
+  // Collapse island back to notch
+  await page.locator('.mac-island-close').click()
+  await expect(page.locator('.mac-notch-pill')).toBeVisible()
 })
 
-test('presets preview, apply and restore a feature without losing the guide', async ({ page }) => {
-  const { app, dock } = await desktop(page, '#presets')
-  const presets = app('presets')
-  const battery = presets.getByRole('button', { name: '电池与安静' })
-  await battery.click()
-  await presets.getByRole('button', { name: '取消' }).click()
-  await dock('mixer').click()
-  await expect(app('mixer').getByRole('slider')).toHaveCount(2)
-  await dock('presets').click()
-  await battery.click()
-  await presets.getByRole('button', { name: '应用', exact: true }).click()
-  await expect(presets).toContainText('功能 · 3')
-  await dock('mixer').click()
-  await app('mixer').getByRole('button', { name: /安装/ }).click()
-  await expect(app('mixer').getByRole('slider')).toHaveCount(2)
-  await dock('guide').click()
-  await expect(app('guide').getByRole('searchbox')).toBeVisible()
+test('menu bar popover controls Keep Awake, TOTP copy HUD, and Live Captions overlay', async ({
+  page,
+}) => {
+  await page.goto('./')
+  await page.locator('.mac-mb-tina').click()
+  const popover = page.locator('.mac-popover')
+  await expect(popover).toBeVisible()
+
+  // Activate Keep Awake chip
+  await popover.getByRole('button', { name: '1小时' }).click()
+  await expect(page.locator('.mac-mb-dot')).toBeVisible()
+
+  // Switch to TOTP tab, hover to reveal, and click to copy
+  await popover.locator('.tina-pop-tab[aria-label="验证码"]').click()
+  const firstCodeRow = popover.locator('.mac-totp-row').first()
+  await expect(firstCodeRow).toContainText('••• •••')
+  await firstCodeRow.hover()
+  await expect(firstCodeRow).toContainText(/\d{3} \d{3}/)
+  await firstCodeRow.click()
+  await expect(page.locator('.mac-hud')).toContainText('已复制验证码')
+
+  // Switch to Utilities tab and toggle Live Captions floating overlay
+  await popover.locator('.tina-pop-tab[aria-label="实用工具"]').click()
+  await popover.locator('.tina-toggle').click()
+  await expect(page.locator('.mac-captions-float')).toBeVisible()
 })
 
-test('mobile guide keeps reading position while jumping back and forth to a demo', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  const { app, dock, root } = await desktop(page, '?guide=live-captions&step=bilingual#captions')
-  const guide = app('guide')
-  const captions = app('captions')
-  await expect(captions).toBeVisible()
-  await captions.getByRole('button', { name: '原文' }).click()
-  await dock('guide').click()
-  await expect(guide).toHaveCount(1)
-  const step = guide.locator('.td-step[aria-pressed=true]')
-  await expect(step).toBeVisible()
-  const text = await step.innerText()
-  await guide.getByRole('button', { name: '跟着做' }).click()
-  await expect(captions.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true')
-  await dock('guide').click()
-  await expect(step).toHaveText(text)
-  await guide.getByRole('button', { name: '最小化' }).click()
-  await expect(guide).toBeHidden()
-  await dock('guide').click()
-  await expect(step).toHaveText(text)
-  await page.setViewportSize({ width: 320, height: 720 })
-  expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+test('settings window mirrors real Tina: General appearance, Monitor live gauges, Features, and TOTP', async ({
+  page,
+}) => {
+  await page.goto('./')
+  await page.locator('.mac-dock-item[aria-label="Tina 设置"]').click()
+  const win = page.locator('.mac-window')
+  await expect(win).toBeVisible()
+
+  // General page opens by default with Appearance picker (System / Light / Dark)
+  await expect(win).toContainText('登录时启动')
+  await win.getByRole('button', { name: '浅色' }).click()
+  await expect(win).toHaveAttribute('data-tina-theme', 'light')
+
+  // Monitor page switches live menu bar gauges between Bars and Numeric
+  await win.locator('.tina-sb-row', { hasText: '监视' }).click()
+  await win.getByRole('button', { name: /数值/ }).click()
+  await expect(page.locator('.mac-mb-tina')).toContainText('CPU 42%')
+  await win.getByRole('button', { name: /条形/ }).click()
+  await expect(page.locator('.mac-mb-tina .tina-bar-gauge').first()).toBeVisible()
+
+  // Features page: Install All populates exact 9 groups & 87 rows matching real Tina
+  await win.getByRole('button', { name: '功能', exact: true }).click()
+  await win.getByRole('button', { name: '全部安装' }).click()
+  await expect(win).toContainText('已安装 98 项')
+  await expect(win.locator('.tina-sb-group')).toHaveCount(9)
+  await expect(win.locator('.tina-sb-row')).toHaveCount(87)
+  // Verify a newly installed feature appears in the left sidebar and opens its live demo
+  await win.locator('.tina-sb-row', { hasText: '端口管理' }).click()
+  await expect(win).toContainText(':3000')
+  await win.getByRole('button', { name: '功能', exact: true }).click()
+  await win.getByRole('button', { name: /电池与安静/ }).click()
+  await expect(win).toContainText('已安装 3 项')
+  // Re-install TOTP so it appears in the sidebar for the TOTP pane check
+  await win.getByRole('button', { name: '全部安装' }).click()
+
+  // Open TOTP pane and run Import Backup demo
+  await win.locator('.tina-sb-row', { hasText: '验证码' }).click()
+  await expect(win.locator('.mac-totp-row')).toHaveCount(3)
+  await win.getByRole('button', { name: '导入备份' }).click()
+  await expect(win.locator('.mac-totp-row')).toHaveCount(4)
+  await expect(page.locator('.mac-hud')).toContainText('已导入示例验证码')
+
+  // Close window with red traffic light
+  await win.locator('.mac-traffic .t-close').click()
+  await expect(win).toHaveCount(0)
 })
 
-test('retrying an unavailable scene preserves the desktop session', async ({ page }) => {
-  await page.route(/\/Captions\.[^/]+\.js$/, (route) => route.abort(), { times: 1 })
-  const { dock, app } = await desktop(page, '#mixer')
-  const volume = app('mixer').getByRole('slider', { name: '音乐' })
-  await volume.fill('42')
-  await dock('captions').click()
-  await app('captions').getByRole('button', { name: '重试' }).click()
-  await expect(app('captions').getByRole('button', { name: '播放' })).toBeVisible()
-  await dock('mixer').click()
-  await expect(volume).toHaveValue('42')
+test('control center toggles dark and light Sequoia theme and display brightness', async ({
+  page,
+}) => {
+  await page.goto('./')
+  const screen = page.locator('.mac-screen')
+  await expect(screen).toHaveAttribute('data-theme', 'dark')
+
+  await page.locator('.mac-menubar-right button[aria-label="控制中心"]').click()
+  const cc = page.locator('.mac-cc')
+  await expect(cc).toBeVisible()
+
+  await cc.getByRole('button', { name: /深色模式/ }).click()
+  await expect(screen).toHaveAttribute('data-theme', 'light')
+
+  await cc.getByRole('button', { name: /浅色模式/ }).click()
+  await expect(screen).toHaveAttribute('data-theme', 'dark')
 })
 
-test('guide history restores article, selected step and scroll position', async ({ page }) => {
-  const { dock, app } = await desktop(page, '?guide=live-captions&step=bilingual#captions')
-  await dock('guide').click()
-  const win = app('guide')
-  const activeStep = win.locator('.td-step[aria-pressed=true]')
-  const before = await activeStep.innerText()
-  await win.evaluate((el) => (el.style.height = '215px'))
-  const body = win.locator('.td-body')
-  await body.evaluate((el) => (el.scrollTop = 68))
-  await dock('mixer').click()
-  await app('mixer').getByRole('button', { name: '使用指南' }).click()
-  const second = await win.locator('h3').innerText()
-  await win.getByRole('button', { name: '返回' }).click()
-  await expect(activeStep).toHaveText(before)
-  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBe(68)
-  await win.locator('.td-row button[aria-label="下一步"]').click()
-  await expect(win.locator('h3')).toHaveText(second)
+test('playground hash routes open corresponding Tina demos directly', async ({ page }) => {
+  await page.goto('playground/#island')
+  await expect(page.locator('.mac-island-body')).toBeVisible()
+
+  await page.goto('playground/#captions')
+  await expect(page.locator('.mac-captions-float')).toBeVisible()
 })

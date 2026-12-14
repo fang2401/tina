@@ -1,10 +1,10 @@
 #!/bin/zsh
 # Export a trusted, published Tina tag on an Apple Silicon Mac with Xcode and gh.
-# Usage: website/scripts/export.sh v3.18.1 [output-directory]
+# Usage: website/scripts/export.sh v3.20.1 [output-directory]
 set -euo pipefail
 
 root="${0:A:h:h:h}"
-tag="${1:?Specify a release tag, e.g. v3.18.1}"
+tag="${1:?Specify a release tag, e.g. v3.20.1}"
 destination="${2:-$root/website/data}"
 destination="${destination:A}"
 [[ "$tag" =~ '^v[0-9]+\.[0-9]+\.[0-9]+$' ]] || exit 2

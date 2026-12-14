@@ -1,0 +1,17 @@
+{
+  "tag": "v3.20.1",
+  "changes": [
+    {
+      "featureIds": ["totpAuthenticator"],
+      "review": ["changelog", "features"],
+      "decision": "notes-only",
+      "reason": "Verification Codes now uses owner-only local file storage with automatic Keychain migration and unencrypted JSON/otpauth backup and import."
+    },
+    {
+      "featureIds": ["clipboardHistory", "screenshot", "captions", "mixer", "cleaner"],
+      "review": ["changelog", "features"],
+      "decision": "notes-only",
+      "reason": "3.19.0 and 3.20.0 improvements for screenshot workspace, bilingual captions, clipboard plain-text paste, mixer boost, and cleaner safety are reflected in release notes and the interactive desktop simulator."
+    }
+  ]
+}

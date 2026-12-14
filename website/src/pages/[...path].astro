@@ -1,35 +1,113 @@
 ---
 import Layout from '../components/Layout.astro'
 import Library from '../components/Library.astro'
-import Home from '../components/Home.astro'
-import Desktop from '../desktop/Desktop'
-import {content, prefix, baseFor, locales, pages, icon, presets, type Locale} from '../lib/site'
+import MacDesktop from '../macos/MacDesktop'
+import {
+  content,
+  prefix,
+  baseFor,
+  locales,
+  languages,
+  pages,
+  icon,
+  presets,
+  repo,
+  downloadURL,
+  release,
+  notes,
+  noteLocale,
+  type Locale,
+} from '../lib/site'
+
 export function getStaticPaths() {
-  return locales.flatMap(locale => {
-    const guides = content(locale).allArticles.map(a=>'guide/'+a.id)
-    return [...pages,...guides].map(page=>({
-      params:{path:(prefix(locale)+page).replace(/\/$/,'')||undefined},
-      props:{locale,page}
+  return locales.flatMap((locale) => {
+    const guides = content(locale).allArticles.map((a) => 'guide/' + a.id)
+    return [...pages, ...guides].map((page) => ({
+      params: { path: (prefix(locale) + page).replace(/\/$/, '') || undefined },
+      props: { locale, page },
     }))
   })
 }
-interface Props {locale:Locale,page:string}
-const {locale,page}=Astro.props
-const {t,features,lessons,allArticles}=content(locale)
-const article=allArticles.find(a=>page==='guide/'+a.id)
-const title=article?.title || (page ? t[page as keyof typeof t] : '')
-const base=baseFor(locale)
+
+interface Props {
+  locale: Locale
+  page: string
+}
+
+const { locale, page } = Astro.props
+const { t, features, lessons, allArticles } = content(locale)
+const article = allArticles.find((a) => page === 'guide/' + a.id)
+const title = article?.title || (page ? t[page as keyof typeof t] : '')
+const base = baseFor(locale)
+const isDesktop = !page || page === 'playground'
+const nLang = noteLocale(locale)
+const localeLinks = locales.map((code) => ({
+  code,
+  label: languages[code],
+  href: baseFor(code) + (page ? page + '/' : ''),
+}))
+const changelog = notes.versions.slice(0, 6).map((v) => ({
+  version: v.version,
+  date: v.date,
+  sections: v.sections.map((s) => ({
+    title: s.title[nLang],
+    items: s.items.map((item) => item[nLang]),
+  })),
+}))
 ---
 <Layout {locale} {page} {title} description={article?.steps[0]?.text}>
-  {!page ? <Home {locale}/> : page==='playground' ? <>
-    <Desktop client:only="react" {locale} {base} {icon} {presets}
-      features={features.map(({id,title,description,group})=>({id,title,description,group}))}
-      articles={allArticles}/>
-    <section class="desk-fallback wrap">
-      <h1>{t.playground}</h1>
-      <a href={base+'#download'}>{t.download}</a> · <a href={base+'guide/'}>{t.guide}</a>
-      {lessons.filter(a=>a.scene).map(a=><article id={a.scene}><h2><a href={base+'guide/'+a.id+'/'}>{a.title}</a></h2>
-        {a.steps.map(s=><p>{s.text}</p>)}</article>)}
-    </section>
-  </> : <Library {locale} {page}/>}
+  {isDesktop ? (
+    <>
+      <MacDesktop
+        client:only="react"
+        {locale}
+        {base}
+        {icon}
+        {repo}
+        {downloadURL}
+        version={release.tag}
+        {localeLinks}
+        {presets}
+        features={features.map(({ id, title, description, group, groupId, beta, access }) => ({
+          id,
+          title,
+          description,
+          group,
+          groupId,
+          beta,
+          permissions: access.map((p) => p.title),
+        }))}
+        articles={lessons}
+        {changelog}
+      />
+      <section
+        id="about"
+        style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;"
+      >
+        <h1>Tina — {t.title}</h1>
+        <p>{t.subtitle}</p>
+        <div id="download">
+          <a href={downloadURL}>{t.download}</a>
+          <a href={base + 'features/'}>{t.features}</a>
+          <a href={base + 'guide/'}>{t.guide}</a>
+          <a href={base + 'changelog/'}>{t.changelog}</a>
+          <a href={base + 'privacy/'}>{t.privacy}</a>
+        </div>
+        {lessons
+          .filter((a) => a.scene)
+          .map((a) => (
+            <article id={a.scene}>
+              <h2>
+                <a href={base + 'guide/' + a.id + '/'}>{a.title}</a>
+              </h2>
+              {a.steps.map((s) => (
+                <p>{s.text}</p>
+              ))}
+            </article>
+          ))}
+      </section>
+    </>
+  ) : (
+    <Library {locale} {page} />
+  )}
 </Layout>

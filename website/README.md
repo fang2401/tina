@@ -35,14 +35,14 @@ Open a PR against `dev`. Edit the articles under [src/content/guide](src/content
 To regenerate a candidate on an Apple Silicon Mac with Xcode and authenticated GitHub CLI, run the following from the repository root after fetching the release tag.
 
 ```sh
-tag=v3.18.1
+tag=v3.20.1
 candidate=$(mktemp -d)
 website/scripts/export.sh "$tag" "$candidate"
 node website/scripts/sync.mjs "$candidate" "$tag" "$(git rev-parse "refs/tags/$tag^{commit}")"
 cat "$candidate/REVIEW.md"
 ```
 
-Review catalog, permissions, notes and release JSON together. Copy the four approved files to website/data. Record the affected feature IDs, reviewed articles and scenes, decision and reason in data/changes/VERSION.json using [the existing record](data/changes/3.18.1.json) as a template. Update translated steps, OS limits, signing notices, permission conditions and tests when relevant. Preserve old shared URLs when renaming articles. Run the verification above. Merge the reviewed update into dev only after CI passes. The workflow publishes the committed snapshot as a unit.
+Review catalog, permissions, notes and release JSON together. Copy the four approved files to website/data. Record the affected feature IDs, reviewed articles and scenes, decision and reason in data/changes/VERSION.json using [the existing record](data/changes/3.20.1.json) as a template. Update translated steps, OS limits, signing notices, permission conditions and tests when relevant. Preserve old shared URLs when renaming articles. Run the verification above. Merge the reviewed update into dev only after CI passes. The workflow publishes the committed snapshot as a unit.
 
 ## Recovery
 
