@@ -52,6 +52,19 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.21.0
+        "Click the countdown to cancel a screenshot or recording before it starts.": "点击倒计时即可取消即将开始的截图或录制。",
+        "Copy a screenshot directly from Recent Captures. Tina checks that the image and clipboard have not changed before copying.": "可以直接从最近捕获中复制截图。复制前，Tina 会检查图片和剪贴板是否发生变化。",
+        "Choose which apps show Dock window previews with an inclusion or exclusion list.": "通过包含或排除列表，选择哪些应用在程序坞显示窗口预览。",
+        "Turn off the confirmation after copying text from the screen while keeping feedback for QR codes and empty results.": "可关闭复制屏幕文字后的提示，二维码和未识别到文字时仍会提示。",
+        "Scratchpad remembers the selection and scroll position of each note in Dynamic Island until you quit Tina.": "便笺会在退出 Tina 前记住灵动岛中每条笔记的选区和滚动位置。",
+        "App Switcher checks fewer background windows and menu bar metrics skip redundant updates.": "应用切换器减少了后台窗口检查，菜单栏指标也会跳过重复更新。",
+        "Recording prompts explain audio sources and sharing. The video editor explains how export quality affects resolution and frame rate.": "录制权限提示说明了音源和共享方式。视频编辑器会说明导出质量对分辨率和帧率的影响。",
+        "The recorder retries the last frame when the encoder is busy, so a still scene stays visible to the end.": "编码器繁忙时，录屏会重试写入最后一帧，让静止画面保持到结束。",
+        "Scheduled Cleaner scans resume after you close the results window. The Shelf tracks original files across moves and restarts.": "关闭结果窗口后，清理工具会恢复定时扫描。暂存架在文件移动或应用重启后仍能追踪原文件。",
+        "Command Bar restores the keyboard layout on close and waits for a fresh key press before confirming actions.": "命令栏关闭时会恢复键盘布局，确认操作前需再次按键。",
+        "The mixer keeps mute and volume changes when switching outputs. Dynamic Island returns after a menu bar drag and shows boosted volume correctly.": "切换输出设备时，混音器会保留静音和音量调整。拖动菜单栏项目后灵动岛会恢复显示，并正确显示超过 100% 的音量。",
+        "App Updates skips ambiguous packages and shows the last check in the selected language. Usage limits refresh when account access changes.": "应用更新会跳过归属不明的软件包，并使用所选语言显示上次检查时间。账号访问权限变化后会刷新用量限额。",
         // 3.20.1
         "Export Verification Codes to an unencrypted backup file and import them again. Import also reads a plaintext list of otpauth links, skips accounts that already exist, and drops a conflicting paste shortcut without losing the account.": "可将验证码导出为未加密的备份文件并再次导入。导入还支持纯文本的 otpauth 链接列表，会跳过已存在的账号，并在粘贴快捷键冲突时只丢弃快捷键而不丢弃账号。",
         "Verification Codes stores secrets in an owner-only file inside Tina's application support folder instead of one Keychain item per account, so upgrades and restarts no longer ask for the login Keychain password. Accounts saved by earlier versions move over the first time they are read.": "验证码将密钥保存在 Tina 应用支持目录下仅本人可读的文件中，而不再为每个账号使用一个钥匙串项目，因此升级和重启后不会再要求输入登录钥匙串密码。旧版本保存的账号会在首次读取时自动迁移。",
@@ -317,6 +330,19 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.21.0
+        "Click the countdown to cancel a screenshot or recording before it starts.": "按一下倒數計時即可取消即將開始的截圖或錄製。",
+        "Copy a screenshot directly from Recent Captures. Tina checks that the image and clipboard have not changed before copying.": "可以直接從最近擷取項目拷貝截圖。拷貝前，Tina 會檢查圖片和剪貼簿是否有變動。",
+        "Choose which apps show Dock window previews with an inclusion or exclusion list.": "透過包含或排除清單，選擇哪些 App 在 Dock 顯示視窗預覽。",
+        "Turn off the confirmation after copying text from the screen while keeping feedback for QR codes and empty results.": "可關閉拷貝螢幕文字後的提示，QR 碼和未辨識到文字時仍會提示。",
+        "Scratchpad remembers the selection and scroll position of each note in Dynamic Island until you quit Tina.": "便箋會在結束 Tina 前記住動態島中每則筆記的選取範圍和捲動位置。",
+        "App Switcher checks fewer background windows and menu bar metrics skip redundant updates.": "App 切換器減少了背景視窗檢查，選單列指標也會略過重複更新。",
+        "Recording prompts explain audio sources and sharing. The video editor explains how export quality affects resolution and frame rate.": "錄製權限提示說明了音訊來源和分享方式。影片編輯器會說明輸出品質對解析度和影格率的影響。",
+        "The recorder retries the last frame when the encoder is busy, so a still scene stays visible to the end.": "編碼器忙碌時，螢幕錄製會重試寫入最後一格，讓靜止畫面保持到結束。",
+        "Scheduled Cleaner scans resume after you close the results window. The Shelf tracks original files across moves and restarts.": "關閉結果視窗後，清理工具會恢復排程掃描。暫存架在檔案移動或 App 重新啟動後仍能追蹤原始檔案。",
+        "Command Bar restores the keyboard layout on close and waits for a fresh key press before confirming actions.": "命令列關閉時會回復鍵盤佈局，確認操作前需再次按鍵。",
+        "The mixer keeps mute and volume changes when switching outputs. Dynamic Island returns after a menu bar drag and shows boosted volume correctly.": "切換輸出裝置時，混音器會保留靜音和音量調整。拖移選單列項目後動態島會恢復顯示，並正確顯示超過 100% 的音量。",
+        "App Updates skips ambiguous packages and shows the last check in the selected language. Usage limits refresh when account access changes.": "App 更新會略過歸屬不明的套件，並使用所選語言顯示上次檢查時間。帳號存取權限變更後會重新整理用量上限。",
         // 3.20.1
         "Export Verification Codes to an unencrypted backup file and import them again. Import also reads a plaintext list of otpauth links, skips accounts that already exist, and drops a conflicting paste shortcut without losing the account.": "可將驗證碼匯出為未加密的備份檔案並再次匯入。匯入也支援純文字的 otpauth 連結清單，會略過已存在的帳號，並在貼上快速鍵衝突時只捨棄快速鍵而不捨棄帳號。",
         "Verification Codes stores secrets in an owner-only file inside Tina's application support folder instead of one Keychain item per account, so upgrades and restarts no longer ask for the login Keychain password. Accounts saved by earlier versions move over the first time they are read.": "驗證碼將密鑰儲存在 Tina 應用程式支援目錄下僅本人可讀的檔案中，而不再為每個帳號使用一個鑰匙圈項目，因此升級和重新啟動後不會再要求輸入登入鑰匙圈密碼。舊版本儲存的帳號會在首次讀取時自動移轉。",

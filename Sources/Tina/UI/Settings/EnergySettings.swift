@@ -190,7 +190,7 @@ struct EnergySettings: View {
 
     private var sessionStatus: String {
         guard awake.isActive else { return l10n.s.keepAwakeNormalRules }
-        if awake.sessionTrigger == .automation {
+        if awake.sessionTrigger == .automation || awake.waitingForPower {
             return automationStrings.activeStatus(for: awake.activeAutomationConditions,
                                                   waitingForPower: awake.waitingForPower)
         }
@@ -351,7 +351,12 @@ struct EnergySettings: View {
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                DisclosureGroup(isExpanded: $brightnessOptionsExpanded) {
+                DisclosureHeaderRow(isExpanded: $brightnessOptionsExpanded) {
+                    Text(FeatureStrings.recorder(l10n.language).moreOptions)
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                }
+                if brightnessOptionsExpanded {
                     VStack(alignment: .leading, spacing: 13) {
                         SettingsRow(symbol: "cursorarrow.rays", title: strings.keysToggle,
                                     caption: strings.keysCaption) {
@@ -414,10 +419,6 @@ struct EnergySettings: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.top, 10)
-                } label: {
-                    Text(FeatureStrings.recorder(l10n.language).moreOptions)
-                        .font(.subheadline.weight(.medium))
                 }
             }
             // Presets work without the brightness sliders: resolution and the

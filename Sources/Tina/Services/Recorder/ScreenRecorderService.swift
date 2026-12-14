@@ -657,6 +657,11 @@ final class ScreenRecorderService: ObservableObject {
             || isPreparingRecording || isFinishing
     }
 
+    /// A pending video start, including the prompt before the first tick.
+    var countdownIsPending: Bool {
+        countdown != nil || (isAwaitingMicrophone && !isPendingAudioStart)
+    }
+
     func stopOrCancelActiveCapture() -> Bool {
         if isRecording || session != nil {
             stop()
@@ -679,7 +684,7 @@ final class ScreenRecorderService: ObservableObject {
                               message: FeatureStrings.captions(L10n.shared.language).recorderConflict)
             return false
         }
-        guard AppFeature.screenRecorder.isAvailable, !isFinishing,
+        guard !isTerminating, AppFeature.screenRecorder.isAvailable, !isFinishing,
               session == nil, countdown == nil, !isAwaitingMicrophone,
               !isPreparingRecording else { return false }
         guard Permissions.shared.screenRecording else {
@@ -757,16 +762,26 @@ final class ScreenRecorderService: ObservableObject {
         guard pendingStartIsAuthorized(generation) else { return }
         guard countdownRemaining > 0 else {
             countdown = nil
+            QuickToolHUD.endCountdown(for: .recording)
             beginRecording(region: region, generation: generation)
             return
         }
-        QuickToolHUD.showCountdown(countdownRemaining)
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.pendingStartIsAuthorized(generation) else { return }
+            guard let self, self.countdown != nil, self.pendingStartGeneration == generation else { return }
+            guard self.pendingStartIsAuthorized(generation) else {
+                self.invalidatePendingStart()
+                return
+            }
             self.countdownRemaining -= 1
             self.tickCountdown(region: region, generation: generation)
         }
         countdown = work
+        QuickToolHUD.showCountdown(countdownRemaining, for: .recording) { [weak self] in
+            // Only this start's countdown: a late click must never stop the
+            // recording it was counting down to.
+            guard let self, self.countdown != nil, self.pendingStartGeneration == generation else { return }
+            self.invalidatePendingStart()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
@@ -984,8 +999,12 @@ final class ScreenRecorderService: ObservableObject {
         isAwaitingMicrophone = false
         isPreparingRecording = false
         isPendingAudioStart = false
-        countdown?.cancel()
-        countdown = nil
+        if let countdown {
+            countdown.cancel()
+            self.countdown = nil
+            countdownRemaining = 0
+            QuickToolHUD.endCountdown(for: .recording)
+        }
         indicator?.hide()
         indicator = nil
         keyOverlay?.hide()
@@ -1126,7 +1145,7 @@ final class ScreenRecorderService: ObservableObject {
 
     func beginTermination() -> Bool {
         isTerminating = true
-        if isPendingAudioStart { invalidatePendingStart() }
+        if isPendingAudioStart || countdownIsPending { invalidatePendingStart() }
         if session?.isAudioOnly == true { stop() }
         return pendingAudioWork.wait(timeout: .now()) != .success
     }

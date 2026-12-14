@@ -2,13 +2,13 @@
 "NSAppleEventsUsageDescription" = "Tina utilise Automatisation pour déplacer des fichiers, placer des éléments dans la Corbeille, ouvrir les commandes demandées et contrôler la lecture dans vos apps multimédias.";
 
 /* macOS Screen & System Audio Recording permission prompt. */
-"NSAudioCaptureUsageDescription" = "Tina utilise le son de chaque app pour régler son volume dans le mixeur, pour animer les barres de musique de Dynamic Island et pour inclure le son du Mac dans les enregistrements d'écran que vous lancez. Rien ne quitte votre Mac. Les sous-titres en direct utilisent aussi le son des apps.";
+"NSAudioCaptureUsageDescription" = "Tina utilise le son des apps pour le mixeur de volume et les barres de musique de Dynamic Island. Vous choisissez si vous voulez enregistrer le son du Mac seul ou avec l’écran, le diffuser via AirPlay ou partager un enregistrement. Les sous-titres en direct utilisent aussi le son des apps.";
 
 /* macOS Bluetooth permission prompt. */
 "NSBluetoothAlwaysUsageDescription" = "Tina utilise le Bluetooth uniquement pour lire la batterie des périphériques connectés. Rien ne quitte votre Mac.";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "Tina utilise le microphone pour les sous-titres ou les enregistrements lorsque vous le sélectionnez.";
+"NSMicrophoneUsageDescription" = "Tina utilise le microphone pour les sous-titres ou les enregistrements lorsque vous le sélectionnez. Vous choisissez de partager ou non l’enregistrement. Quand vous créez un lien temporaire, la vidéo est envoyée avec le son que vous avez conservé.";
 
 /* macOS Camera permission prompt. */
 "NSCameraUsageDescription" = "Tina affiche votre caméra uniquement dans la fenêtre d'aperçu que vous ouvrez, pour vérifier votre apparence avant un appel. Rien n'est enregistré et rien ne quitte votre Mac.";

@@ -11,6 +11,26 @@ here before the version in `Resources/Info.plist` is bumped.
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-15
+
+### Added
+- Click the countdown to cancel a screenshot or recording before it starts.
+- Copy a screenshot directly from Recent Captures. Tina checks that the image and clipboard have not changed before copying.
+- Choose which apps show Dock window previews with an inclusion or exclusion list.
+- Turn off the confirmation after copying text from the screen while keeping feedback for QR codes and empty results.
+- Scratchpad remembers the selection and scroll position of each note in Dynamic Island until you quit Tina.
+
+### Changed
+- App Switcher checks fewer background windows and menu bar metrics skip redundant updates.
+- Recording prompts explain audio sources and sharing. The video editor explains how export quality affects resolution and frame rate.
+
+### Fixed
+- The recorder retries the last frame when the encoder is busy, so a still scene stays visible to the end.
+- Scheduled Cleaner scans resume after you close the results window. The Shelf tracks original files across moves and restarts.
+- Command Bar restores the keyboard layout on close and waits for a fresh key press before confirming actions.
+- The mixer keeps mute and volume changes when switching outputs. Dynamic Island returns after a menu bar drag and shows boosted volume correctly.
+- App Updates skips ambiguous packages and shows the last check in the selected language. Usage limits refresh when account access changes.
+
 ## [3.20.1] - 2026-12-14
 
 ### Added

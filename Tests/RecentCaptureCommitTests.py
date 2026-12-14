@@ -15,6 +15,7 @@ support = folder + "ScreenshotSupport.swift"
 source = """
 import Foundation
 import CoreGraphics
+import CryptoKit
 
 enum ScreenshotSupport {
     static let recentCaptureLimit = 12
@@ -39,6 +40,8 @@ enum ScreenshotRenderer {
     static func pngData(from image: Data, scale: CGFloat) -> Data? { image }
 }
 final class Service {
+    struct CopyRequest { let entryID: UUID }
+    var pendingCopy: CopyRequest?
     let manager = FileManager.default
     let queue = DispatchQueue(label: "test.history")
     let generationLock = NSLock()
@@ -71,6 +74,7 @@ service.store.entries = [recording]
 precondition(service.store.persist())
 service.entries = [recording]
 var checks = 0
+service.pendingCopy = .init(entryID: UUID())
 service.recordScreenshot(.init(), isCurrent: {
     checks += 1
     if checks == 2 { service.invalidatePendingScreenshots() }
@@ -78,7 +82,7 @@ service.recordScreenshot(.init(), isCurrent: {
 }) { saved in
     let disk = RecentCaptureStore(directoryURL: temporary)
     let files = try! FileManager.default.contentsOfDirectory(atPath: temporary.path)
-    guard checks == 2, !saved, service.entries == [recording],
+    guard checks == 2, !saved, service.pendingCopy == nil, service.entries == [recording],
           disk.loadIfNeeded(), disk.entries == [recording], Set(files) == Set(["history.json", recordingThumbnail])
     else { print("Invalidated screenshot committed, published or left files"); exit(1) }
     service.recordScreenshot(.init(), isCurrent: { true }) { saved in
@@ -90,6 +94,7 @@ service.recordScreenshot(.init(), isCurrent: {
         let index = temporary.appendingPathComponent("history.json")
         let original = try! Data(contentsOf: index)
         let targets = service.entries.filter { $0.kind == .screenshot }
+        precondition(targets[0].screenshotDigest == Data(SHA256.hash(data: Data([1, 2]))))
         let manager = FileManager.default
         try! manager.setAttributes([.immutable: true], ofItemAtPath: index.path)
         service.removeScreenshots(targets) { removed in

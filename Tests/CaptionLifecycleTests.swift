@@ -34,6 +34,7 @@ enum CaptionLifecycleTests {
         }
     }
     class RecorderFixture {
+        var isTerminating = false
         var isRecording = false
         var hasActiveCapture = false
         var isFinishing = false
@@ -265,6 +266,9 @@ enum CaptionLifecycleTests {
             suite.expect(!gate.prepareForSelection(), "recorder entry excludes captions in \(phase)")
         }
         Service.shared.phase = .idle
+        gate.isTerminating = true
+        suite.expect(!gate.prepareForSelection(), "idle captions cannot let a recording start during termination")
+        gate.isTerminating = false
         suite.expect(gate.prepareForSelection(), "recorder remains available when captions are idle")
 
         // Ordinary startup proves the callback is present when the tap snapshots it.

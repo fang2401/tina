@@ -42,7 +42,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.20.1</string>
+	<string>3.21.0</string>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>MacOSX</string>
@@ -67,7 +67,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>135</string>
+	<string>136</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -77,7 +77,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Tina uses Automation to move files, send items to the Trash, open requested commands and control playback in your media apps.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Tina uses each app's audio for the mixer, Dynamic Island music bars, live captions and recordings you start.</string>
+	<string>Tina uses each app's audio for the mixer, Dynamic Island music bars and live captions. You choose whether to include Mac sound in audio-only or screen recordings, stream it via AirPlay or share a recording.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Tina uses Bluetooth only to read the battery level of connected peripherals. Nothing leaves your Mac.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
@@ -95,7 +95,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Tina</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Tina uses your microphone for live captions or recordings when you select it as a source.</string>
+	<string>Tina uses your microphone when you select it for live captions, audio-only recording or screen recording. You choose whether to share the recording. Creating a temporary link uploads the video with the audio you keep.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Tina organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSPrincipalClass</key>
