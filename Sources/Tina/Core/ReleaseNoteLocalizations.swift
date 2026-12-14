@@ -52,6 +52,9 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.20.1
+        "Export Verification Codes to an unencrypted backup file and import them again. Import also reads a plaintext list of otpauth links, skips accounts that already exist, and drops a conflicting paste shortcut without losing the account.": "可将验证码导出为未加密的备份文件并再次导入。导入还支持纯文本的 otpauth 链接列表，会跳过已存在的账号，并在粘贴快捷键冲突时只丢弃快捷键而不丢弃账号。",
+        "Verification Codes stores secrets in an owner-only file inside Tina's application support folder instead of one Keychain item per account, so upgrades and restarts no longer ask for the login Keychain password. Accounts saved by earlier versions move over the first time they are read.": "验证码将密钥保存在 Tina 应用支持目录下仅本人可读的文件中，而不再为每个账号使用一个钥匙串项目，因此升级和重启后不会再要求输入登录钥匙串密码。旧版本保存的账号会在首次读取时自动迁移。",
         // 3.20.0
         "Paste a Clipboard History item as plain text without losing the previous clipboard contents.": "可将剪贴板历史条目作为纯文本粘贴，并保留原来的剪贴板内容。",
         "Choose Dutch, Czech or Catalan in Settings. Some Tina-specific controls still use English.": "设置中可选择荷兰语、捷克语和加泰罗尼亚语。部分 Tina 专属控件仍显示英文。",
@@ -314,6 +317,9 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.20.1
+        "Export Verification Codes to an unencrypted backup file and import them again. Import also reads a plaintext list of otpauth links, skips accounts that already exist, and drops a conflicting paste shortcut without losing the account.": "可將驗證碼匯出為未加密的備份檔案並再次匯入。匯入也支援純文字的 otpauth 連結清單，會略過已存在的帳號，並在貼上快速鍵衝突時只捨棄快速鍵而不捨棄帳號。",
+        "Verification Codes stores secrets in an owner-only file inside Tina's application support folder instead of one Keychain item per account, so upgrades and restarts no longer ask for the login Keychain password. Accounts saved by earlier versions move over the first time they are read.": "驗證碼將密鑰儲存在 Tina 應用程式支援目錄下僅本人可讀的檔案中，而不再為每個帳號使用一個鑰匙圈項目，因此升級和重新啟動後不會再要求輸入登入鑰匙圈密碼。舊版本儲存的帳號會在首次讀取時自動移轉。",
         // 3.20.0
         "Paste a Clipboard History item as plain text without losing the previous clipboard contents.": "可將剪貼簿歷史項目貼為純文字，並保留原有的剪貼簿內容。",
         "Choose Dutch, Czech or Catalan in Settings. Some Tina-specific controls still use English.": "設定中可選擇荷蘭文、捷克文和加泰隆尼亞文。部分 Tina 專屬控制項仍顯示英文。",
