@@ -7,7 +7,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 | Permission | Optional | Powers |
 |---|---|---|
 | Accessibility | Yes | Mouse and scroll enhancements, Input Remapping, Typing Sounds, Text Snippets, Super Key, Layout Fix, Window Layout, Window Pinning hand-off, App Switcher and Window Groups, Dock Preview, Dock clicks, Window Maximizer, Quit on close, Quit and close protection, Cleaning Mode, Clipboard Paste Stack & Paste as plain text, TOTP per-account paste shortcuts, Automatic input source caret HUD, Menu Bar Organizer layout editor & floating bar, Finder shortcuts, Command Bar, Music app blocker, Radial menu key actions, global keystroke count in Usage Statistics, optional Dynamic Island notification mirroring and keyboard feedback |
-| Screen Recording | Yes | Window previews, live window mirrors, Menu Bar Organizer live icon previews & floating bar, Dynamic Island Screen Watch, screenshots, copy text & QR codes from screen, magnified color picking and screen recordings |
+| Screen Recording | Yes | Window previews, live window mirrors, Menu Bar Organizer live icon previews & floating bar, Dynamic Island Screen Watch, screenshots, copy text & QR codes from screen, magnified color picking, screen recordings and Mac sound in audio-only recordings |
 | Input Monitoring | Yes | The optional key overlay in screen recordings |
 | System Audio Recording | Yes | Volume mixer, optional live equalizer, system audio capture for screen/audio-only recordings and live captions |
 | Speech Recognition | Yes | Apple Speech in Live captions |
@@ -60,6 +60,8 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 Screen capture and live refresh require Screen Recording. Precision selection can use Accessibility to identify control bounds. You can still select a rectangle manually without Accessibility. Pinning local files or clipboard content, scanning an image file and drawing on a blank board work without Screen Recording.
 
+Recording Mac sound uses the screen capture service even for audio-only recordings. Recording just the microphone skips screen capture and input tracking.
+
 The color picker also uses this permission for Tina's magnifier and keyboard controls. Arrow keys select a pixel; Return or keypad Enter copies its color and closes the picker. C copies without closing. Without this permission, the native macOS color picker remains available.
 
 **If you say no.** The switcher falls back to app icons. Dock Preview, screenshots, copy text from screen and screen recording stay unavailable. Previews and text recognition remain local. Check your screenshot default action and preset outputs to see which captures are saved or handed to another app.
@@ -98,7 +100,7 @@ on is running.
 
 **If you say no.** Apps keep using normal system audio. The mixer cannot adjust or route individual apps, and the island uses animated music bars. The recorder can fall back to the screen capture stream's audio when available. In Live captions, choose the microphone alone.
 
-**Optional.** Yes. The mixer and equalizer process audio in memory. Apps routed through macOS AirPlay stream from memory to the speaker you select on your local network. The recorder and Live captions save audio only when you explicitly start a recording.
+**Optional.** Yes. The mixer and equalizer process audio in memory. Apps routed through macOS AirPlay stream from memory to the speaker you select on your local network. The recorder and Live captions save audio only when you explicitly start a recording. If just one of the two selected audio sources provides data in an audio-only recording, Tina saves that source and warns you. If neither provides data, recording fails. Creating a temporary link in the video editor uploads the finished video with the audio tracks you keep.
 
 ## Speech Recognition
 

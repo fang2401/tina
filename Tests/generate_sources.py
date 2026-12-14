@@ -167,9 +167,12 @@ def main():
     write("RecorderPreparation.swift", "import AppKit\nimport CoreFoundation\nimport CoreGraphics\nimport Foundation\nextension RecorderPreparationTests {\n"
           + "final class Service: Fixture {\n"
           + "".join(declaration(recorder, prefix).replace("private func", "func", 1)
+                    .replace("DispatchQueue.main.asyncAfter", "ScreenshotCountdownTests.Clock.main.asyncAfter")
                     for prefix in ["    func recordAudio(", "    private func beginRecording(", "    private func pendingStartIsAuthorized(",
                                    "    private func invalidatePendingStart()", "    var hasActiveCapture:",
                                    "    func stopOrCancelActiveCapture()", "    func prepareForSelection()",
+                                   "    var countdownIsPending:", "    func record(_ region:", "    private func prepareCountdown(",
+                                   "    private func startCountdown(", "    private func tickCountdown(",
                                    "    func beginTermination()", "    func finishAudioBeforeTermination(",
                                    "    func cancelTermination()", "    private func updateAudioFile("])
           + "}\n}\nextension RecorderPreparationTests.RecorderWriter {\n"
@@ -479,6 +482,28 @@ def main():
           + "}\n}\n")
     annotation_drag = "".join(declaration(editor, prefix) for prefix in [
         "    var visibleMarks:", "    var picked:", "    func pasteMarks(", "    private func eraseNotes("])
+    write("RecentCaptureCopy.swift", "import AppKit\nimport CryptoKit\nimport ImageIO\nextension ScreenshotClipboardTests {\n"
+          + "enum ScreenshotSelectionController {\n"
+          + declaration("Sources/Tina/Services/QuickTools/ScreenshotSelectionController.swift",
+                        "    struct Capture {")
+          + "}\nenum CaptureRenderer {\n"
+          + declaration("Sources/Tina/Services/QuickTools/ScreenshotService.swift",
+                        "    static func flatten(")
+          + "}\nfinal class History: HistoryState {\n"
+          + "private var pendingCopy: CopyRequest?\nvar isCopying: Bool { pendingCopy != nil }\n"
+          + "var staged: URL? { pendingCopy?.output?.file }\n"
+          + "".join(declaration(recent_captures, prefix).replace(
+              "ScreenshotSupport.copiedFilesDirectory()", "ScreenshotClipboardTests.copyDirectory")
+              for prefix in [
+                  "    private func currentScreenshotGeneration()", "    func prepareForCopy()", "    private final class CopyRequest {",
+                  "    private final class CopyOutput {", "    func copy(", "    private func publishCopy(",
+                  "    private func finishCopy(", "    private func loadScreenshot(",
+                  "    private static func isSafeName(", "    func recordScreenshot(",
+                  "    private static func thumbnail(", "    private func prepend(",
+                  "    private func publish()", "    private func cappedIDs(", "    func clear()",
+                  "    func remove(", "    func reload()", "    private func pruneMissingEntries()",
+                  "    private func entryExists("])
+          + "}\n}\n")
     write("ScreenshotCanvasModel.swift",
           "import AppKit\n" + declaration(editor, "extension ScreenshotSupport.Annotation {")
           + "extension ScreenshotCanvasModelTests {\nfinal class Host: Fixture {\n"
@@ -623,15 +648,20 @@ def main():
           .replace("CGDisplayIsBuiltin(", "isPanel(")
           .replace("CGDisplayIsAsleep(", "isAsleep(")
           + "}\n}\n")
-    write("DisplaySpeakerService.swift", "import CoreAudio\nimport CoreGraphics\nimport Darwin\nimport Foundation\n"
+    speaker_panel = "Sources/Tina/UI/MenuPanel/BrightnessSection.swift"
+    write("DisplaySpeakerService.swift", "import CoreAudio\nimport CoreGraphics\nimport Darwin\nimport Foundation\nimport SwiftUI\n"
           + "extension DisplaySpeakerVolumeTests {\n"
+          + "typealias BrightnessService = Service\n"
+          + declaration(speaker_panel, "struct MonitorSpeakerVolumeRow:")
+          + declaration(speaker_panel, "private struct SpeakerRowVisibility:")
           + "".join(declaration(brightness, prefix).replace("private ", "", 1) for prefix in [
               "    private struct AudioRoute", "    private struct PendingAudio", "    private enum DDCProbe"])
           + "final class Service: Fixture {\nstatic var shared = Service()\n"
           + "".join(declaration(brightness, prefix).replace("private func", "func", 1) for prefix in [
               "    func syncWithPreferences(", "    func stop(",
               "    private func acceptRebuildForPublication(", "    private func invalidateSpeakerRoutes(",
-              "    private func cancelPendingAudio(",
+              "    private func cancelPendingAudio(", "    func isDisplayPending(",
+              "    func speakerRowEditing(", "    func hideSpeakerRow(", "    func refreshSpeakerVolume(",
               "    func requestSpeakers(", "    private func acceptsSpeakerTarget(", "    private func drainPendingAudio(",
               "    private func isCurrentSpeakerChange(", "    private func confirmSliderWrite(",
               "    private func writeSpeakers(", "    var sliderFeedbackOutput:",
@@ -955,25 +985,20 @@ def main():
           + "enum ClipboardImageStore { static func store(_ data: Data) -> String? { \"stored.png\" } }\n"
           + "func setEntries(_ values: [ClipboardHistoryEntry]) { entries = values }\n"
           + "}\n}\n")
+    bar = "Sources/Tina/Services/CommandBar/CommandBarService.swift"
     write("CommandBarInputSource.swift", "import Foundation\n"
-          + "extension CommandBarInputSourceContract {\nfinal class Service: Fixture {\n"
-          + "".join(declaration("Sources/Tina/Services/CommandBar/CommandBarService.swift", prefix)
-                    .replace("private func", "func", 1) for prefix in [
+          + "extension CommandBarInputSourceContract {\n"
+          + declaration(bar, "enum InputSourceBorrow {")
+          + "final class Service: Fixture {\n"
+          + "".join(declaration(bar, prefix).replace("private func", "func", 1) for prefix in [
                         "    private func adoptASCIIInputSource(",
-                        "    private func restoreSuspendedInputSource(",
-                        "    func restoreBorrowedInputSource(",
-                        "    var hasBorrowedInputSource:"])
+                        "    private func restoreSuspendedInputSource("])
           + "}\n}\n")
-    write("NotchInputSource.swift", "import Foundation\n"
-          + "extension CommandBarInputSourceContract {\nfinal class Island {\n"
-          + "static var shared = Island()\ntypealias InputSourceSelection = Sources\n"
-          + "var inputSourceID: String?\nvar ownInputSourceID: String?\n"
-          + "var presented: [NotchNotice] = []\n"
-          + "func show(_ notice: NotchNotice) { presented.append(notice) }\n"
+    write("NotchInputSource.swift", "import Foundation\nextension CommandBarInputSourceContract.Island {\n"
           + "".join(declaration("Sources/Tina/Services/Notch/NotchService.swift", prefix)
                     .replace("    private ", "    ", 1) for prefix in [
                         "    func noteOwnInputSourceSwitch(", "    private func inputSourceChanged("])
-          + "}\n}\n")
+          + "}\n")
     write("CommandBarKillProcessOrder.swift", "import Foundation\n"
           + "extension CommandBarKillProcessOrderContract {\nfinal class Service: Fixture {\n"
           + declaration("Sources/Tina/Services/CommandBar/CommandBarService.swift",
@@ -1058,7 +1083,6 @@ def main():
                         "    private func toggleCPUApps(").replace("private func", "func", 1)
           + "}\n}\n")
     uninstall = "Sources/Tina/Services/Uninstall/AppUninstaller.swift"
-    bar = "Sources/Tina/Services/CommandBar/CommandBarService.swift"
     for host, path in [("Settings", "Sources/Tina/UI/Settings/URLCleanerSettings.swift"),
                        ("Panel", "Sources/Tina/UI/MenuPanel/PanelURLCleanerView.swift")]:
         write(f"URLCleanerManual{host}.swift", "import Foundation\n"
@@ -1206,7 +1230,8 @@ def main():
           + "}\nextension CommandBarEmojiContract.Service {\n"
           + "".join(declaration(bar, prefix).replace("private func", "func", 1)
                     for prefix in ["    struct RowAction:", "    private func skinToneActions(",
-                                   "    private func recordUsage(", "    private func finish("])
+                                   "    private func recordUsage(", "    private func claimKeyboard(",
+                                   "    private func finish("])
           + "}\n")
     write("MixedStateCheckbox.swift", "import AppKit\nimport SwiftUI\n"
           + declaration("Sources/Tina/UI/SharedUI.swift", "struct MixedStateCheckbox:"))
@@ -1292,12 +1317,30 @@ def main():
           + declaration("Sources/Tina/UI/Switcher/DockPreviewPanelView.swift",
                         "private struct DockPreviewPanelContent:").replace("private struct", "struct", 1)
           + "}\n")
-    write("DockPreviewPosition.swift", "import AppKit\nimport Foundation\n"
+    write("DockPreviewPosition.swift", "import AppKit\nimport Combine\nimport Foundation\n"
+          + declaration(dock, "private func requestDockPreviewApplicationQuit(")
+              .replace("NSRunningApplication", "DockPreviewPositionTests.App")
           + declaration(dock, "private extension CGRect {")
           + "extension DockPreviewPositionTests {\n"
           + declaration(dock, "private final class DockPreviewHoverPanel:").replace("private final", "final", 1)
+          + declaration(dock, "fileprivate final class DockPreviewTarget")
+              .replace("fileprivate final", "final")
+              .replace("NSRunningApplication(processIdentifier: pid)", "App.lookup(pid)")
+              .replace("NSRunningApplication", "App")
+          + declaration(dock, "private struct PendingHover").replace("private struct", "struct", 1)
+          + declaration(dock, "private enum DockPreviewMinimizeConfirmation")
+          + declaration(dock, "final class DockPreviewPinnedPanel:")
+              .replace("UserDefaults.standard.bool(forKey: DefaultsKey.dockPreviewQuitAppOnClose)",
+                       "DockPreviewPositionTests.quitAppOnClose")
+              .replace("private var refreshTimer:", "var refreshTimer:")
+              .replace("private func refreshWindows()", "func refreshWindows()")
           + "}\n"
           + "extension DockPreviewPositionTests.Service {\n"
+          + declaration(dock, "    func syncWithPreferences()", scope="final class DockPreviewService:")
+              .replace("UserDefaults.standard", "defaults")
+              .replace("DockPreviewAppFilter()", "DockPreviewAppFilter(defaults: defaults)")
+              .replace("AppFeature.dockPreview.isAvailable", "featureAvailable")
+              .replace("Permissions.shared.", "permissions.")
           + "".join(declaration(dock, prefix, scope="final class DockPreviewService:")
                     .replace("private func", "func", 1)
                     .replace("NotificationCenter.default", "menuCenter")
@@ -1306,13 +1349,27 @@ def main():
                     .replace("NSApp.mainMenu", "self.mainMenu")
                     .replace("NSEvent.mouseLocation", "self.mouseLocation")
                     .replace("WindowActivator.closeWindowIncludingHiddenState", "closeWindowIncludingHiddenState")
+                    .replace("UserDefaults.standard.bool(forKey: DefaultsKey.dockPreviewQuitAppOnClose)",
+                             "DockPreviewPositionTests.quitAppOnClose")
                     .replace("UserDefaults.standard.bool(forKey: DefaultsKey.dockPreviewKeepDockVisible)",
                              "keepDockVisible")
-                    for prefix in ["    private func observePanelMenu()",
+                    for prefix in ["    private func updateAppFilter(",
+                                   "    private func observePanelMenu()",
                                    "    private func stopMenuObservation()",
                                    "    func stop()",
+                                   "    func sessionOwner()",
                                    "    func togglePinned()",
+                                   "    private func createPinnedPanel(",
+                                   "    private func closePinnedPanel(",
+                                   "    private func closeAllPinnedPanels()",
+                                   "    private static func previewableWindows(",
+                                   "    private func finishClosing(",
+                                   "    private func applyClosedWindowRemoval(",
+                                   "    func beginWindowDrag(",
+                                   "    func endWindowDrag(",
                                    "    func dockClickWasHandled()",
+                                   "    func closeWindow(",
+                                   "    func close(_ item:",
                                    "    private func close(_ item:",
                                    "    private func handle(type:",
                                    "    private func discardFarMouseMove(",
@@ -2764,6 +2821,7 @@ def main():
           + "".join(declaration(screen_text, prefix).replace("private func", "func", 1)
                     for prefix in ["    func copyText(", "    func receiveUnifiedCapture(",
                                    "    func receiveDedicatedTextCapture(",
+                                   "    static func copyRecognizedText(",
                                    "    func receiveQRCapture(",
                                    "    private func recognize(", "    private func recognizeQR(",
                                    "    func syncWithPreferences()",
@@ -2845,6 +2903,23 @@ def main():
           + declaration(editor_view, "    private func updateHoverCursor(").replace("private func", "func", 1)
           + "}\n}\n")
     capture_service = "Sources/Tina/Services/QuickTools/ScreenCaptureService.swift"
+    hud = "Sources/Tina/Services/QuickTools/QuickToolHUD.swift"
+    # Run the real button and panel on a simulated offscreen display.
+    write("CountdownHUD.swift", "import AppKit\nimport SwiftUI\nextension ScreenshotCountdownTests {\n"
+          + "enum LiveHUD {\nstatic var countdowns: [ScreenCaptureTool: CountdownHUD] = [:]\n"
+          + "".join(declaration(hud, prefix) for prefix in [
+              "    static var currentCountdownWindowNumbers:", "    static func showCountdown(",
+              "    static func endCountdown(", "    private static func makePanel(",
+              "    private static func configure("])
+          + "}\n"
+          + declaration(hud, "private final class CountdownHUD:")
+            .replace("private final class CountdownHUD:", "final class CountdownHUD:")
+            .replace("NSScreen.pointerVisibleFrame", "ScreenshotCountdownTests.screen")
+          + declaration(hud, "private struct CountdownHUDView:")
+          + declaration(hud, "private struct QuickToolCountdownView:")
+          + declaration(hud, "private final class FirstMouseHostingView:")
+          + "}\n")
+
     def countdown_method(path, prefix):
         return (declaration(path, prefix)
                 .replace("UserDefaults.standard", "ScreenshotCountdownTests.defaults")
@@ -2966,6 +3041,9 @@ def main():
           + "}\n")
 
     lyrics = "Sources/Tina/Services/Notch/NotchLyricsService.swift"
+    lyrics_playback = (declaration(lyrics, "    private struct SpotifyStart {")
+                       + "private var spotifyStart: SpotifyStart?\n"
+                       + declaration(lyrics, "    private func isShortened("))
     write("NotchLyricsLifecycle.swift", "import Foundation\nimport UniformTypeIdentifiers\n\nextension NotchLyricsContract {\n"
           + "final class Service {\nvar memory = NotchLyricsMemory()\n"
           + "var lyrics: NotchLyrics? { memory.lyrics }\nvar track: NotchMusicIdentity? { memory.track }\n"
@@ -2975,6 +3053,7 @@ def main():
           + "var aliasWork: DispatchWorkItem?\nvar lastAliasRequest: TimeInterval = 0\n"
           + "var session: Session?\nvar importPanel: Panel?\nvar loads: [NotchMusicIdentity] = []\n"
           + "func load(_ track: NotchMusicIdentity) { loads.append(track); state = .loading; session = Session() }\n"
+          + lyrics_playback
           + declaration(lyrics, "    func update(playback:")
           + declaration(lyrics, "    func playbackChanged(")
           + declaration(lyrics, "    func hide()")
@@ -2992,6 +3071,7 @@ def main():
           + "var artistCache: [String: (identity: NotchLyricsSupport.ArtistIdentity?, failed: Bool, expires: Date)] = [:]\n"
           + "var aliasWork: DispatchWorkItem?\nvar lastAliasRequest: TimeInterval = 0\n"
           + "var session: Session?\nvar importPanel: Panel?\n"
+          + lyrics_playback
           + declaration(lyrics, "    func update(playback:")
           + declaration(lyrics, "    func playbackChanged(")
           + declaration(lyrics, "    func retry()")
@@ -3190,7 +3270,8 @@ def main():
         "    private func activeAutomationMatches(",
         "    private func clearPowerDisconnectGrace(",
         "    private func automationConditionsHold(",
-        "    private func automaticSessionAllowedByBatteryProtection(",
+        "    private var batteryLimit:",
+        "    private func batteryProtectionPercent(for",
         "    private func startBatteryWatch(",
         "    private func stopBatteryWatch(",
         "    private func checkBattery(",
@@ -3217,10 +3298,10 @@ def main():
     keep_awake_matches = declaration(keep_awake, "    private func currentMatchingAutomationConditions(")
     keep_awake_matches = (keep_awake_matches.replace("private func", "func", 1)
                           .replace("Self.hasExternalDisplay()", "Optional(matchingConditions.contains(.externalDisplay))")
-                          .replace("SystemInfo.batterySnapshot()", "powerSample")
                           .replace(r"NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)",
                                    "matchingConditions.contains(.runningApps) ? runningAppBundleIDs : []"))
     write("KeepAwakeLidSleep.swift", "import Foundation\nimport os\n\nextension KeepAwakeLidSleepContract {\n"
+          + declaration("Sources/Tina/Services/SystemInfo.swift", "struct BatteryInfo:")
           # The extracted dimming bodies unwrap `Unmanaged<KeepAwakeManager>`
           # for the IOKit callback's context; this makes that name resolve to
           # the fixture's own class instead of leaving it undefined.
@@ -3237,7 +3318,7 @@ def main():
           + "var hasSystemAssertion = false\nvar hasDisplayAssertion = false\n"
           + "var systemAssertion = IOPMAssertionID(0)\nvar displayAssertion = IOPMAssertionID(0)\n"
           + "let powerAssertions = PowerAssertions()\nvar automationSuppressedUntilConditionsClear = false\n"
-          + "var sessionSawPower = false\n"
+          + "var sessionSawPower = false\nvar lastExternalPowerConnected = false\n"
           + "var powerDisconnectGrace = KeepAwakePowerDisconnectGrace()\n"
           + "var powerDisconnectEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?\n"
           + "var endTimer: Timer?\nvar batteryTimer: Timer?\nvar endDate: Date?\nvar sessionTrigger: SessionTrigger?\nvar sessionMinutes: Int?\n"
@@ -3246,12 +3327,14 @@ def main():
           + "var automationEvaluationWorkItem: DispatchWorkItem?\nvar lastExternalDisplayConnected: Bool?\n"
           + "let runningAppBundleIDs = [\"com.example.selected\"]\n"
           + "var powerSample: (isOnBattery: Bool, isOnExternalPower: Bool)?\n"
+          + "var powerSamples: [BatteryInfo?] = []\nvar powerReads = 0\n"
           + "var matchingConditions = Set<KeepAwakeAutomationCondition>() { didSet {\n"
           + "let powered = matchingConditions.contains(.power)\npowerSample = (!powered, powered)\n} }\n"
           + "var enabledConditions: Set<KeepAwakeAutomationCondition> = [.power]\nvar requireAll = false\n"
           + keep_awake_matches
+          + declaration(keep_awake, "    private func batterySnapshot(")
+            .replace("SystemInfo.batterySnapshot()", "readPowerSample()")
           + "func currentEnabledAutomationConditions() -> Set<KeepAwakeAutomationCondition> { enabledConditions }\n"
-          + "var powerSourceReadable = true\nfunc powerSourceIsReadable() -> Bool { powerSourceReadable }\n"
           + "func automationRequiresAllConditions() -> Bool { requireAll }\n"
           + "var onSessionEnded: ((EndReason) -> Void)?\n"
           + "var lidDimmingNotificationPort: IONotificationPortRef?\nvar lidDimmingNotification: io_object_t = 0\n"
@@ -3281,11 +3364,13 @@ def main():
           + "var matching: Set<KeepAwakeAutomationCondition> = []\n"
           + "var requireAll = false\nvar batteryAllows = true\n"
           + "var activations: [(end: Date?, trigger: SessionTrigger)] = []\n"
-          + "func automaticSessionAllowedByBatteryProtection() -> Bool { batteryAllows }\n"
-          + "func currentMatchingAutomationConditions(enabled: Set<KeepAwakeAutomationCondition>) -> Set<KeepAwakeAutomationCondition> { matching }\n"
+          + "typealias BatteryInfo = KeepAwakeLidSleepContract.BatteryInfo\n"
+          + "func batterySnapshot(powerEnabled: Bool) -> BatteryInfo? { nil }\n"
+          + "func batteryProtectionPercent(for battery: BatteryInfo?) -> Int? { batteryAllows ? nil : 0 }\n"
+          + "func currentMatchingAutomationConditions(enabled: Set<KeepAwakeAutomationCondition>, battery: BatteryInfo?) -> Set<KeepAwakeAutomationCondition> { matching }\n"
           + "func currentEnabledAutomationConditions() -> Set<KeepAwakeAutomationCondition> { enabled }\n"
           + "func automationRequiresAllConditions() -> Bool { requireAll }\n"
-          + "func activate(end: Date?, trigger: SessionTrigger, assertionFailureReason: EndReason) { activations.append((end, trigger)) }\n"
+          + "func activate(end: Date?, trigger: SessionTrigger, assertionFailureReason: EndReason, battery: BatteryInfo?) { activations.append((end, trigger)) }\n"
           + declaration(keep_awake, "    private func continueAutomaticallyAfterTimerIfNeeded()")
             .replace("private func", "func", 1)
           + "}\n}\n")

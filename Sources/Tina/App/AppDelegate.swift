@@ -376,7 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return .terminateCancel
         }
         let finish: () -> Void = { [weak self] in
-            CommandBarService.shared.restoreBorrowedInputSource()
+            InputSourceBorrow.restore()
             let accepted = FeatureRuntime.shared.prepareRelaunchIfRequested()
             if !accepted {
                 CaptionService.shared.terminating = false
@@ -393,6 +393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 FinderNewFileService.finishPendingIOBeforeTermination(finish)
             }
         }
+        _ = ScreenCaptureService.shared.cancelCountdownIfActive()
         let audioPending = ScreenRecorderService.shared.beginTermination()
         CaptionService.shared.terminating = true
         if MenuBarOrganizer.shared.finishTemporaryItemBeforeTermination(then: {
@@ -403,7 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return .terminateLater
         }
         let finderPending = FinderNewFileService.beginTermination()
-        if !finderPending && !audioPending && !CommandBarService.shared.hasBorrowedInputSource {
+        if !finderPending && !audioPending && InputSourceBorrow.restoreTo == nil {
             guard FeatureRuntime.shared.prepareRelaunchIfRequested() else {
                 CaptionService.shared.terminating = false
                 FinderNewFileService.cancelTermination()
@@ -426,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         AppleMenuLogoController.shared.stop()
         MenuBarOrganizer.shared.stop()
-        CommandBarService.shared.restoreBorrowedInputSource()
+        InputSourceBorrow.restore()
         if AppFeature.notch.isAvailable { NotchService.shared.stop(restoreCapture: false) }
         // Quitting properly means the start worked, whenever it happened.
         endStartupWatch()

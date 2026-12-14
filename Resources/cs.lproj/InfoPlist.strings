@@ -2,13 +2,13 @@
 "NSAppleEventsUsageDescription" = "Tina používá Automatizaci k přesouvání souborů, přesunu položek do Koše, otevírání vyžádaných příkazů a k ovládání přehrávání ve vašich multimediálních aplikacích.";
 
 /* macOS Screen & System Audio Recording permission prompt. */
-"NSAudioCaptureUsageDescription" = "Tina používá zvuk aplikací pro směšovač, hudební ukazatele Dynamic Islandu, živé titulky a nahrávky, které spustíte.";
+"NSAudioCaptureUsageDescription" = "Tina používá zvuk aplikací pro mixér hlasitosti a hudební sloupce Dynamic Island. Sami rozhodujete, zda zvuk Macu zahrnete do zvukové nahrávky nebo záznamu obrazovky, přehrajete ho přes AirPlay nebo budete sdílet nahrávku. Zvuk aplikací se používá také pro živé titulky.";
 
 /* macOS Bluetooth permission prompt. */
 "NSBluetoothAlwaysUsageDescription" = "Tina používá Bluetooth jen ke čtení stavu baterie připojeného příslušenství. Nic neopustí váš Mac.";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "Tina používá mikrofon pro živé titulky nebo nahrávání, když ho vyberete jako zdroj.";
+"NSMicrophoneUsageDescription" = "Tina používá mikrofon pro živé titulky nebo nahrávání, když ho vyberete jako zdroj. Sami rozhodujete, zda budete nahrávku sdílet. Při vytvoření dočasného odkazu se odešle video se zvukem, který jste v něm ponechali.";
 
 /* macOS Camera permission prompt. */
 "NSCameraUsageDescription" = "Tina zobrazuje vaši kameru jen v okně náhledu, které otevřete, abyste před hovorem viděli, jak vypadáte. Nic se nenahrává a nic neopustí váš Mac.";

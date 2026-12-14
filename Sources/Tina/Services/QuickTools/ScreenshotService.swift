@@ -68,6 +68,9 @@ final class ScreenshotService: ObservableObject {
         if let number = QuickToolHUD.currentWindowNumber, number > 0 {
             ids.insert(CGWindowID(number))
         }
+        for number in QuickToolHUD.currentCountdownWindowNumbers where number > 0 {
+            ids.insert(CGWindowID(number))
+        }
         if let number = QuickToolHUD.currentScrollingWindowNumber, number > 0 {
             ids.insert(CGWindowID(number))
         }
@@ -1366,8 +1369,8 @@ final class ScreenshotService: ObservableObject {
             downscaleTo1x: UserDefaults.standard.bool(forKey: DefaultsKey.screenshotDownscale))
     }
 
-    private static func flatten(_ capture: ScreenshotSelectionController.Capture,
-                                downscaleTo1x: Bool) -> ScreenshotRenderer.Export? {
+    static func flatten(_ capture: ScreenshotSelectionController.Capture,
+                        downscaleTo1x: Bool) -> ScreenshotRenderer.Export? {
         ScreenshotRenderer.renderExport(
             baseImage: capture.image,
             annotations: [],

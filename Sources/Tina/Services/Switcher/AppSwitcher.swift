@@ -1506,6 +1506,7 @@ final class AppSwitcher: ObservableObject {
             return
         }
         sessionItems = list
+        windowInventory.setSessionActive(true)
         sessionWindowServerSnapshot = windowServerSnapshot
         totalWindowCount = list.count
         searchQuery = ""
@@ -2258,6 +2259,7 @@ final class AppSwitcher: ObservableObject {
         cancelLetterConfirmation()
         SwitcherAppIconCache.endSession()
         sessionActive = false
+        windowInventory.setSessionActive(false)
         sessionOrigin = nil
         windowInventory.onRemoval = nil
         invalidateSecureInputReplays()

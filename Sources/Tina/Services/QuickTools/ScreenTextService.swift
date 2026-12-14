@@ -167,7 +167,7 @@ final class ScreenTextService: ObservableObject {
                 case .qr(let reading):
                     QRResultController.shared.show(reading: reading)
                 case .text(let text):
-                    Self.copyAndConfirm(text)
+                    Self.copyRecognizedText(text)
                 case .empty:
                     QuickToolHUD.show(icon: "text.viewfinder", message: strings.ocrNoText)
                 }
@@ -251,17 +251,26 @@ final class ScreenTextService: ObservableObject {
         }
     }
 
+    /// Only OCR text follows this preference. A QR code can have no URL
+    /// and still needs its own confirmation.
+    static func copyRecognizedText(_ text: String) {
+        let showConfirmation = UserDefaults.standard.bool(forKey: DefaultsKey.screenOCRShowCopyConfirmation)
+        copyAndConfirm(text, showConfirmation: showConfirmation)
+    }
+
     /// Shows the copied value only after the pasteboard accepts it. A QR
     /// result panel uses the return value to stay open when copying fails.
     @discardableResult
-    static func copyAndConfirm(_ value: String, openURL: URL? = nil) -> Bool {
+    static func copyAndConfirm(_ value: String, openURL: URL? = nil, showConfirmation: Bool = true) -> Bool {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.declareTinaSource()
         guard pasteboard.setString(value, forType: .string) else { return false }
-        QuickToolHUD.showCopied(title: L10n.shared.s.copiedToClipboard,
-                                detail: value,
-                                openURL: openURL)
+        if showConfirmation {
+            QuickToolHUD.showCopied(title: L10n.shared.s.copiedToClipboard,
+                                    detail: value,
+                                    openURL: openURL)
+        }
         return true
     }
 }

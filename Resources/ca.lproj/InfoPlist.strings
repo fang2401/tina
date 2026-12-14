@@ -2,13 +2,13 @@
 "NSAppleEventsUsageDescription" = "El Tina fa servir l’automatització per traslladar arxius, enviar ítems a la paperera, obrir les ordres sol·licitades i controlar la reproducció de les apps multimèdia.";
 
 /* macOS Screen & System Audio Recording permission prompt. */
-"NSAudioCaptureUsageDescription" = "La Tina utilitza l’àudio de cada app per al mesclador, les barres musicals de la Dynamic Island, els subtítols en directe i les gravacions que inicies.";
+"NSAudioCaptureUsageDescription" = "La Tina fa servir l’àudio de les apps per al mesclador de volum i les barres de música de la Dynamic Island. Tu decideixes si vols incloure el so del Mac en gravacions només d’àudio o de pantalla, transmetre’l per AirPlay o compartir una gravació. Els subtítols en directe també fan servir l’àudio de les apps.";
 
 /* macOS Bluetooth permission prompt. */
 "NSBluetoothAlwaysUsageDescription" = "El Tina fa servir el Bluetooth només per consultar la bateria dels perifèrics connectats. Res no surt del Mac.";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "La Tina utilitza el micròfon per als subtítols en directe o les gravacions quan el tries com a font.";
+"NSMicrophoneUsageDescription" = "La Tina utilitza el micròfon per als subtítols en directe o les gravacions quan el tries com a font. Tu decideixes si comparteixes la gravació. Quan crees un enllaç temporal, es puja el vídeo amb l’àudio que hi has deixat.";
 
 /* macOS Camera permission prompt. */
 "NSCameraUsageDescription" = "El Tina mostra la càmera només a la finestra de previsualització que obres, perquè puguis comprovar com et veus abans d’una trucada. No es grava res i res no surt del Mac.";

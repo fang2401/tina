@@ -1067,6 +1067,7 @@ extension Strings {
         launchAtLoginNeedsApproval: "Položka po přihlášení je zaregistrovaná, ale macOS ještě vyžaduje vaše svolení. V Nastavení systému povolte, aby se Tina otevíral po přihlášení a běžel na pozadí.",
         ocrRemoveLineBreaksToggle: "Odstranit zalomení řádků",
         ocrRemoveLineBreaksCaption: "Odstraní zalomení řádků, takže zkopírovaný text se vloží jako jeden odstavec.",
+        ocrShowCopyConfirmationToggle: "Po zkopírování textu zobrazit potvrzení",
         ocrQRToggle: "Číst QR kódy",
         ocrQRCaption: "Pokud je v oblasti QR kód, jeho obsah se zobrazí ke zkopírování nebo otevření.",
         ocrQRCopied: "QR kód zkopírován",
