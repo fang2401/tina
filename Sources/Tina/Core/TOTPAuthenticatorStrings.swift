@@ -71,6 +71,20 @@ struct TOTPAuthenticatorStrings {
     let errorInvalidName: String
     let noSecret: String
     let localOnlyNote: String
+    let exportBackup: String
+    let importBackup: String
+    /// "%d" is the number of exported codes.
+    let exportSuccessFormat: String
+    let exportFailed: String
+    /// "%d" is the number of imported codes.
+    let importSuccessFormat: String
+    /// First "%d" is imported count, second "%d" is skipped duplicate count.
+    let importWithSkippedFormat: String
+    /// "%d" is the number of skipped duplicate codes when all already exist.
+    let importAllSkippedFormat: String
+    let importInvalidFile: String
+    let importNoAccounts: String
+    let importFailed: String
 }
 
 extension FeatureStrings {
@@ -113,7 +127,7 @@ extension FeatureStrings {
 extension TOTPAuthenticatorStrings {
     static let enUS = TOTPAuthenticatorStrings(
         title: "Verification Codes",
-        hubDescription: "Generate and copy two-factor codes from the menu bar. Secrets stay in this Mac’s Keychain; add an account by pasting its otpauth link or scanning a QR code on screen.",
+        hubDescription: "Generate and copy two-factor codes from the menu bar. Secrets are stored locally on this Mac; add an account by pasting its otpauth link or scanning a QR code.",
         caption: "Get a login code without reaching for the phone.",
         panelCaption: "Show and copy verification codes",
         addAccount: "Add code",
@@ -129,7 +143,7 @@ extension TOTPAuthenticatorStrings {
         issuerPlaceholder: "e.g. GitHub",
         secretLabel: "Key",
         secretPlaceholder: "Base32 key",
-        secretHelp: "The key is written only to this Mac’s Keychain. It never goes into preferences or logs.",
+        secretHelp: "The key is saved locally in this Mac’s private Tina storage. It is not synced to iCloud or written to logs.",
         advancedLabel: "Advanced",
         algorithmLabel: "Algorithm",
         digitsLabel: "Digits",
@@ -160,7 +174,7 @@ extension TOTPAuthenticatorStrings {
         emptyTitle: "No verification codes yet",
         emptyHint: "Paste a setup link or enter a key to add one.",
         deleteConfirmTitle: "Delete this code?",
-        deleteConfirmMessage: "The service is removed from Tina and its secret is deleted from the Keychain.",
+        deleteConfirmMessage: "The service is removed from Tina and its saved secret is deleted.",
         errorTitle: "Could not add the code",
         errorNotOTPAuth: "That is not an otpauth setup link.",
         errorUnsupportedType: "Only time-based TOTP codes are supported.",
@@ -171,15 +185,25 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Use SHA1, SHA256 or SHA512.",
         errorInvalidLabel: "Add a name for the account.",
         errorMalformed: "The setup link is ambiguous or malformed.",
-        errorStorage: "The secret could not be saved to the Keychain.",
+        errorStorage: "The secret could not be saved locally.",
         errorInvalidName: "Add a name or an issuer.",
-        noSecret: "The Keychain item is missing. Delete this row and add the account again.",
-        localOnlyNote: "Secrets stay in this Mac’s Keychain. They are not synced to iCloud and are not included in settings backups."
+        noSecret: "The saved secret is missing. Delete this row and add the account again.",
+        localOnlyNote: "Secrets are stored locally in owner-only app storage and never synced to iCloud. Export writes an unencrypted JSON backup.",
+        exportBackup: "Export",
+        importBackup: "Import",
+        exportSuccessFormat: "Exported %d verification codes.",
+        exportFailed: "Could not save the backup file.",
+        importSuccessFormat: "Imported %d verification codes.",
+        importWithSkippedFormat: "Imported %d verification codes (%d duplicates skipped).",
+        importAllSkippedFormat: "All %d verification codes already exist.",
+        importInvalidFile: "That file is not a valid verification-code backup.",
+        importNoAccounts: "No valid verification codes were found in that file.",
+        importFailed: "Could not read the backup file."
     )
 
     static let zhHans = TOTPAuthenticatorStrings(
         title: "验证码",
-        hubDescription: "在菜单栏生成和复制两步验证码。密钥只保存在本机钥匙串，可粘贴 otpauth 链接或扫描屏幕上的二维码添加。",
+        hubDescription: "在菜单栏生成和复制两步验证码。密钥保存在本机私有存储中，可粘贴 otpauth 链接、扫描二维码或导入备份添加。",
         caption: "无需掏出手机，即可取得登录验证码。",
         panelCaption: "查看和复制验证码",
         addAccount: "添加验证码",
@@ -195,7 +219,7 @@ extension TOTPAuthenticatorStrings {
         issuerPlaceholder: "例如 GitHub",
         secretLabel: "密钥",
         secretPlaceholder: "Base32 密钥",
-        secretHelp: "密钥只写入本机钥匙串，不会保存到偏好设置或日志。",
+        secretHelp: "密钥保存在本机 Tina 私有存储中，不会同步到 iCloud，也不会写入日志。",
         advancedLabel: "高级",
         algorithmLabel: "算法",
         digitsLabel: "位数",
@@ -226,7 +250,7 @@ extension TOTPAuthenticatorStrings {
         emptyTitle: "还没有验证码",
         emptyHint: "粘贴设置链接或输入密钥来添加。",
         deleteConfirmTitle: "删除此验证码？",
-        deleteConfirmMessage: "这项服务会从 Tina 移除，本机钥匙串中的密钥也会删除。",
+        deleteConfirmMessage: "这项服务会从 Tina 移除，已保存的密钥也会一并删除。",
         errorTitle: "无法添加验证码",
         errorNotOTPAuth: "这不是 otpauth 设置链接。",
         errorUnsupportedType: "只支持基于时间的 TOTP 验证码。",
@@ -237,15 +261,25 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "算法必须是 SHA1、SHA256 或 SHA512。",
         errorInvalidLabel: "请填写账号名称。",
         errorMalformed: "设置链接有歧义或格式错误。",
-        errorStorage: "密钥无法写入钥匙串。",
+        errorStorage: "无法将密钥保存到本地存储。",
         errorInvalidName: "请填写名称或服务商。",
-        noSecret: "钥匙串中的密钥已丢失。请删除后重新添加。",
-        localOnlyNote: "密钥只保存在本机钥匙串，不会同步到 iCloud，也不在设置备份中。"
+        noSecret: "已保存的密钥丢失。请删除后重新添加。",
+        localOnlyNote: "密钥保存在本机私有文件中，不会同步到 iCloud，也不会反复请求钥匙串密码；支持导出和导入未加密备份。",
+        exportBackup: "导出备份",
+        importBackup: "导入备份",
+        exportSuccessFormat: "已导出 %d 个验证码。",
+        exportFailed: "无法保存备份文件。",
+        importSuccessFormat: "已导入 %d 个验证码。",
+        importWithSkippedFormat: "已导入 %d 个验证码（跳过 %d 个重复项）。",
+        importAllSkippedFormat: "%d 个验证码均已存在，未重复导入。",
+        importInvalidFile: "该文件不是有效的验证码备份。",
+        importNoAccounts: "该文件中没有找到有效的验证码。",
+        importFailed: "无法读取备份文件。"
     )
 
     static let zhTW = TOTPAuthenticatorStrings(
         title: "驗證碼",
-        hubDescription: "從選單列產生並複製兩步驟驗證碼。金鑰只保存在這台 Mac 的鑰匙圈，可用 otpauth 連結或掃描螢幕上的 QR code 加入。",
+        hubDescription: "從選單列產生並複製兩步驟驗證碼。金鑰保存在這台 Mac 的私有儲存空間，可用 otpauth 連結、QR code 或匯入備份加入。",
         caption: "不必拿出手機，就能取得登入驗證碼。",
         panelCaption: "檢視並複製驗證碼",
         addAccount: "加入驗證碼",
@@ -261,7 +295,7 @@ extension TOTPAuthenticatorStrings {
         issuerPlaceholder: "例如 GitHub",
         secretLabel: "金鑰",
         secretPlaceholder: "Base32 金鑰",
-        secretHelp: "金鑰只會寫入這台 Mac 的鑰匙圈，不會存到偏好設定或日誌。",
+        secretHelp: "金鑰保存在這台 Mac 的 Tina 私有儲存空間，不會同步到 iCloud 或寫入日誌。",
         advancedLabel: "進階",
         algorithmLabel: "演算法",
         digitsLabel: "位數",
@@ -292,7 +326,7 @@ extension TOTPAuthenticatorStrings {
         emptyTitle: "尚無驗證碼",
         emptyHint: "貼上設定連結或輸入金鑰來加入。",
         deleteConfirmTitle: "刪除此驗證碼？",
-        deleteConfirmMessage: "此服務會從 Tina 移除，鑰匙圈中的金鑰也會刪除。",
+        deleteConfirmMessage: "此服務會從 Tina 移除，已儲存的金鑰也會一併刪除。",
         errorTitle: "無法加入驗證碼",
         errorNotOTPAuth: "這不是 otpauth 設定連結。",
         errorUnsupportedType: "僅支援以時間為基礎的 TOTP 驗證碼。",
@@ -303,15 +337,25 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "請使用 SHA1、SHA256 或 SHA512。",
         errorInvalidLabel: "請填寫帳號名稱。",
         errorMalformed: "設定連結有歧義或格式錯誤。",
-        errorStorage: "無法將金鑰寫入鑰匙圈。",
+        errorStorage: "無法將金鑰儲存到本機。",
         errorInvalidName: "請填寫名稱或服務商。",
-        noSecret: "鑰匙圈項目已遺失。請刪除後重新加入。",
-        localOnlyNote: "金鑰只保存在這台 Mac 的鑰匙圈，不會同步到 iCloud，也不在設定備份中。"
+        noSecret: "已儲存的金鑰遺失。請刪除後重新加入。",
+        localOnlyNote: "金鑰保存在本機私有檔案中，不會同步到 iCloud；支援匯出與匯入未加密 JSON 備份。",
+        exportBackup: "匯出備份",
+        importBackup: "匯入備份",
+        exportSuccessFormat: "已匯出 %d 個驗證碼。",
+        exportFailed: "無法儲存備份檔案。",
+        importSuccessFormat: "已匯入 %d 個驗證碼。",
+        importWithSkippedFormat: "已匯入 %d 個驗證碼（略過 %d 個重複項目）。",
+        importAllSkippedFormat: "%d 個驗證碼皆已存在。",
+        importInvalidFile: "該檔案不是有效的驗證碼備份。",
+        importNoAccounts: "該檔案中找不到有效的驗證碼。",
+        importFailed: "無法讀取備份檔案。"
     )
 
     static let zhHK = TOTPAuthenticatorStrings(
         title: "驗證碼",
-        hubDescription: "喺選單列產生同複製兩步驗證碼。密鑰只保存在呢部 Mac 嘅鑰匙圈，可以用 otpauth 連結或者掃描螢幕上嘅 QR code 加入。",
+        hubDescription: "喺選單列產生同複製兩步驗證碼。密鑰保存在呢部 Mac 嘅私有儲存空間，可以用 otpauth 連結、QR code 或者匯入備份加入。",
         caption: "唔使拎手機，都可以攞到登入驗證碼。",
         panelCaption: "睇同複製驗證碼",
         addAccount: "新增驗證碼",
@@ -327,7 +371,7 @@ extension TOTPAuthenticatorStrings {
         issuerPlaceholder: "例如 GitHub",
         secretLabel: "密鑰",
         secretPlaceholder: "Base32 密鑰",
-        secretHelp: "密鑰只會寫入呢部 Mac 嘅鑰匙圈，唔會存入偏好設定或者日誌。",
+        secretHelp: "密鑰保存在呢部 Mac 嘅 Tina 私有儲存空間，唔會同步到 iCloud 或者寫入日誌。",
         advancedLabel: "進階",
         algorithmLabel: "演算法",
         digitsLabel: "位數",
@@ -358,7 +402,7 @@ extension TOTPAuthenticatorStrings {
         emptyTitle: "仲未有驗證碼",
         emptyHint: "貼上設定連結或者輸入密鑰嚟新增。",
         deleteConfirmTitle: "刪除呢個驗證碼？",
-        deleteConfirmMessage: "呢個服務會喺 Tina 移除，鑰匙圈入面嘅密鑰亦會刪除。",
+        deleteConfirmMessage: "呢個服務會喺 Tina 移除，已儲存嘅密鑰亦會一併刪除。",
         errorTitle: "新增唔到驗證碼",
         errorNotOTPAuth: "呢個唔係 otpauth 設定連結。",
         errorUnsupportedType: "只支援以時間為基礎嘅 TOTP 驗證碼。",
@@ -369,10 +413,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "請用 SHA1、SHA256 或者 SHA512。",
         errorInvalidLabel: "請填寫帳號名稱。",
         errorMalformed: "設定連結有歧義或者格式錯誤。",
-        errorStorage: "密鑰寫唔入鑰匙圈。",
+        errorStorage: "密鑰儲存唔到去本機。",
         errorInvalidName: "請填寫名稱或者服務商。",
-        noSecret: "鑰匙圈項目唔見咗。請刪除之後重新加入。",
-        localOnlyNote: "密鑰只保存在呢部 Mac 嘅鑰匙圈，唔會同步到 iCloud，亦唔在設定備份入面。"
+        noSecret: "已儲存嘅密鑰唔見咗。請刪除之後重新加入。",
+        localOnlyNote: "密鑰保存在本機私有檔案，唔會同步到 iCloud；支援匯出同匯入未加密 JSON 備份。",
+        exportBackup: "匯出備份",
+        importBackup: "匯入備份",
+        exportSuccessFormat: "已匯出 %d 個驗證碼。",
+        exportFailed: "儲存唔到備份檔案。",
+        importSuccessFormat: "已匯入 %d 個驗證碼。",
+        importWithSkippedFormat: "已匯入 %d 個驗證碼（略過 %d 個重複項目）。",
+        importAllSkippedFormat: "%d 個驗證碼已經存在。",
+        importInvalidFile: "呢個檔案唔係有效嘅驗證碼備份。",
+        importNoAccounts: "呢個檔案入面搵唔到有效嘅驗證碼。",
+        importFailed: "讀唔到備份檔案。"
     )
 
     static let ja = TOTPAuthenticatorStrings(
@@ -435,10 +489,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "SHA1、SHA256、SHA512 のいずれかを使用してください。",
         errorInvalidLabel: "アカウント名を入力してください。",
         errorMalformed: "設定リンクが曖昧か壊れています。",
-        errorStorage: "シークレットをキーチェーンに保存できませんでした。",
+        errorStorage: "シークレットをローカルに保存できませんでした。",
         errorInvalidName: "名前または発行元を入力してください。",
-        noSecret: "キーチェーン内のシークレットが見つかりません。この行を削除して追加し直してください。",
-        localOnlyNote: "シークレットはこの Mac のキーチェーンだけに保存され、iCloud と同期されず、設定バックアップにも含まれません。"
+        noSecret: "保存されたシークレットが見つかりません。この行を削除して追加し直してください。",
+        localOnlyNote: "シークレットはこの Mac のローカル専用ファイルに保存され、iCloud と同期されません。エクスポートでは暗号化されていない JSON バックアップを作成します。",
+        exportBackup: "エクスポート",
+        importBackup: "インポート",
+        exportSuccessFormat: "%d 件の確認コードをエクスポートしました。",
+        exportFailed: "バックアップファイルを保存できませんでした。",
+        importSuccessFormat: "%d 件の確認コードをインポートしました。",
+        importWithSkippedFormat: "%d 件の確認コードをインポートしました（重複 %d 件をスキップ）。",
+        importAllSkippedFormat: "%d 件の確認コードはすべて登録済みです。",
+        importInvalidFile: "有効な確認コードのバックアップファイルではありません。",
+        importNoAccounts: "ファイル内に有効な確認コードが見つかりませんでした。",
+        importFailed: "バックアップファイルを読み込めませんでした。"
     )
 
     static let ko = TOTPAuthenticatorStrings(
@@ -501,10 +565,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "SHA1, SHA256, SHA512 중 하나를 사용하세요.",
         errorInvalidLabel: "계정 이름을 입력하세요.",
         errorMalformed: "설정 링크가 모호하거나 잘못되었습니다.",
-        errorStorage: "비밀 키를 키체인에 저장하지 못했습니다.",
+        errorStorage: "비밀 키를 로컬에 저장하지 못했습니다.",
         errorInvalidName: "이름이나 발급자를 입력하세요.",
-        noSecret: "키체인 항목이 없습니다. 이 행을 삭제하고 다시 추가하세요.",
-        localOnlyNote: "비밀 키는 이 Mac의 키체인에만 저장되며 iCloud와 동기화되지 않고 설정 백업에도 포함되지 않습니다."
+        noSecret: "저장된 비밀 키를 찾을 수 없습니다. 이 행을 삭제하고 다시 추가하세요.",
+        localOnlyNote: "비밀 키는 이 Mac의 로컬 전용 파일에 저장되며 iCloud와 동기화되지 않습니다. 내보내기는 암호화되지 않은 JSON 백업을 생성합니다.",
+        exportBackup: "내보내기",
+        importBackup: "가져오기",
+        exportSuccessFormat: "인증 코드 %d개를 내보냈습니다.",
+        exportFailed: "백업 파일을 저장할 수 없습니다.",
+        importSuccessFormat: "인증 코드 %d개를 가져왔습니다.",
+        importWithSkippedFormat: "인증 코드 %d개를 가져왔습니다(중복 %d개 건너뜀).",
+        importAllSkippedFormat: "인증 코드 %d개가 이미 모두 존재합니다.",
+        importInvalidFile: "올바른 인증 코드 백업 파일이 아닙니다.",
+        importNoAccounts: "파일에서 유효한 인증 코드를 찾지 못했습니다.",
+        importFailed: "백업 파일을 읽을 수 없습니다."
     )
 
     static let de = TOTPAuthenticatorStrings(
@@ -567,10 +641,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Verwende SHA1, SHA256 oder SHA512.",
         errorInvalidLabel: "Bitte einen Kontonamen eingeben.",
         errorMalformed: "Der Einrichtungslink ist mehrdeutig oder fehlerhaft.",
-        errorStorage: "Der Schlüssel konnte nicht im Schlüsselbund gespeichert werden.",
+        errorStorage: "Der Schlüssel konnte lokal nicht gespeichert werden.",
         errorInvalidName: "Bitte einen Namen oder Anbieter eingeben.",
-        noSecret: "Der Schlüsselbund-Eintrag fehlt. Diese Zeile löschen und das Konto erneut hinzufügen.",
-        localOnlyNote: "Die Schlüssel bleiben im Schlüsselbund dieses Macs. Sie werden nicht mit iCloud synchronisiert und sind nicht in Einstellungs-Backups enthalten."
+        noSecret: "Der gespeicherte Schlüssel fehlt. Diese Zeile löschen und das Konto erneut hinzufügen.",
+        localOnlyNote: "Die Schlüssel werden lokal im privaten App-Speicher abgelegt und nicht mit iCloud synchronisiert. Der Export erzeugt ein unverschlüsseltes JSON-Backup.",
+        exportBackup: "Exportieren",
+        importBackup: "Importieren",
+        exportSuccessFormat: "%d Bestätigungscodes exportiert.",
+        exportFailed: "Die Backup-Datei konnte nicht gespeichert werden.",
+        importSuccessFormat: "%d Bestätigungscodes importiert.",
+        importWithSkippedFormat: "%d Bestätigungscodes importiert (%d Duplikate übersprungen).",
+        importAllSkippedFormat: "Alle %d Bestätigungscodes sind bereits vorhanden.",
+        importInvalidFile: "Diese Datei ist kein gültiges Backup für Bestätigungscodes.",
+        importNoAccounts: "In dieser Datei wurden keine gültigen Bestätigungscodes gefunden.",
+        importFailed: "Die Backup-Datei konnte nicht gelesen werden."
     )
 
     static let fr = TOTPAuthenticatorStrings(
@@ -633,10 +717,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Utilisez SHA1, SHA256 ou SHA512.",
         errorInvalidLabel: "Saisissez un nom de compte.",
         errorMalformed: "Le lien de configuration est ambigu ou incorrect.",
-        errorStorage: "La clé n’a pas pu être enregistrée dans le trousseau.",
+        errorStorage: "La clé n’a pas pu être enregistrée localement.",
         errorInvalidName: "Saisissez un nom ou un fournisseur.",
-        noSecret: "L’élément du trousseau est absent. Supprimez cette ligne et ajoutez de nouveau le compte.",
-        localOnlyNote: "Les clés restent dans le trousseau de ce Mac. Elles ne sont pas synchronisées avec iCloud et ne figurent pas dans les sauvegardes de réglages."
+        noSecret: "La clé enregistrée est absente. Supprimez cette ligne et ajoutez de nouveau le compte.",
+        localOnlyNote: "Les clés sont enregistrées localement dans le stockage privé de Tina et ne sont pas synchronisées avec iCloud. L’export crée une sauvegarde JSON non chiffrée.",
+        exportBackup: "Exporter",
+        importBackup: "Importer",
+        exportSuccessFormat: "%d codes de vérification exportés.",
+        exportFailed: "Impossible d’enregistrer le fichier de sauvegarde.",
+        importSuccessFormat: "%d codes de vérification importés.",
+        importWithSkippedFormat: "%d codes de vérification importés (%d doublons ignorés).",
+        importAllSkippedFormat: "Les %d codes de vérification existent déjà.",
+        importInvalidFile: "Ce fichier n’est pas une sauvegarde de codes valide.",
+        importNoAccounts: "Aucun code de vérification valide trouvé dans ce fichier.",
+        importFailed: "Impossible de lire le fichier de sauvegarde."
     )
 
     static let it = TOTPAuthenticatorStrings(
@@ -699,10 +793,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Usa SHA1, SHA256 o SHA512.",
         errorInvalidLabel: "Inserisci il nome dell’account.",
         errorMalformed: "Il link di configurazione è ambiguo o non valido.",
-        errorStorage: "Non è stato possibile salvare la chiave nel portachiavi.",
+        errorStorage: "Non è stato possibile salvare la chiave localmente.",
         errorInvalidName: "Inserisci un nome o un fornitore.",
-        noSecret: "L’elemento del portachiavi è assente. Elimina questa riga e aggiungi di nuovo l’account.",
-        localOnlyNote: "Le chiavi restano nel portachiavi di questo Mac. Non vengono sincronizzate con iCloud e non sono incluse nei backup delle preferenze."
+        noSecret: "La chiave salvata è assente. Elimina questa riga e aggiungi di nuovo l’account.",
+        localOnlyNote: "Le chiavi sono salvate localmente nello spazio privato dell’app e non vengono sincronizzate con iCloud. L’esportazione crea un backup JSON non cifrato.",
+        exportBackup: "Esporta",
+        importBackup: "Importa",
+        exportSuccessFormat: "%d codici di verifica esportati.",
+        exportFailed: "Impossibile salvare il file di backup.",
+        importSuccessFormat: "%d codici di verifica importati.",
+        importWithSkippedFormat: "%d codici di verifica importati (%d duplicati ignorati).",
+        importAllSkippedFormat: "Tutti i %d codici di verifica esistono già.",
+        importInvalidFile: "Questo file non è un backup di codici valido.",
+        importNoAccounts: "Nessun codice di verifica valido trovato in questo file.",
+        importFailed: "Impossibile leggere il file di backup."
     )
 
     static let es = TOTPAuthenticatorStrings(
@@ -765,10 +869,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Usa SHA1, SHA256 o SHA512.",
         errorInvalidLabel: "Escribe un nombre de cuenta.",
         errorMalformed: "El enlace de configuración es ambiguo o incorrecto.",
-        errorStorage: "No se pudo guardar la clave en el llavero.",
+        errorStorage: "No se pudo guardar la clave localmente.",
         errorInvalidName: "Escribe un nombre o un proveedor.",
-        noSecret: "Falta el elemento del llavero. Elimina esta fila y vuelve a añadir la cuenta.",
-        localOnlyNote: "Las claves se quedan en el llavero de este Mac. No se sincronizan con iCloud ni se incluyen en las copias de los ajustes."
+        noSecret: "Falta la clave guardada. Elimina esta fila y vuelve a añadir la cuenta.",
+        localOnlyNote: "Las claves se guardan localmente en el almacenamiento privado de Tina y no se sincronizan con iCloud. Exportar genera una copia JSON sin cifrar.",
+        exportBackup: "Exportar",
+        importBackup: "Importar",
+        exportSuccessFormat: "Se exportaron %d códigos de verificación.",
+        exportFailed: "No se pudo guardar el archivo de copia.",
+        importSuccessFormat: "Se importaron %d códigos de verificación.",
+        importWithSkippedFormat: "Se importaron %d códigos de verificación (%d duplicados omitidos).",
+        importAllSkippedFormat: "Los %d códigos de verificación ya existen.",
+        importInvalidFile: "Ese archivo no es una copia de códigos válida.",
+        importNoAccounts: "No se encontraron códigos de verificación válidos en ese archivo.",
+        importFailed: "No se pudo leer el archivo de copia."
     )
 
     static let ptBR = TOTPAuthenticatorStrings(
@@ -831,10 +945,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Use SHA1, SHA256 ou SHA512.",
         errorInvalidLabel: "Digite um nome de conta.",
         errorMalformed: "O link de configuração está ambíguo ou incorreto.",
-        errorStorage: "Não foi possível salvar a chave no chaveiro.",
+        errorStorage: "Não foi possível salvar a chave localmente.",
         errorInvalidName: "Digite um nome ou um provedor.",
-        noSecret: "O item do chaveiro está ausente. Exclua esta linha e adicione a conta de novo.",
-        localOnlyNote: "As chaves ficam no chaveiro deste Mac. Não são sincronizadas com o iCloud e não entram nos backups dos ajustes."
+        noSecret: "A chave salva está ausente. Exclua esta linha e adicione a conta de novo.",
+        localOnlyNote: "As chaves ficam salvas localmente no armazenamento privado do Tina e não são sincronizadas com o iCloud. Exportar gera um backup JSON sem criptografia.",
+        exportBackup: "Exportar",
+        importBackup: "Importar",
+        exportSuccessFormat: "%d códigos de verificação exportados.",
+        exportFailed: "Não foi possível salvar o arquivo de backup.",
+        importSuccessFormat: "%d códigos de verificação importados.",
+        importWithSkippedFormat: "%d códigos de verificação importados (%d duplicados ignorados).",
+        importAllSkippedFormat: "Todos os %d códigos de verificação já existem.",
+        importInvalidFile: "Esse arquivo não é um backup de códigos válido.",
+        importNoAccounts: "Nenhum código de verificação válido foi encontrado nesse arquivo.",
+        importFailed: "Não foi possível ler o arquivo de backup."
     )
 
     static let ru = TOTPAuthenticatorStrings(
@@ -897,10 +1021,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Используйте SHA1, SHA256 или SHA512.",
         errorInvalidLabel: "Укажите название аккаунта.",
         errorMalformed: "Ссылка настройки неоднозначна или повреждена.",
-        errorStorage: "Не удалось сохранить ключ в связке ключей.",
+        errorStorage: "Не удалось сохранить ключ локально.",
         errorInvalidName: "Укажите название или сервис.",
-        noSecret: "Элемент связки ключей отсутствует. Удалите эту строку и добавьте аккаунт заново.",
-        localOnlyNote: "Ключи остаются в связке ключей этого Mac. Они не синхронизируются с iCloud и не входят в резервные копии настроек."
+        noSecret: "Сохранённый ключ отсутствует. Удалите эту строку и добавьте аккаунт заново.",
+        localOnlyNote: "Ключи хранятся локально в закрытом хранилище Tina и не синхронизируются с iCloud. Экспорт создаёт незашифрованную резервную копию JSON.",
+        exportBackup: "Экспорт",
+        importBackup: "Импорт",
+        exportSuccessFormat: "Экспортировано кодов подтверждения: %d.",
+        exportFailed: "Не удалось сохранить файл резервной копии.",
+        importSuccessFormat: "Импортировано кодов подтверждения: %d.",
+        importWithSkippedFormat: "Импортировано кодов: %d (пропущено дубликатов: %d).",
+        importAllSkippedFormat: "Все %d кодов подтверждения уже существуют.",
+        importInvalidFile: "Этот файл не является допустимой резервной копией кодов.",
+        importNoAccounts: "В этом файле не найдено допустимых кодов подтверждения.",
+        importFailed: "Не удалось прочитать файл резервной копии."
     )
 
     static let uk = TOTPAuthenticatorStrings(
@@ -963,10 +1097,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Використовуйте SHA1, SHA256 або SHA512.",
         errorInvalidLabel: "Укажіть назву облікового запису.",
         errorMalformed: "Посилання налаштування неоднозначне або пошкоджене.",
-        errorStorage: "Не вдалося зберегти ключ у зв’язці ключів.",
+        errorStorage: "Не вдалося зберегти ключ локально.",
         errorInvalidName: "Укажіть назву або сервіс.",
-        noSecret: "Елемент зв’язки ключів відсутній. Видаліть цей рядок і додайте запис заново.",
-        localOnlyNote: "Ключі залишаються у зв’язці ключів цього Mac. Вони не синхронізуються з iCloud і не входять до резервних копій налаштувань."
+        noSecret: "Збережений ключ відсутній. Видаліть цей рядок і додайте запис заново.",
+        localOnlyNote: "Ключі зберігаються локально у приватному сховищі Tina і не синхронізуються з iCloud. Експорт створює незашифровану резервну копію JSON.",
+        exportBackup: "Експорт",
+        importBackup: "Імпорт",
+        exportSuccessFormat: "Експортовано кодів підтвердження: %d.",
+        exportFailed: "Не вдалося зберегти файл резервної копії.",
+        importSuccessFormat: "Імпортовано кодів підтвердження: %d.",
+        importWithSkippedFormat: "Імпортовано кодів: %d (пропущено дублікатів: %d).",
+        importAllSkippedFormat: "Усі %d кодів підтвердження вже існують.",
+        importInvalidFile: "Цей файл не є дійсною резервною копією кодів.",
+        importNoAccounts: "У цьому файлі не знайдено дійсних кодів підтвердження.",
+        importFailed: "Не вдалося прочитати файл резервної копії."
     )
 
     static let tr = TOTPAuthenticatorStrings(
@@ -1029,10 +1173,20 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "SHA1, SHA256 veya SHA512 kullanın.",
         errorInvalidLabel: "Hesap adı girin.",
         errorMalformed: "Kurulum bağlantısı belirsiz veya bozuk.",
-        errorStorage: "Anahtar anahtar zincirine kaydedilemedi.",
+        errorStorage: "Anahtar yerel olarak kaydedilemedi.",
         errorInvalidName: "Bir ad veya sağlayıcı girin.",
-        noSecret: "Anahtar zinciri öğesi eksik. Bu satırı silip hesabı yeniden ekleyin.",
-        localOnlyNote: "Anahtarlar bu Mac’in anahtar zincirinde kalır. iCloud ile eşitlenmez ve ayar yedeklerine dahil edilmez."
+        noSecret: "Kayıtlı anahtar eksik. Bu satırı silip hesabı yeniden ekleyin.",
+        localOnlyNote: "Anahtarlar bu Mac’te özel uygulama depolamasında yerel olarak saklanır ve iCloud ile eşitlenmez. Dışa aktarma şifresiz bir JSON yedeği oluşturur.",
+        exportBackup: "Dışa aktar",
+        importBackup: "İçe aktar",
+        exportSuccessFormat: "%d doğrulama kodu dışa aktarıldı.",
+        exportFailed: "Yedek dosyası kaydedilemedi.",
+        importSuccessFormat: "%d doğrulama kodu içe aktarıldı.",
+        importWithSkippedFormat: "%d doğrulama kodu içe aktarıldı (%d yineleme atlandı).",
+        importAllSkippedFormat: "%d doğrulama kodunun tümü zaten mevcut.",
+        importInvalidFile: "Bu dosya geçerli bir doğrulama kodu yedeği değil.",
+        importNoAccounts: "Bu dosyada geçerli doğrulama kodu bulunamadı.",
+        importFailed: "Yedek dosyası okunamadı."
     )
 
     static let sk = TOTPAuthenticatorStrings(
@@ -1095,9 +1249,19 @@ extension TOTPAuthenticatorStrings {
         errorInvalidAlgorithm: "Použite SHA1, SHA256 alebo SHA512.",
         errorInvalidLabel: "Zadajte názov účtu.",
         errorMalformed: "Odkaz na nastavenie je nejednoznačný alebo poškodený.",
-        errorStorage: "Kľúč sa nepodarilo uložiť do zväzku kľúčov.",
+        errorStorage: "Kľúč sa nepodarilo lokálne uložiť.",
         errorInvalidName: "Zadajte názov alebo poskytovateľa.",
-        noSecret: "Položka zväzku kľúčov chýba. Odstráňte tento riadok a znova pridajte účet.",
-        localOnlyNote: "Kľúče zostávajú vo zväzku kľúčov tohto Macu. Nesynchronizujú sa s iCloud a nie sú v zálohách nastavení."
+        noSecret: "Uložený kľúč chýba. Odstráňte tento riadok a znova pridajte účet.",
+        localOnlyNote: "Kľúče sú uložené lokálne v súkromnom úložisku Tina a nesynchronizujú sa s iCloud. Export vytvorí nešifrovanú zálohu JSON.",
+        exportBackup: "Exportovať",
+        importBackup: "Importovať",
+        exportSuccessFormat: "Exportovaných overovacích kódov: %d.",
+        exportFailed: "Záložný súbor sa nepodarilo uložiť.",
+        importSuccessFormat: "Importovaných overovacích kódov: %d.",
+        importWithSkippedFormat: "Importovaných kódov: %d (preskočených duplicít: %d).",
+        importAllSkippedFormat: "Všetkých %d overovacích kódov už existuje.",
+        importInvalidFile: "Tento súbor nie je platnou zálohou overovacích kódov.",
+        importNoAccounts: "V tomto súbore sa nenašli žiadne platné overovacie kódy.",
+        importFailed: "Záložný súbor sa nepodarilo prečítať."
     )
 }

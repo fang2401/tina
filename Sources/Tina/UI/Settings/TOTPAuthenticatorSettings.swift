@@ -17,6 +17,7 @@ struct TOTPAuthenticatorSettings: View {
     @State private var showsAddSheet = false
     @State private var pendingRename: TOTPAccount?
     @State private var pendingDelete: TOTPAccount?
+    @State private var backupStatus: (message: String, isError: Bool)?
 
     private var strings: TOTPAuthenticatorStrings { FeatureStrings.totpAuthenticator(l10n.language) }
     private var hasConfiguredShortcuts: Bool {
@@ -29,6 +30,10 @@ struct TOTPAuthenticatorSettings: View {
             Divider()
             if hasConfiguredShortcuts && !permissions.accessibility {
                 accessibilityBanner
+                Divider()
+            }
+            if let backupStatus {
+                backupStatusBanner(backupStatus.message, isError: backupStatus.isError)
                 Divider()
             }
             content
@@ -74,15 +79,56 @@ struct TOTPAuthenticatorSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
-            Button {
-                showsAddSheet = true
-            } label: {
-                Label(strings.addAccount, systemImage: "plus")
+            HStack(spacing: 8) {
+                Button {
+                    importBackup()
+                } label: {
+                    Label(strings.importBackup, systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    exportBackup()
+                } label: {
+                    Label(strings.exportBackup, systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.bordered)
+                .disabled(service.accounts.isEmpty)
+
+                Button {
+                    showsAddSheet = true
+                } label: {
+                    Label(strings.addAccount, systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.borderedProminent)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
+    }
+
+    private func backupStatusBanner(_ message: String, isError: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(isError ? .orange : .green)
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(isError ? .orange : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button {
+                backupStatus = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background((isError ? Color.orange : Color.green).opacity(0.08))
     }
 
     private var accessibilityBanner: some View {
@@ -118,9 +164,13 @@ struct TOTPAuthenticatorSettings: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button(strings.addAccount) { showsAddSheet = true }
-                    .buttonStyle(.bordered)
-                    .padding(.top, 4)
+                HStack(spacing: 8) {
+                    Button(strings.addAccount) { showsAddSheet = true }
+                        .buttonStyle(.bordered)
+                    Button(strings.importBackup) { importBackup() }
+                        .buttonStyle(.bordered)
+                }
+                .padding(.top, 4)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -157,6 +207,64 @@ struct TOTPAuthenticatorSettings: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
+    }
+
+    private func exportBackup() {
+        guard let data = service.exportBackupData(),
+              let document = try? JSONDecoder().decode(TOTPBackupDocument.self, from: data),
+              !document.accounts.isEmpty
+        else {
+            backupStatus = (strings.exportFailed, true)
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Tina Verification Codes.json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try data.write(to: url, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            backupStatus = (String(format: strings.exportSuccessFormat, document.accounts.count), false)
+        } catch {
+            backupStatus = (strings.exportFailed, true)
+        }
+    }
+
+    private func importBackup() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json, .plainText]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url) else {
+            backupStatus = (strings.importFailed, true)
+            return
+        }
+        let result = service.importBackup(from: data) { shortcut in
+            hotkeyService.conflictMessage(for: shortcut, excluding: nil) == nil
+        }
+        switch result {
+        case .success(let summary):
+            hotkeyService.syncWithPreferences()
+            hotkeyService.refreshSuggestedShortcut()
+            if summary.imported > 0 && summary.skipped > 0 {
+                backupStatus = (String(format: strings.importWithSkippedFormat,
+                                       summary.imported, summary.skipped), false)
+            } else if summary.imported > 0 {
+                backupStatus = (String(format: strings.importSuccessFormat, summary.imported), false)
+            } else if summary.skipped > 0 {
+                backupStatus = (String(format: strings.importAllSkippedFormat, summary.skipped), false)
+            } else {
+                backupStatus = (strings.importFailed, true)
+            }
+        case .failure(.noAccounts):
+            backupStatus = (strings.importNoAccounts, true)
+        case .failure(.invalidFile), .failure(.unsupportedVersion):
+            backupStatus = (strings.importInvalidFile, true)
+        }
     }
 }
 

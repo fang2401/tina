@@ -14,12 +14,18 @@ import ImageIO
 enum TOTPAuthenticatorTests {
     private final class MemoryStore: TOTPSecretStore {
         var values: [UUID: Data] = [:]
+        var readCount = 0
+        var writeCount = 0
         var failSaves = false
         var failDeletes = false
 
-        func secret(for id: UUID) -> Data? { values[id] }
+        func secret(for id: UUID) -> Data? {
+            readCount += 1
+            return values[id]
+        }
 
         func save(_ secret: Data, for id: UUID) -> Bool {
+            writeCount += 1
             guard !failSaves else { return false }
             values[id] = secret
             return true
@@ -44,6 +50,8 @@ enum TOTPAuthenticatorTests {
         timing(suite)
         parsing(suite)
         service(suite)
+        fileSecretStoreAndMigration(suite)
+        backupAndImport(suite)
         shortcuts(suite)
         imageQR(suite)
         display(suite)
@@ -430,6 +438,186 @@ enum TOTPAuthenticatorTests {
                      "a malformed account is dropped on load")
     }
 
+    // MARK: - Local file secret store & Keychain migration
+
+    private static func fileSecretStoreAndMigration(_ suite: TestSuite) {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tina-totp-store-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fileURL = folder.appendingPathComponent(TOTPFileSecretStore.fileName)
+
+        let id1 = UUID()
+        let id2 = UUID()
+        let secret1 = bytes("12345678901234567890")
+        let secret2 = bytes("second-secret-value")
+
+        let fileStore = TOTPFileSecretStore(fileURL: fileURL, containerURL: folder)
+        suite.expect(fileStore.secret(for: id1) == nil,
+                     "a fresh file store returns nil without creating a file")
+        suite.expect(!FileManager.default.fileExists(atPath: fileURL.path),
+                     "reading an empty store does not create a file on disk")
+
+        suite.expect(fileStore.save(secret1, for: id1),
+                     "saving a secret to the file store succeeds")
+        suite.expect(fileStore.secret(for: id1) == secret1,
+                     "the saved secret is immediately readable")
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+           let mode = attrs[.posixPermissions] as? NSNumber {
+            suite.expect((mode.uint16Value & 0o777) == 0o600,
+                         "the secrets file is created with owner-only 0600 permissions")
+        } else {
+            suite.expect(false, "the secrets file should exist on disk after save")
+        }
+
+        // Reloading from disk reads the persisted secret.
+        let reloadedFileStore = TOTPFileSecretStore(fileURL: fileURL, containerURL: folder)
+        suite.expect(reloadedFileStore.secret(for: id1) == secret1,
+                     "secrets survive reloading from the local file store")
+
+        // Migration from legacy Keychain store happens once and never reads legacy again.
+        let legacy = MemoryStore()
+        legacy.values[id2] = secret2
+        let migrating = TOTPMigratingSecretStore(primary: reloadedFileStore, legacy: legacy)
+        suite.expect(migrating.secret(for: id2) == secret2,
+                     "a legacy secret is read via fallback on first access")
+        suite.expect(legacy.readCount == 1,
+                     "the legacy store was read once for the unmigrated account")
+
+        // Simulate app restart/upgrade with a fresh primary and migrating store.
+        let afterUpgradePrimary = TOTPFileSecretStore(fileURL: fileURL, containerURL: folder)
+        let afterUpgrade = TOTPMigratingSecretStore(primary: afterUpgradePrimary, legacy: legacy)
+        suite.expect(afterUpgrade.secret(for: id2) == secret2,
+                     "after restart the migrated secret is read from the local file store")
+        suite.expect(legacy.readCount == 1,
+                     "after migration, restarting never touches the legacy Keychain store again")
+
+        // Newly saved secrets go only to primary, never to legacy.
+        let id3 = UUID()
+        let secret3 = bytes("brand-new-secret-key")
+        suite.expect(afterUpgrade.save(secret3, for: id3),
+                     "saving a new secret through the migrating store succeeds")
+        suite.expect(legacy.writeCount == 0 && legacy.values[id3] == nil,
+                     "new secrets are written only to local storage, never to Keychain")
+
+        // Deleting removes from both primary and legacy.
+        suite.expect(afterUpgrade.delete(id2),
+                     "deleting a migrated secret succeeds")
+        suite.expect(afterUpgradePrimary.secret(for: id2) == nil && legacy.values[id2] == nil,
+                     "deleting removes the secret from both local storage and legacy Keychain")
+    }
+
+    // MARK: - Unencrypted backup & import
+
+    private static func backupAndImport(_ suite: TestSuite) {
+        let domainA = "com.tina.tests.totp.backup.a.\(UUID().uuidString)"
+        let domainB = "com.tina.tests.totp.backup.b.\(UUID().uuidString)"
+        guard let defaultsA = UserDefaults(suiteName: domainA),
+              let defaultsB = UserDefaults(suiteName: domainB)
+        else {
+            suite.expect(false, "isolated backup domains could not be opened")
+            return
+        }
+        defer {
+            defaultsA.removePersistentDomain(forName: domainA)
+            defaultsB.removePersistentDomain(forName: domainB)
+        }
+
+        let storeA = MemoryStore()
+        let serviceA = TOTPAuthenticatorService(defaults: defaultsA, store: storeA)
+        serviceA.load()
+
+        let cmdShift1 = GlobalShortcut(keyCode: Int64(kVK_ANSI_1), modifiers: [.shift, .command])
+        let secret1 = TOTPSupport.base32Encode(bytes("12345678901234567890"))
+        let secret2 = TOTPSupport.base32Encode(bytes("12345678901234567890123456789012"))
+
+        _ = serviceA.add(name: "GitHub - alice", issuer: "GitHub", secretText: secret1,
+                         algorithm: .sha1, digits: 6, period: 30, shortcut: cmdShift1)
+        _ = serviceA.add(name: "Work", issuer: "Acme", secretText: secret2,
+                         algorithm: .sha256, digits: 8, period: 60)
+
+        guard let exported = serviceA.exportBackupData(),
+              let exportedText = String(data: exported, encoding: .utf8)
+        else {
+            suite.expect(false, "exportBackupData produces UTF-8 JSON")
+            return
+        }
+        suite.expect(exportedText.contains(secret1) && exportedText.contains("GitHub - alice"),
+                     "the exported backup is unencrypted plaintext JSON containing the Base32 secret")
+
+        // Import into a fresh service restores both accounts, codes, and shortcuts.
+        let storeB = MemoryStore()
+        let serviceB = TOTPAuthenticatorService(defaults: defaultsB, store: storeB)
+        serviceB.load()
+
+        switch serviceB.importBackup(from: exported) {
+        case .success(let summary):
+            suite.expect(summary == TOTPBackupImportSummary(imported: 2, skipped: 0, failed: 0),
+                         "importing into a fresh service restores all accounts")
+        case .failure(let error):
+            suite.expect(false, "importing valid backup failed with \(error)")
+        }
+
+        suite.expect(serviceB.accounts.count == 2, "both imported accounts are listed")
+        if serviceB.accounts.count == 2 {
+            suite.expect(serviceB.code(for: serviceB.accounts[0], at: date(59)) == "287082",
+                         "first restored account produces the exact RFC 6238 code")
+            suite.expect(serviceB.accounts[0].globalShortcut == cmdShift1,
+                         "restored account keeps its valid shortcut")
+            suite.expect(serviceB.accounts[1].algorithm == .sha256
+                            && serviceB.accounts[1].digits == 8
+                            && serviceB.accounts[1].period == 60,
+                         "second restored account keeps custom algorithm, digits and period")
+        }
+
+        // Re-importing the same backup skips duplicates instead of doubling rows.
+        switch serviceB.importBackup(from: exported) {
+        case .success(let summary):
+            suite.expect(summary == TOTPBackupImportSummary(imported: 0, skipped: 2, failed: 0),
+                         "re-importing the same backup skips existing duplicates")
+        case .failure(let error):
+            suite.expect(false, "re-importing backup should succeed with skipped count, got \(error)")
+        }
+        suite.expect(serviceB.accounts.count == 2, "duplicate import does not add extra rows")
+
+        // Importing with a blocked shortcut still imports the account without the shortcut.
+        let domainC = "com.tina.tests.totp.backup.c.\(UUID().uuidString)"
+        if let defaultsC = UserDefaults(suiteName: domainC) {
+            defer { defaultsC.removePersistentDomain(forName: domainC) }
+            let serviceC = TOTPAuthenticatorService(defaults: defaultsC, store: MemoryStore())
+            serviceC.load()
+            _ = serviceC.importBackup(from: exported, isShortcutAvailable: { $0 != cmdShift1 })
+            suite.expect(serviceC.accounts.count == 2 && serviceC.accounts.first?.shortcut == nil,
+                         "conflicting shortcuts are dropped during import without dropping the account")
+        }
+
+        // Importing a plaintext otpauth:// URI list works too.
+        let uriList = """
+            # Unencrypted TOTP URI export
+            otpauth://totp/Example:bob%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example
+
+            otpauth://totp/GitHub:alice%40example.com?secret=\(secret1)&issuer=GitHub
+            """
+        switch serviceB.importBackup(from: Data(uriList.utf8)) {
+        case .success(let summary):
+            suite.expect(summary == TOTPBackupImportSummary(imported: 1, skipped: 1, failed: 0),
+                         "plaintext otpauth URI list imports new entries and skips duplicates")
+        case .failure(let error):
+            suite.expect(false, "plaintext otpauth URI list should import, got \(error)")
+        }
+
+        // Error cases.
+        suite.expect(TOTPSupport.parseBackup(Data()) == .failure(.invalidFile),
+                     "empty data is refused as invalidFile")
+        suite.expect(TOTPSupport.parseBackup(Data("not a backup".utf8)) == .failure(.invalidFile),
+                     "unrecognized text is refused as invalidFile")
+        let futureVersion = Data("{\"version\":99,\"accounts\":[]}".utf8)
+        suite.expect(TOTPSupport.parseBackup(futureVersion) == .failure(.unsupportedVersion),
+                     "an unknown future backup version is refused")
+        let emptyAccounts = Data("{\"version\":1,\"accounts\":[]}".utf8)
+        suite.expect(TOTPSupport.parseBackup(emptyAccounts) == .failure(.noAccounts),
+                     "a backup with no valid accounts reports noAccounts")
+    }
+
     // MARK: - Shortcuts
 
     private static func shortcuts(_ suite: TestSuite) {
@@ -627,11 +815,20 @@ enum TOTPAuthenticatorTests {
             let s = FeatureStrings.totpAuthenticator(language)
             let values = [s.scanImage, s.scanImageNoCode, s.scanImageUnreadable,
                           s.pasteShortcutLabel, s.shortcutRecommendedFormat,
-                          s.shortcutRecommendHint, s.pasted, s.accessibilityPasteNote]
+                          s.shortcutRecommendHint, s.pasted, s.accessibilityPasteNote,
+                          s.exportBackup, s.importBackup, s.exportSuccessFormat,
+                          s.exportFailed, s.importSuccessFormat, s.importWithSkippedFormat,
+                          s.importAllSkippedFormat, s.importInvalidFile, s.importNoAccounts,
+                          s.importFailed]
             suite.expect(values.allSatisfy { !$0.isEmpty && !$0.contains("\u{2014}") },
                          "new verification-code strings are localized without em-dash in \(language.rawValue)")
             suite.expect(s.shortcutRecommendedFormat.contains("%@"),
                          "recommended shortcut format carries %@ in \(language.rawValue)")
+            suite.expect(s.exportSuccessFormat.contains("%d")
+                            && s.importSuccessFormat.contains("%d")
+                            && s.importAllSkippedFormat.contains("%d")
+                            && s.importWithSkippedFormat.components(separatedBy: "%d").count == 3,
+                         "backup status format strings carry expected %d placeholders in \(language.rawValue)")
         }
     }
 

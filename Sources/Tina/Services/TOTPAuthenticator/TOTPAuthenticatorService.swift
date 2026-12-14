@@ -31,7 +31,7 @@ final class TOTPAuthenticatorService: ObservableObject {
     private var hasLoaded = false
 
     init(defaults: UserDefaults = .standard,
-         store: TOTPSecretStore = TOTPKeychainStore()) {
+         store: TOTPSecretStore = TOTPMigratingSecretStore()) {
         self.defaults = defaults
         self.store = store
     }
@@ -251,5 +251,93 @@ final class TOTPAuthenticatorService: ObservableObject {
         pasteboard.setData(Data(), forType: Self.concealedPasteboardType)
         pasteboard.declareTinaSource()
         return code
+    }
+
+    // MARK: - Unencrypted backup
+
+    private struct DeduplicationKey: Hashable {
+        let secret: Data
+        let algorithm: TOTPAlgorithm
+        let digits: Int
+        let period: Int
+    }
+
+    /// Exports all accounts with readable secrets to an unencrypted JSON backup.
+    func exportBackupData() -> Data? {
+        load()
+        let entries: [TOTPBackupEntry] = accounts.compactMap { account in
+            guard let secret = secret(for: account.id) else { return nil }
+            return TOTPBackupEntry(
+                name: account.name,
+                issuer: account.issuer,
+                secret: TOTPSupport.base32Encode(secret),
+                algorithm: account.algorithm,
+                digits: account.digits,
+                period: account.period,
+                shortcut: account.shortcut
+            )
+        }
+        guard !entries.isEmpty else { return nil }
+        return TOTPSupport.encodeBackup(entries)
+    }
+
+    /// Imports accounts from an unencrypted JSON or `otpauth://` backup file.
+    /// Existing accounts with the same secret and TOTP parameters are skipped.
+    @discardableResult
+    func importBackup(
+        from data: Data,
+        isShortcutAvailable: (GlobalShortcut) -> Bool = { _ in true }
+    ) -> Result<TOTPBackupImportSummary, TOTPBackupImportError> {
+        load()
+        switch TOTPSupport.parseBackup(data) {
+        case .failure(let error):
+            return .failure(error)
+        case .success(let items):
+            var seen = Set<DeduplicationKey>()
+            for existing in accounts {
+                if let existingSecret = secret(for: existing.id) {
+                    seen.insert(DeduplicationKey(
+                        secret: existingSecret,
+                        algorithm: existing.algorithm,
+                        digits: existing.digits,
+                        period: existing.period
+                    ))
+                }
+            }
+            var imported = 0
+            var skipped = 0
+            var failed = 0
+            for item in items {
+                let key = DeduplicationKey(
+                    secret: item.account.secret,
+                    algorithm: item.account.algorithm,
+                    digits: item.account.digits,
+                    period: item.account.period
+                )
+                if !seen.insert(key).inserted {
+                    skipped += 1
+                    continue
+                }
+                let shortcut: GlobalShortcut?
+                if let candidate = item.shortcut,
+                   candidate.isValid,
+                   conflictingAccount(for: candidate, excluding: nil) == nil,
+                   isShortcutAvailable(candidate) {
+                    shortcut = candidate
+                } else {
+                    shortcut = nil
+                }
+                switch add(item.account, shortcut: shortcut) {
+                case .success:
+                    imported += 1
+                case .failure:
+                    seen.remove(key)
+                    failed += 1
+                }
+            }
+            return .success(TOTPBackupImportSummary(imported: imported,
+                                                    skipped: skipped,
+                                                    failed: failed))
+        }
     }
 }
