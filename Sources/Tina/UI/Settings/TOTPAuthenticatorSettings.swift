@@ -239,7 +239,7 @@ struct TOTPAuthenticatorSettings: View {
         panel.canChooseDirectories = false
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard let data = try? Data(contentsOf: url) else {
+        guard let data = readBackupFile(at: url) else {
             backupStatus = (strings.importFailed, true)
             return
         }
@@ -265,6 +265,13 @@ struct TOTPAuthenticatorSettings: View {
         case .failure(.invalidFile), .failure(.unsupportedVersion):
             backupStatus = (strings.importInvalidFile, true)
         }
+    }
+
+    /// Reads the backup the person chose in the Import panel. The read is a
+    /// button action, never part of a view body, so it lives in one helper the
+    /// repository's "views read files once" contract can see.
+    private func readBackupFile(at url: URL) -> Data? {
+        try? Data(contentsOf: url)
     }
 }
 
