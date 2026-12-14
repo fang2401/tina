@@ -1,6 +1,8 @@
 {
   "accessibility" : {
     "description" : {
+      "ca" : "Permet que les funcions reaccionin als clics i a les tecles i que moguin finestres.",
+      "cs" : "Umožňuje funkcím reagovat na kliknutí a klávesy a přesouvat okna.",
       "de" : "Lässt Funktionen auf Klicks und Tasten reagieren und Fenster bewegen.",
       "en-US" : "Lets features react to clicks and keys, and move windows.",
       "es" : "Permite que las funciones reaccionen a clics y teclas y muevan ventanas.",
@@ -8,6 +10,7 @@
       "it" : "Permette alle funzioni di reagire a clic e tasti e spostare finestre.",
       "ja" : "機能がクリックやキーに反応し、ウインドウを動かせるようにします。",
       "ko" : "기능이 클릭과 키 입력에 반응하고 윈도우를 이동할 수 있게 합니다.",
+      "nl" : "Laat functies reageren op klikken en toetsen en vensters verplaatsen.",
       "pt-BR" : "Deixa os recursos reagirem a cliques e teclas e moverem janelas.",
       "ru" : "Позволяет функциям реагировать на клики и клавиши и перемещать окна.",
       "sk" : "Umožňuje funkciám reagovať na kliknutia a klávesy a presúvať okná.",
@@ -18,6 +21,8 @@
       "zh-TW" : "讓功能回應點按和按鍵，並移動視窗。"
     },
     "title" : {
+      "ca" : "Accessibilitat",
+      "cs" : "Zpřístupnění",
       "de" : "Bedienungshilfen",
       "en-US" : "Accessibility",
       "es" : "Accesibilidad",
@@ -25,6 +30,7 @@
       "it" : "Accessibilità",
       "ja" : "アクセシビリティ",
       "ko" : "손쉬운 사용",
+      "nl" : "Toegankelijkheid",
       "pt-BR" : "Acessibilidade",
       "ru" : "Универсальный доступ",
       "sk" : "Prístupnosť",
@@ -37,6 +43,8 @@
   },
   "appManagement" : {
     "description" : {
+      "ca" : "Permet que les actualitzacions substitueixin o eliminin apps instal·lades pel gestor de paquets.",
+      "cs" : "Umožňuje aktualizacím nahradit nebo odstranit aplikace nainstalované správcem balíčků.",
       "de" : "Erlaubt App-Updates, vom Paketmanager installierte Apps zu ersetzen oder zu entfernen.",
       "en-US" : "Lets updates replace or remove apps installed by the package manager.",
       "es" : "Permite que las actualizaciones sustituyan o eliminen apps instaladas con el gestor de paquetes.",
@@ -44,6 +52,7 @@
       "it" : "Consente agli aggiornamenti di sostituire o rimuovere le app installate dal gestore di pacchetti.",
       "ja" : "パッケージマネージャでインストールしたAppをアップデートで置き換えたり削除したりできるようにします。",
       "ko" : "업데이트가 패키지 관리자로 설치한 앱을 교체하거나 제거할 수 있게 합니다.",
+      "nl" : "Laat updates apps vervangen of verwijderen die door de pakketbeheerder zijn geïnstalleerd.",
       "pt-BR" : "Permite que as atualizações substituam ou removam apps instalados pelo gerenciador de pacotes.",
       "ru" : "Позволяет обновлениям заменять или удалять приложения, установленные через менеджер пакетов.",
       "sk" : "Umožňuje aktualizáciám nahradiť alebo odstrániť aplikácie nainštalované správcom balíkov.",
@@ -54,6 +63,8 @@
       "zh-TW" : "允許更新取代或移除透過套件管理器安裝的 App。"
     },
     "title" : {
+      "ca" : "Gestió d’apps",
+      "cs" : "Správa aplikací",
       "de" : "App-Verwaltung",
       "en-US" : "App management",
       "es" : "Gestión de apps",
@@ -61,6 +72,7 @@
       "it" : "Gestione delle app",
       "ja" : "Appの管理",
       "ko" : "앱 관리",
+      "nl" : "Appbeheer",
       "pt-BR" : "Gestão de apps",
       "ru" : "Управление приложениями",
       "sk" : "Správa aplikácií",
@@ -73,6 +85,8 @@
   },
   "audioCapture" : {
     "description" : {
+      "ca" : "La Tina utilitza l’àudio de cada app per al mesclador, les barres musicals de la Dynamic Island, els subtítols en directe i les gravacions que inicies.",
+      "cs" : "Tina používá zvuk aplikací pro směšovač, hudební ukazatele Dynamic Islandu, živé titulky a nahrávky, které spustíte.",
       "de" : "Lässt den Mixer die Lautstärke jeder App regeln, die Balken im Dynamic Island der Musik folgen und Bildschirmaufnahmen den Ton des Mac aufnehmen.",
       "en-US" : "Lets the mixer adjust each app’s volume, the Dynamic Island bars follow the music and screen recordings include the Mac’s sound.",
       "es" : "Permite que el mezclador ajuste el volumen de cada app, que las barras del Dynamic Island sigan la música y que las grabaciones de pantalla incluyan el sonido del Mac.",
@@ -80,6 +94,7 @@
       "it" : "Permette al mixer di regolare il volume di ogni app, alle barre del Dynamic Island di seguire la musica e alle registrazioni dello schermo di includere l’audio del Mac.",
       "ja" : "ミキサーがアプリごとの音量を調整し、Dynamic Islandのバーが音楽に合わせて動き、画面収録にMacの音声を含められるようにします。",
       "ko" : "믹서가 앱별 볼륨을 조절하고, Dynamic Island의 음악 막대가 음악을 따라 움직이며, 화면 기록에 Mac의 소리를 담을 수 있게 합니다.",
+      "nl" : "Tina gebruikt app-audio voor de mixer, de muziekbalken in Dynamic Island, live ondertitels en opnamen die je start.",
       "pt-BR" : "Deixa o mixer ajustar o volume de cada app, as barras da Dynamic Island seguirem a música e as gravações de tela incluírem o som do Mac.",
       "ru" : "Позволяет микшеру настраивать громкость каждого приложения, полоскам в вырезе следовать музыке, а записям экрана включать звук Mac.",
       "sk" : "Umožňuje mixéru upravovať hlasitosť jednotlivých aplikácií, pruhom v Dynamic Island sledovať hudbu a nahrávkam obrazovky zachytiť zvuk Macu.",
@@ -90,6 +105,8 @@
       "zh-TW" : "讓混音器調整每個 App 的音量，讓 Dynamic Island 的音柱跟隨音樂，並讓螢幕錄製包含 Mac 的聲音。"
     },
     "title" : {
+      "ca" : "Àudio de les apps",
+      "cs" : "Zvuk aplikací",
       "de" : "App-Audio",
       "en-US" : "App audio",
       "es" : "Audio de las apps",
@@ -97,6 +114,7 @@
       "it" : "Audio delle app",
       "ja" : "アプリのオーディオ",
       "ko" : "앱 오디오",
+      "nl" : "App-audio",
       "pt-BR" : "Áudio dos apps",
       "ru" : "Звук приложений",
       "sk" : "Zvuk aplikácií",
@@ -109,6 +127,8 @@
   },
   "automationFinder" : {
     "description" : {
+      "ca" : "Permet que l’app demani al Finder que mogui arxius per tu.",
+      "cs" : "Umožňuje aplikaci požádat Finder, aby za vás přesunul soubory.",
       "de" : "Lässt die App den Finder bitten, Dateien für dich zu bewegen.",
       "en-US" : "Lets the app ask Finder to move files for you.",
       "es" : "Permite que la app pida al Finder mover archivos por ti.",
@@ -116,6 +136,7 @@
       "it" : "Permette all’app di chiedere al Finder di spostare file per te.",
       "ja" : "アプリがFinderにファイル移動を頼めるようにします。",
       "ko" : "앱이 Finder에 파일 이동을 요청할 수 있게 합니다.",
+      "nl" : "Laat de app Finder vragen bestanden voor je te verplaatsen.",
       "pt-BR" : "Deixa o app pedir ao Finder para mover arquivos por você.",
       "ru" : "Позволяет приложению просить Finder перемещать файлы за вас.",
       "sk" : "Umožňuje aplikácii požiadať Finder, aby za vás presunul súbory.",
@@ -126,6 +147,8 @@
       "zh-TW" : "讓 App 請 Finder 替你移動檔案。"
     },
     "title" : {
+      "ca" : "Automatització del Finder",
+      "cs" : "Automatizace Finderu",
       "de" : "Finder-Automation",
       "en-US" : "Finder automation",
       "es" : "Automatización del Finder",
@@ -133,6 +156,7 @@
       "it" : "Automazione del Finder",
       "ja" : "Finderの自動化",
       "ko" : "Finder 자동화",
+      "nl" : "Finder-automatisering",
       "pt-BR" : "Automação do Finder",
       "ru" : "Автоматизация Finder",
       "sk" : "Automatizácia Findera",
@@ -145,6 +169,8 @@
   },
   "automationPlayback" : {
     "description" : {
+      "ca" : "Algunes apps de música demanen permís per als controls de reproducció. Autoritza el reproductor seleccionat des de la Dynamic Island; l’accés es concedeix per separat per a cada app.",
+      "cs" : "Některé hudební aplikace vyžadují oprávnění k ovládání přehrávání. Povolte vybraný přehrávač z Dynamic Island; přístup se uděluje samostatně pro každou aplikaci.",
       "de" : "Einige Musik-Apps benötigen eine Erlaubnis für die Steuerung. Erlaube den ausgewählten Player in Dynamic Island; der Zugriff wird für jede App einzeln erteilt.",
       "en-US" : "Some music apps require permission for their playback controls. Authorize the selected player from Dynamic Island; access is granted separately for each app.",
       "es" : "Algunos reproductores necesitan permiso para sus controles. Autoriza el reproductor elegido desde Dynamic Island; el acceso se concede por separado para cada app.",
@@ -152,6 +178,7 @@
       "it" : "Alcuni lettori richiedono il permesso per i controlli. Autorizza il lettore scelto da Dynamic Island; l’accesso viene concesso separatamente per ogni app.",
       "ja" : "一部の音楽アプリでは操作の許可が必要です。Dynamic Islandで選択したプレーヤーを許可してください。アクセスはアプリごとに付与されます。",
       "ko" : "일부 음악 앱은 제어 권한이 필요합니다. Dynamic Island에서 선택한 플레이어를 허용하세요. 접근 권한은 앱마다 별도로 부여됩니다.",
+      "nl" : "Sommige muziekapps vereisen toestemming voor afspeelbediening. Machtig de gekozen speler vanuit Dynamic Island. Toegang wordt per app afzonderlijk verleend.",
       "pt-BR" : "Alguns reprodutores precisam de permissão para seus controles. Autorize o reprodutor escolhido na Dynamic Island; o acesso é concedido separadamente para cada app.",
       "ru" : "Некоторым плеерам нужно разрешение для управления. Разрешите управление выбранным плеером в Dynamic Island; доступ предоставляется отдельно каждому приложению.",
       "sk" : "Niektoré hudobné aplikácie vyžadujú povolenie na ovládanie prehrávania. Povoľte vybraný prehrávač z Dynamic Island; prístup sa udeľuje samostatne pre každú aplikáciu.",
@@ -162,6 +189,8 @@
       "zh-TW" : "部分音樂 App 需要授權才能控制播放。請在 Dynamic Island 中授權所選播放器；每個 App 皆需個別授權。"
     },
     "title" : {
+      "ca" : "Automatització de la reproducció",
+      "cs" : "Automatizace přehrávání",
       "de" : "Wiedergabeautomation",
       "en-US" : "Playback automation",
       "es" : "Automatización de reproducción",
@@ -169,6 +198,7 @@
       "it" : "Automazione della riproduzione",
       "ja" : "再生のオートメーション",
       "ko" : "재생 자동화",
+      "nl" : "Afspeelautomatisering",
       "pt-BR" : "Automação da reprodução",
       "ru" : "Автоматизация воспроизведения",
       "sk" : "Automatizácia prehrávania",
@@ -181,6 +211,8 @@
   },
   "calendar" : {
     "description" : {
+      "ca" : "Llegeix els calendaris per mostrar les pròximes cites. Els esdeveniments es queden en aquest Mac.",
+      "cs" : "Čte vaše kalendáře, aby zobrazil nadcházející schůzky. Události zůstávají na tomto Macu.",
       "de" : "Liest deine Kalender, um kommende Termine anzuzeigen. Die Ereignisse bleiben auf diesem Mac.",
       "en-US" : "Read your calendars to show upcoming appointments. Events stay on this Mac.",
       "es" : "Lee tus calendarios para mostrar las próximas citas. Los eventos se quedan en este Mac.",
@@ -188,6 +220,7 @@
       "it" : "Legge i calendari per mostrare i prossimi appuntamenti. Gli eventi restano su questo Mac.",
       "ja" : "カレンダーを読み取り、今後の予定を表示します。予定の情報はこのMacに保持されます。",
       "ko" : "다가오는 일정을 표시하기 위해 캘린더를 읽습니다. 일정은 이 Mac에만 보관됩니다.",
+      "nl" : "Lees je agenda’s om komende afspraken te tonen. Afspraken blijven op deze Mac.",
       "pt-BR" : "Leia seus calendários para mostrar os próximos compromissos. Os eventos ficam neste Mac.",
       "ru" : "Чтение календарей для показа предстоящих встреч. События остаются на этом Mac.",
       "sk" : "Číta vaše kalendáre, aby zobrazil nadchádzajúce stretnutia. Udalosti zostávajú na tomto Macu.",
@@ -198,6 +231,8 @@
       "zh-TW" : "讀取行事曆以顯示即將到來的行程。行程資訊僅保留在這部 Mac 上。"
     },
     "title" : {
+      "ca" : "Calendari",
+      "cs" : "Kalendář",
       "de" : "Kalender",
       "en-US" : "Calendar",
       "es" : "Calendario",
@@ -205,6 +240,7 @@
       "it" : "Calendario",
       "ja" : "カレンダー",
       "ko" : "캘린더",
+      "nl" : "Agenda",
       "pt-BR" : "Calendário",
       "ru" : "Календарь",
       "sk" : "Kalendár",
@@ -217,6 +253,8 @@
   },
   "camera" : {
     "description" : {
+      "ca" : "Mostra la càmera només a la finestra de previsualització perquè puguis comprovar com et veus abans d’una trucada. No es grava res ni surt res del Mac.",
+      "cs" : "Zobrazuje vaši kameru pouze v okně náhledu, abyste si před hovorem mohli zkontrolovat, jak vypadáte. Nic se nenahrává ani neopouští váš Mac.",
       "de" : "Zeigt deine Kamera nur im Vorschaufenster, damit du vor einem Anruf prüfen kannst, wie du aussiehst. Nichts wird aufgezeichnet und nichts verlässt deinen Mac.",
       "en-US" : "Shows your camera only in the preview window, so you can check how you look before a call. Nothing is recorded or leaves your Mac.",
       "es" : "Muestra tu cámara solo en la ventana de vista previa, para que compruebes cómo te ves antes de una llamada. No se graba nada y nada sale de tu Mac.",
@@ -224,6 +262,7 @@
       "it" : "Mostra la tua fotocamera solo nella finestra di anteprima, così controlli il tuo aspetto prima di una chiamata. Nulla viene registrato e nulla lascia il tuo Mac.",
       "ja" : "プレビューウインドウにのみカメラを表示し、通話前に写り方を確認できます。録画されることはなく、Macの外に出ることもありません。",
       "ko" : "미리보기 윈도우에만 카메라를 표시하여 통화 전에 모습을 확인할 수 있습니다. 아무것도 녹화되지 않으며 Mac 밖으로 나가지 않습니다.",
+      "nl" : "Toont je camera alleen in het voorvertoningsvenster, zodat je vóór een gesprek kunt zien hoe je eruitziet. Er wordt niets opgenomen en niets verlaat je Mac.",
       "pt-BR" : "Mostra a sua câmera somente na janela de prévia, para você conferir como está antes de uma chamada. Nada é gravado nem sai do seu Mac.",
       "ru" : "Показывает изображение с камеры только в окне предпросмотра, чтобы вы могли проверить, как выглядите перед звонком. Ничего не записывается и не покидает ваш Mac.",
       "sk" : "Zobrazuje vašu kameru iba v okne náhľadu, aby ste si pred hovorom mohli skontrolovať, ako vyzeráte. Nič sa nenahráva ani neopúšťa váš Mac.",
@@ -234,6 +273,8 @@
       "zh-TW" : "只在預覽視窗中顯示相機畫面，讓你在通話前確認自己的狀態。不會錄製任何內容，也不會離開你的 Mac。"
     },
     "title" : {
+      "ca" : "Càmera",
+      "cs" : "Kamera",
       "de" : "Kamera",
       "en-US" : "Camera",
       "es" : "Cámara",
@@ -241,6 +282,7 @@
       "it" : "Fotocamera",
       "ja" : "カメラ",
       "ko" : "카메라",
+      "nl" : "Camera",
       "pt-BR" : "Câmera",
       "ru" : "Камера",
       "sk" : "Kamera",
@@ -253,6 +295,8 @@
   },
   "filesAndFolders" : {
     "description" : {
+      "ca" : "Permet que la neteja de les descàrregues del WhatsApp i l’organitzador experimental examinin la carpeta Descàrregues.",
+      "cs" : "Umožňuje čištění stažených souborů z WhatsAppu a experimentálnímu organizátoru zkontrolovat složku Stažené soubory.",
       "de" : "Erlaubt der WhatsApp-Bereinigung und dem experimentellen Organizer, den Downloads-Ordner zu prüfen.",
       "en-US" : "Lets WhatsApp downloads cleanup and the experimental organizer inspect your Downloads folder.",
       "es" : "Permite que la limpieza y el organizador experimental de WhatsApp examinen la carpeta Descargas.",
@@ -260,6 +304,7 @@
       "it" : "Consente alla pulizia e all’organizzatore sperimentale di WhatsApp di controllare la cartella Download.",
       "ja" : "WhatsAppのダウンロード整理と実験的オーガナイザーがダウンロードフォルダを確認できるようにします。",
       "ko" : "WhatsApp 다운로드 정리 및 실험적 구성 기능이 다운로드 폴더를 확인할 수 있게 합니다.",
+      "nl" : "Laat de WhatsApp-downloadopruiming en de experimentele ordenfunctie je map ‘Downloads’ controleren.",
       "pt-BR" : "Permite que a limpeza e o organizador experimental do WhatsApp verifiquem a pasta Downloads.",
       "ru" : "Разрешает очистке и экспериментальному органайзеру WhatsApp проверять папку «Загрузки».",
       "sk" : "Umožňuje čisteniu stiahnutých súborov z WhatsAppu a experimentálnemu organizátoru skontrolovať priečinok Stiahnuté.",
@@ -270,6 +315,8 @@
       "zh-TW" : "允許 WhatsApp 下載項目清理和實驗性整理器檢查下載項目資料夾。"
     },
     "title" : {
+      "ca" : "Arxius i carpetes",
+      "cs" : "Soubory a složky",
       "de" : "Dateien & Ordner",
       "en-US" : "Files & Folders",
       "es" : "Archivos y carpetas",
@@ -277,6 +324,7 @@
       "it" : "File e cartelle",
       "ja" : "ファイルとフォルダ",
       "ko" : "파일 및 폴더",
+      "nl" : "Bestanden en mappen",
       "pt-BR" : "Arquivos e Pastas",
       "ru" : "Файлы и папки",
       "sk" : "Súbory a priečinky",
@@ -289,6 +337,8 @@
   },
   "fullDiskAccess" : {
     "description" : {
+      "ca" : "Permet que el netejador i el desinstal·lador trobin arxius residuals a tot arreu.",
+      "cs" : "Umožňuje čističi a odinstalátoru najít zbylé soubory kdekoli.",
       "de" : "Lässt Reiniger und Deinstallierer überall Dateireste finden.",
       "en-US" : "Lets the cleaner and the uninstaller find leftover files everywhere.",
       "es" : "Permite que el limpiador y el desinstalador encuentren restos en todas partes.",
@@ -296,6 +346,7 @@
       "it" : "Permette a pulizia e disinstallazione di trovare residui ovunque.",
       "ja" : "クリーナーとアンインストーラが残りファイルをどこでも見つけられるようにします。",
       "ko" : "정리기와 앱 제거기가 어디서나 남은 파일을 찾을 수 있게 합니다.",
+      "nl" : "Laat de opruimfunctie en appverwijderaar overal naar achtergebleven bestanden zoeken.",
       "pt-BR" : "Deixa o limpador e o desinstalador acharem restos de arquivos em todo lugar.",
       "ru" : "Позволяет очистке и деинсталлятору находить остатки файлов повсюду.",
       "sk" : "Umožňuje čističu a nástroju na odinštalovanie nájsť zvyšné súbory kdekoľvek.",
@@ -306,6 +357,8 @@
       "zh-TW" : "讓清理器和解除安裝器在任何位置找到殘留檔案。"
     },
     "title" : {
+      "ca" : "Accés complet al disc",
+      "cs" : "Plný přístup k disku",
       "de" : "Festplattenvollzugriff",
       "en-US" : "Full Disk Access",
       "es" : "Acceso total al disco",
@@ -313,6 +366,7 @@
       "it" : "Accesso completo al disco",
       "ja" : "フルディスクアクセス",
       "ko" : "전체 디스크 접근",
+      "nl" : "Volledige schijftoegang",
       "pt-BR" : "Acesso Total ao Disco",
       "ru" : "Полный доступ к диску",
       "sk" : "Plný prístup k disku",
@@ -325,6 +379,8 @@
   },
   "microphone" : {
     "description" : {
+      "ca" : "Permet que les gravacions de pantalla incloguin la veu quan ho activis.",
+      "cs" : "Po zapnutí umožňuje přidat váš hlas do nahrávek obrazovky.",
       "de" : "Nimmt deine Stimme auf Wunsch in Bildschirmaufnahmen auf.",
       "en-US" : "Lets screen recordings include your voice when you turn it on.",
       "es" : "Permite incluir tu voz en las grabaciones de pantalla al activarlo.",
@@ -332,6 +388,7 @@
       "it" : "Include la tua voce nelle registrazioni dello schermo quando lo attivi.",
       "ja" : "オンにすると画面収録に声を含められます。",
       "ko" : "켜면 화면 녹화에 음성을 포함합니다.",
+      "nl" : "Laat schermopnamen je stem opnemen wanneer je dit inschakelt.",
       "pt-BR" : "Permite incluir sua voz nas gravações de tela quando você ativar.",
       "ru" : "Добавляет ваш голос в запись экрана, когда вы это включаете.",
       "sk" : "Po zapnutí umožňuje pridať váš hlas do nahrávok obrazovky.",
@@ -342,6 +399,8 @@
       "zh-TW" : "開啟後可在螢幕錄製中加入你的聲音。"
     },
     "title" : {
+      "ca" : "Micròfon",
+      "cs" : "Mikrofon",
       "de" : "Mikrofon",
       "en-US" : "Microphone",
       "es" : "Micrófono",
@@ -349,6 +408,7 @@
       "it" : "Microfono",
       "ja" : "マイク",
       "ko" : "마이크",
+      "nl" : "Microfoon",
       "pt-BR" : "Microfone",
       "ru" : "Микрофон",
       "sk" : "Mikrofón",
@@ -361,6 +421,8 @@
   },
   "notifications" : {
     "description" : {
+      "ca" : "Permet que l’app t’enviï els avisos que has activat.",
+      "cs" : "Umožňuje aplikaci upozorňovat vás na oznámení, která jste zapnuli.",
       "de" : "Lässt die App dich über aktivierte Warnungen informieren.",
       "en-US" : "Lets the app notify you about alerts you turned on.",
       "es" : "Permite que la app te avise de las alertas que activaste.",
@@ -368,6 +430,7 @@
       "it" : "Permette all’app di avvisarti degli allarmi che hai attivato.",
       "ja" : "オンにした警告をアプリが通知できるようにします。",
       "ko" : "켜 둔 경고를 앱에서 알릴 수 있게 합니다.",
+      "nl" : "Laat de app meldingen tonen voor waarschuwingen die je hebt ingeschakeld.",
       "pt-BR" : "Deixa o app avisar você sobre os alertas que ligou.",
       "ru" : "Позволяет приложению сообщать о включённых вами оповещениях.",
       "sk" : "Umožňuje aplikácii upozorňovať vás na hlásenia, ktoré ste zapli.",
@@ -378,6 +441,8 @@
       "zh-TW" : "讓 App 就你開啟的警示發出通知。"
     },
     "title" : {
+      "ca" : "Notificacions",
+      "cs" : "Oznámení",
       "de" : "Mitteilungen",
       "en-US" : "Notifications",
       "es" : "Notificaciones",
@@ -385,6 +450,7 @@
       "it" : "Notifiche",
       "ja" : "通知",
       "ko" : "알림",
+      "nl" : "Meldingen",
       "pt-BR" : "Notificações",
       "ru" : "Уведомления",
       "sk" : "Hlásenia",
@@ -397,6 +463,8 @@
   },
   "screenRecording" : {
     "description" : {
+      "ca" : "Permet que les funcions mostrin miniatures de les finestres i llegeixin el text de la pantalla.",
+      "cs" : "Umožňuje funkcím zobrazovat miniatury oken a číst text na obrazovce.",
       "de" : "Lässt Funktionen Fenstervorschauen zeigen und Text vom Bildschirm lesen.",
       "en-US" : "Lets features show window thumbnails and read text on screen.",
       "es" : "Permite mostrar miniaturas de ventanas y leer texto en pantalla.",
@@ -404,6 +472,7 @@
       "it" : "Permette di mostrare anteprime delle finestre e leggere il testo sullo schermo.",
       "ja" : "ウインドウのサムネイル表示や画面上の文字の読み取りを可能にします。",
       "ko" : "기능이 윈도우 썸네일을 표시하고 화면의 텍스트를 읽을 수 있게 합니다.",
+      "nl" : "Laat functies vensterminiaturen tonen en tekst op het scherm lezen.",
       "pt-BR" : "Deixa os recursos mostrarem miniaturas de janelas e lerem texto na tela.",
       "ru" : "Позволяет функциям показывать миниатюры окон и читать текст с экрана.",
       "sk" : "Umožňuje funkciám zobrazovať miniatúry okien a čítať text na obrazovke.",
@@ -414,6 +483,8 @@
       "zh-TW" : "讓功能顯示視窗縮圖並讀取螢幕上的文字。"
     },
     "title" : {
+      "ca" : "Gravació de pantalla",
+      "cs" : "Nahrávání obrazovky",
       "de" : "Bildschirmaufnahme",
       "en-US" : "Screen Recording",
       "es" : "Grabación de pantalla",
@@ -421,6 +492,7 @@
       "it" : "Registrazione schermo",
       "ja" : "画面収録",
       "ko" : "화면 녹화",
+      "nl" : "Schermopname",
       "pt-BR" : "Gravação de Tela",
       "ru" : "Запись экрана",
       "sk" : "Nahrávanie obrazovky",
@@ -433,6 +505,8 @@
   },
   "speechRecognition" : {
     "description" : {
+      "ca" : "La Tina converteix el so del Mac en subtítols en directe amb el reconeixement de veu local. L’àudio i les transcripcions es queden en aquest Mac.",
+      "cs" : "Tina pomocí místního rozpoznávání řeči převádí zvuk Macu na živé titulky. Zvuk i přepisy zůstávají na tomto Macu.",
       "de" : "Lässt Live-Untertitel den Ton deines Macs auf diesem Mac in Text umwandeln.",
       "en-US" : "Lets live captions turn the sound your Mac plays into text, with recognition on this Mac.",
       "es" : "Permite que los subtítulos en vivo conviertan el sonido del Mac en texto, con reconocimiento en este Mac.",
@@ -440,6 +514,7 @@
       "it" : "Consente ai sottotitoli in tempo reale di trasformare l’audio del Mac in testo, con riconoscimento su questo Mac.",
       "ja" : "リアルタイム字幕が Mac の音をこの Mac 上でテキストに変換できるようにします。",
       "ko" : "실시간 자막이 Mac에서 재생되는 소리를 기기 안에서 텍스트로 바꿀 수 있게 합니다.",
+      "nl" : "Tina zet het geluid van je Mac met lokale spraakherkenning om in live ondertitels. Audio en transcripties blijven op deze Mac.",
       "pt-BR" : "Permite que as legendas ao vivo transformem o som do Mac em texto, com reconhecimento neste Mac.",
       "ru" : "Позволяет живым субтитрам превращать звук Mac в текст с распознаванием на этом Mac.",
       "sk" : "Umožňuje živým titulkom premeniť zvuk Macu na text s rozpoznávaním na tomto Macu.",
@@ -450,6 +525,8 @@
       "zh-TW" : "讓即時字幕在本機把 Mac 播放的聲音轉換成文字。"
     },
     "title" : {
+      "ca" : "Reconeixement de veu",
+      "cs" : "Rozpoznávání řeči",
       "de" : "Spracherkennung",
       "en-US" : "Speech Recognition",
       "es" : "Reconocimiento de voz",
@@ -457,6 +534,7 @@
       "it" : "Riconoscimento vocale",
       "ja" : "音声認識",
       "ko" : "음성 인식",
+      "nl" : "Spraakherkenning",
       "pt-BR" : "Reconhecimento de Fala",
       "ru" : "Распознавание речи",
       "sk" : "Rozpoznávanie reči",

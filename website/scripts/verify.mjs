@@ -10,8 +10,10 @@ import grants from '../data/permissions.json' with { type: 'json' }
 const isCloudflare = Boolean(process.env.CF_PAGES)
 const origin = new URL(process.env.SITE_ORIGIN || process.env.CF_PAGES_URL || 'https://zbl-jerry.github.io').origin
 const base = (process.env.SITE_BASE ?? (isCloudflare ? '/' : '/tina')).replace(/\/?$/, '/')
-const locales = Object.keys(catalog.features[0].title)
+const catalogLocales = new Set(Object.keys(catalog.features[0].title))
+const locales = Object.keys(JSON.parse(readFileSync('src/content/copy.json', 'utf8')))
 assert.equal(locales.length, 15)
+for (const locale of locales) assert(catalogLocales.has(locale), 'Missing catalog locale: ' + locale)
 assert.match(release.sourceCommit, /^[0-9a-f]{40}$/)
 assert.equal(release.tag, 'v' + release.version)
 for (const snapshot of [catalog, notes, release]) {
