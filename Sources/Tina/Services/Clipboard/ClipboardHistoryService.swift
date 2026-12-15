@@ -49,7 +49,12 @@ final class ClipboardHistoryService: ObservableObject {
     /// pinned entries always sort first there.
     @Published private(set) var latestPasteboardEntry: ClipboardHistoryEntry?
     let capturedEntry = PassthroughSubject<ClipboardHistoryEntry, Never>()
-    @Published private(set) var isRunning = false
+    @Published private(set) var isRunning = false {
+        didSet {
+            // A stop and restart can both finish before the next target check.
+            if oldValue != isRunning { pendingCommandBarPaste?.cancel() }
+        }
+    }
     @Published private(set) var shortcutRegistrationFailed = false
     @Published private(set) var quickBatchEntryIDs: Set<UUID> = []
     @Published var quickQuery = "" {
@@ -146,6 +151,7 @@ final class ClipboardHistoryService: ObservableObject {
     private var pasteTargetApp: NSRunningApplication?
     private var plainPasteTargetPID: pid_t?
     private weak var pendingPlainPaste: ClipboardHistoryPasteRequest?
+    private weak var pendingCommandBarPaste: ClipboardHistoryPasteRequest?
     private var promptedForAccessibility = false
     /// Writes coalesce per mutation cycle; the JSON encode and the disk write
     /// stay off the main thread (a full history of long texts is real work),
@@ -215,18 +221,57 @@ final class ClipboardHistoryService: ObservableObject {
         }
     }
 
+    /// Freeze the last count seen before the pick. When capture is off, the
+    /// bar takes its own count while showing previously saved rows.
+    var observedChangeCount: Int? {
+        isRunning && !captureState.needsBaseline ? lastChangeCount : nil
+    }
+
+    /// Edits keep the ID. Only changes to metadata, including promotion
+    /// after a successful copy, may leave a displayed row valid.
+    func containsCommandBarEntry(_ entry: ClipboardHistoryEntry) -> Bool {
+        guard let current = entries.first(where: { $0.id == entry.id }) else { return false }
+        return current.kind == entry.kind && current.text.utf8.elementsEqual(entry.text.utf8)
+            && current.imageFile == entry.imageFile && current.filePaths == entry.filePaths
+    }
+
+    func copyForCommandBar(_ entry: ClipboardHistoryEntry, expected: Int,
+                           request: ClipboardHistoryPasteRequest, isCurrent: @escaping () -> Bool,
+                           completion: @escaping (Int?) -> Void) {
+        pendingCommandBarPaste = request
+        writeToPasteboard([entry], paste: (expected, request, isCurrent)) { [weak self] count in
+            guard let count else { completion(nil); return }
+            guard isCurrent() else {
+                if self?.lastChangeCount == count { self?.latestPasteboardEntry = nil }
+                completion(nil)
+                return
+            }
+            self?.touch([entry.id])
+            self?.latestPasteboardEntry = entry
+            completion(count)
+        }
+    }
+
     /// Failure includes an expired request. The lane remains serialized and
     /// admission stays occupied until the underlying operation actually ends.
     private func writeToPasteboard(_ list: [ClipboardHistoryEntry],
+                                   paste: (expected: Int, request: ClipboardHistoryPasteRequest,
+                                           isCurrent: () -> Bool)? = nil,
                                    completion: @escaping (Int?) -> Void) {
         guard !copyInFlight, let planned = Self.plannedWrite(for: list) else {
             completion(nil)
             return
         }
         copyInFlight = true
-        GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired in
+        GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired -> ClipboardHistoryWriteResult? in
             withExtendedLifetime(planned.fileLeases) {
-                planned.write.write(to: NSPasteboard.general, isExpired: isExpired)
+                let write = planned.write
+                if let paste {
+                    return write.writeForPaste(to: NSPasteboard.general, expected: paste.expected,
+                                               isCurrent: { TransientPaste.confirmOnMain(paste.isCurrent) },
+                                               isCancelled: { isExpired() || !paste.request.isValid })
+                }
+                return write.write(to: NSPasteboard.general, isExpired: isExpired)
             }
         }, then: { result in
             completion(result?.succeeded == true ? result?.changeCount : nil)
@@ -237,6 +282,12 @@ final class ClipboardHistoryService: ObservableObject {
             // This also excludes a partial write whose required format failed.
             if let result {
                 self.lastChangeCount = max(self.lastChangeCount, result.changeCount)
+                // The poll will skip this count. A failed or expired claim
+                // must not leave the previous copy in the menu bar.
+                if let paste, self.lastChangeCount == result.changeCount,
+                   !result.succeeded || !paste.request.isValid {
+                    self.latestPasteboardEntry = nil
+                }
             }
         })
     }
@@ -1706,6 +1757,7 @@ final class ClipboardHistoryService: ObservableObject {
     /// `syncWithPreferences` takes it back.
     func suspendShortcut() {
         invalidatePlainPaste()
+        pendingCommandBarPaste?.cancel()
         unregisterHotkey()
     }
 
@@ -1935,8 +1987,12 @@ final class ClipboardHistoryService: ObservableObject {
         return ClipboardHistoryPasteTarget.acceptsSyntheticPaste(bundleID: app.bundleIdentifier)
     }
 
+    var canPasteFromCommandBar: Bool {
+        plainPasteSessionIsActive && panel?.isVisible != true && !anotherWindowHasKeys
+    }
+
     private var plainPasteSessionIsActive: Bool {
-        guard SessionActivity.shared.isActive, !ShortcutCapture.isCapturing,
+        guard SessionActivity.shared.isActive, !ShortcutCapture.isCapturing, !IsSecureEventInputEnabled(),
               !CleaningModeManager.shared.isActive, NSApp.modalWindow == nil,
               let session = CGSessionCopyCurrentDictionary() as? [String: Any],
               session[kCGSessionOnConsoleKey as String] as? Bool == true
@@ -1956,9 +2012,12 @@ final class ClipboardHistoryService: ObservableObject {
         // Freeze the already observed count at the click. A fresh read queued
         // behind the shelf or a slow provider could adopt a newer copy.
         let count = lastChangeCount
+        let filterSensitive = UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryFilterSensitiveText)
         let request = ClipboardHistoryPasteRequest()
         let isCurrent = { [weak self] in
-            guard let self, request.isValid, self.isRunning,
+            guard let self, request.isValid, self.isRunning, AppFeature.clipboardHistory.isAvailable,
+                  UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled),
+                  UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryFilterSensitiveText) == filterSensitive,
                   self.quickWindowPresentationID == presentation,
                   self.plainPasteTargetPID == pid, self.plainPasteSessionIsActive,
                   !self.anotherWindowHasKeys, !app.isTerminated, app.processIdentifier == pid,
@@ -1968,7 +2027,7 @@ final class ClipboardHistoryService: ObservableObject {
             return true
         }
         guard isCurrent() else { NSSound.beep(); return }
-        if UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryFilterSensitiveText),
+        if filterSensitive,
            ClipboardHistorySensitiveText.looksSensitive(entry.text.trimmingCharacters(in: .whitespacesAndNewlines)) {
             NSSound.beep()
             return
@@ -2044,7 +2103,7 @@ final class ClipboardHistoryService: ObservableObject {
         return window.isVisible && window.isKeyWindow
     }
 
-    private func readPasteboardChangeCount(_ completion: @escaping (Int?) -> Void) {
+    func readPasteboardChangeCount(_ completion: @escaping (Int?) -> Void) {
         GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { _ in
             NSPasteboard.general.changeCount
         }, then: completion)
@@ -2056,9 +2115,8 @@ final class ClipboardHistoryService: ObservableObject {
 
     /// Resolve the layout and construct both events on main. The history
     /// action can then check clipboard ownership and send without a queue hop.
-    static func preparePasteShortcut(to targetPID: pid_t) -> (() -> Void)? {
-        // The key that is ⌘V on the current keyboard, not its QWERTY spot.
-        let paste = GlobalShortcut.pasteKeyCode
+    static func preparePasteShortcut(to targetPID: pid_t,
+                                     key paste: CGKeyCode = GlobalShortcut.pasteKeyCode) -> (() -> Void)? {
         guard let source = CGEventSource(stateID: .hidSystemState),
               let keyDown = CGEvent(keyboardEventSource: source,
                                     virtualKey: paste,

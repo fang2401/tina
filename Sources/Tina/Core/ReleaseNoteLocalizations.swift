@@ -52,6 +52,16 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.21.3
+        "Scratchpad reuses the preview of a long note until its text changes.": "便笺在内容未变时会复用长笔记的预览。",
+        "Dynamic Island uses shorter capture names in tight spaces and keeps long microphone and recording labels readable.": "灵动岛在空间不足时会缩短截图工具名称，并让较长的麦克风和录制标签保持清晰。",
+        "Clipboard History, Command Bar and Text Snippets cancel delayed pastes if the destination changes. A late snippet no longer erases its trigger.": "粘贴目标变化时，剪贴板历史、命令栏和文本片段会取消延迟粘贴。超时的文本片段也不会再删除触发词。",
+        "Finder skips late file moves and cancels delayed image pastes when the clipboard or destination changes. The Shelf menu keeps pointing to the original file.": "访达会跳过超时的文件移动，剪贴板或目标变化时会取消延迟的图片粘贴。暂存架菜单始终指向原文件。",
+        "Recent Captures shows elapsed time in the app language. Copied screenshots stay in a private cache that removes only files Tina can identify.": "最近捕获会用应用语言显示已过去的时间。复制的截图保存在私有缓存中，清理时只会移除 Tina 能识别的文件。",
+        "Tina waits for a stopped video to finish saving before quitting or importing settings. You can quit again after 20 seconds if saving stalls.": "停止录屏后，Tina 会等视频保存完毕再允许退出或导入设置。如果保存卡住，可在 20 秒后再次退出。",
+        "Super key restores only its own mappings on each keyboard. A delayed App Switcher shortcut no longer closes windows in two apps.": "超级键只会恢复它在各个键盘上更改过的映射。应用切换器的快捷键即使响应延迟，也不会一次关闭两个应用的窗口。",
+        "App Updates keeps excluded apps in local package matching to avoid offering an update for the wrong app. Cleaner resumes scheduled scans after you turn it back on.": "应用更新在本地匹配软件包时会保留已排除的应用，避免给错应用推荐更新。重新打开清理工具后，定时扫描会恢复。",
+        "The Features list keeps its scroll position when notices change in quick succession.": "提示连续变化时，功能列表会保留滚动位置。",
         // 3.21.2
         "Clipboard History cards shelf now stays responsive while typing to search and pastes immediately on Return or double-click, eliminating eager off-screen card rebuilds, per-keystroke spring animations, synchronous index folding, and blocking slide-out paste delays.": "剪贴板历史卡片面板在直接输入搜索与回车/双击粘贴时不再卡顿，移除了离屏卡片全量重建、逐字弹簧动画、主线程同步建索引以及阻塞粘贴的滑出等待。",
         // 3.21.1
@@ -335,6 +345,16 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.21.3
+        "Scratchpad reuses the preview of a long note until its text changes.": "便箋在內容未變時會重用長筆記的預覽。",
+        "Dynamic Island uses shorter capture names in tight spaces and keeps long microphone and recording labels readable.": "動態島在空間不足時會縮短截圖工具名稱，並讓較長的麥克風和錄製標籤保持清晰。",
+        "Clipboard History, Command Bar and Text Snippets cancel delayed pastes if the destination changes. A late snippet no longer erases its trigger.": "貼上目標變更時，剪貼簿記錄、命令列和文字片段會取消延遲貼上。逾時的文字片段也不會再刪除觸發詞。",
+        "Finder skips late file moves and cancels delayed image pastes when the clipboard or destination changes. The Shelf menu keeps pointing to the original file.": "Finder 會略過逾時的檔案移動，剪貼簿或目標變更時會取消延遲的圖片貼上。暫存架選單始終指向原始檔案。",
+        "Recent Captures shows elapsed time in the app language. Copied screenshots stay in a private cache that removes only files Tina can identify.": "最近擷取會以 App 語言顯示經過的時間。複製的截圖儲存在私有快取中，清理時只會移除 Tina 能識別的檔案。",
+        "Tina waits for a stopped video to finish saving before quitting or importing settings. You can quit again after 20 seconds if saving stalls.": "停止錄影後，Tina 會等影片儲存完畢再允許結束或匯入設定。如果儲存停滯，可在 20 秒後再次結束。",
+        "Super key restores only its own mappings on each keyboard. A delayed App Switcher shortcut no longer closes windows in two apps.": "超級鍵只會還原它在各個鍵盤上變更過的對應。App 切換器的快速鍵即使回應延遲，也不會一次關閉兩個 App 的視窗。",
+        "App Updates keeps excluded apps in local package matching to avoid offering an update for the wrong app. Cleaner resumes scheduled scans after you turn it back on.": "App 更新在本機比對套件時會保留已排除的 App，避免向錯誤的 App 推薦更新。重新開啟清理工具後，定時掃描會恢復。",
+        "The Features list keeps its scroll position when notices change in quick succession.": "提示連續變更時，功能列表會保留捲動位置。",
         // 3.21.2
         "Clipboard History cards shelf now stays responsive while typing to search and pastes immediately on Return or double-click, eliminating eager off-screen card rebuilds, per-keystroke spring animations, synchronous index folding, and blocking slide-out paste delays.": "剪貼簿歷史卡片面板在直接輸入搜尋與按下 Return／連按兩下貼上時不再卡頓，移除了離屏卡片全量重建、逐字彈簧動畫、主執行緒同步建索引與阻塞貼上的滑出等待。",
         // 3.21.1

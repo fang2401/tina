@@ -129,6 +129,19 @@ final class ScreenshotPinImport {
         processFiles(urls, receive: receive)
     }
 
+    func read(reference: NSURL, receive: @escaping Receiver) {
+        cancel()
+        task = Task {
+            defer { finishImport() }
+            let data = await Task.detached(priority: .userInitiated) {
+                ScreenshotImageImport.pinData(from: reference)
+            }.value
+            guard current else { return }
+            guard let data else { failed(shot.imageImportFailed, receive); return }
+            await process([Item(bitmap: data)], receive)
+        }
+    }
+
     private func processFiles(_ urls: [URL], receive: @escaping Receiver) {
         task = Task {
             defer { finishImport() }

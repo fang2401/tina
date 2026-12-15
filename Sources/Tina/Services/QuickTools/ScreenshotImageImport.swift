@@ -5,8 +5,33 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
+/// AppKit can read the original NSURL directly. Its Swift overlay takes a path URL.
+@objc private protocol ScreenshotFileImageReader {
+    @objc(imageRepsWithContentsOfURL:)
+    static func representationsForFile(_ file: NSURL) -> [NSImageRep]?
+}
+
 /// Reads encoded dimensions before decoding, so declining a large file allocates no bitmap.
 struct ScreenshotImageImport {
+    /// Keep the Shelf's file identity through the background read. Pinning
+    /// needs the original bytes too, including all frames of animated images.
+    static func pinData(from reference: NSURL) -> Data? {
+        guard reference.isFileReferenceURL(),
+              let values = try? reference.resourceValues(forKeys: [.isRegularFileKey]),
+              values[.isRegularFileKey] as? Bool == true,
+              let stream = CFReadStreamCreateWithFile(nil, reference as CFURL) as InputStream? else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count >= 0 else { return nil }
+            if count == 0 { return data }
+            data.append(buffer, count: count)
+        }
+    }
+
     static let maximumDimension = 6_000
     private let source: CGImageSource
     private let sourceIndex: Int
@@ -47,12 +72,27 @@ struct ScreenshotImageImport {
     }
 
     init?(url: URL) {
-        if let source = CGImageSourceCreateWithURL(url as CFURL,
+        self.init(file: url as NSURL)
+    }
+
+    init?(file: NSURL) {
+        if let source = CGImageSourceCreateWithURL(file as CFURL,
             [kCGImageSourceShouldCache: false] as CFDictionary),
            let input = Self(source: source) {
             self = input
         } else {
-            guard let data = NSImage(contentsOf: url)?.tiffRepresentation else { return nil }
+            let image: NSImage?
+            if file.isFileReferenceURL() {
+                // Avoid copying the entire file just to find out whether AppKit can read it.
+                let reader: AnyClass = NSImageRep.self
+                guard let reps = reader.representationsForFile?(file), let first = reps.first else { return nil }
+                let result = NSImage(size: first.size)
+                result.addRepresentations(reps)
+                image = result
+            } else {
+                image = NSImage(contentsOf: file as URL)
+            }
+            guard let data = image?.tiffRepresentation else { return nil }
             self.init(data: data)
         }
     }
