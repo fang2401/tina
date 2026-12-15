@@ -12,6 +12,7 @@ struct AutoInputSourceSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var service = AutoInputSourceService.shared
+    @ObservedObject private var secureInput = SecureInputMonitor.shared
 
     @AppStorage(DefaultsKey.autoInputSourceEnabled) private var enabled = false
     @AppStorage(DefaultsKey.autoInputSourceIndicatorEnabled) private var indicatorEnabled = false
@@ -41,6 +42,10 @@ struct AutoInputSourceSettings: View {
         Form {
             Section {
                 Toggle(strings.enabledLabel, isOn: $enabled)
+            }
+
+            if (enabled || indicatorEnabled), secureInput.holder != .off {
+                Section { SecureInputRow() }
             }
 
             indicatorSection
@@ -120,6 +125,7 @@ struct AutoInputSourceSettings: View {
             }
         }
         .formStyle(.grouped)
+        .observesSecureInput(isActive: enabled || indicatorEnabled)
         .onAppear { service.reload() }
         .onChange(of: enabled) { _, _ in service.syncWithPreferences() }
         .onChange(of: indicatorEnabled) { _, on in
