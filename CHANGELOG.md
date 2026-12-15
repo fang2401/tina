@@ -11,6 +11,11 @@ here before the version in `Resources/Info.plist` is bumped.
 
 ## [Unreleased]
 
+## [3.21.2] - 2026-12-15
+
+### Fixed
+- Clipboard History cards shelf now stays responsive while typing to search and pastes immediately on Return or double-click, eliminating eager off-screen card rebuilds, per-keystroke spring animations, synchronous index folding, and blocking slide-out paste delays.
+
 ## [3.21.1] - 2026-12-15
 
 ### Fixed

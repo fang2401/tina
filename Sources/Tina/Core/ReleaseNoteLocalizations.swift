@@ -52,6 +52,8 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.21.2
+        "Clipboard History cards shelf now stays responsive while typing to search and pastes immediately on Return or double-click, eliminating eager off-screen card rebuilds, per-keystroke spring animations, synchronous index folding, and blocking slide-out paste delays.": "剪贴板历史卡片面板在直接输入搜索与回车/双击粘贴时不再卡顿，移除了离屏卡片全量重建、逐字弹簧动画、主线程同步建索引以及阻塞粘贴的滑出等待。",
         // 3.21.1
         "Auto Input Source no longer stops switching for all apps when a background app holds macOS Secure Event Input. Only system password prompts suppress switching, Settings shows the Secure Input status banner, and switch events are logged for diagnostics.": "后台应用持有 macOS 安全输入时，自动切换输入法不再拦截所有应用。现在仅在系统密码弹窗时暂停切换，设置页会显示安全输入状态提示，并记录诊断日志。",
         "Verification Codes displays stored and imported accounts with their issuer prefix again when an issuer is present, without duplicating an existing prefix.": "验证码列表会为已有及导入的账号正常显示供应商前缀，且不会重复拼接已有的前缀。",
@@ -333,6 +335,8 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.21.2
+        "Clipboard History cards shelf now stays responsive while typing to search and pastes immediately on Return or double-click, eliminating eager off-screen card rebuilds, per-keystroke spring animations, synchronous index folding, and blocking slide-out paste delays.": "剪貼簿歷史卡片面板在直接輸入搜尋與按下 Return／連按兩下貼上時不再卡頓，移除了離屏卡片全量重建、逐字彈簧動畫、主執行緒同步建索引與阻塞貼上的滑出等待。",
         // 3.21.1
         "Auto Input Source no longer stops switching for all apps when a background app holds macOS Secure Event Input. Only system password prompts suppress switching, Settings shows the Secure Input status banner, and switch events are logged for diagnostics.": "背景 App 持有 macOS 安全輸入時，自動切換輸入法不再攔截所有 App。現在僅在系統密碼提示框時暫停切換，設定頁會顯示安全輸入狀態提示，並記錄診斷日誌。",
         "Verification Codes displays stored and imported accounts with their issuer prefix again when an issuer is present, without duplicating an existing prefix.": "驗證碼清單會為既有與匯入的帳號正常顯示供應商前綴，且不會重複拼接既有的前綴。",
