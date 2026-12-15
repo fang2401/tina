@@ -11,6 +11,12 @@ here before the version in `Resources/Info.plist` is bumped.
 
 ## [Unreleased]
 
+## [3.21.1] - 2026-12-15
+
+### Fixed
+- Auto Input Source no longer stops switching for all apps when a background app holds macOS Secure Event Input. Only system password prompts suppress switching, Settings shows the Secure Input status banner, and switch events are logged for diagnostics.
+- Verification Codes displays stored and imported accounts with their issuer prefix again when an issuer is present, without duplicating an existing prefix.
+
 ## [3.21.0] - 2026-12-15
 
 ### Added

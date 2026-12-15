@@ -52,6 +52,9 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.21.1
+        "Auto Input Source no longer stops switching for all apps when a background app holds macOS Secure Event Input. Only system password prompts suppress switching, Settings shows the Secure Input status banner, and switch events are logged for diagnostics.": "后台应用持有 macOS 安全输入时，自动切换输入法不再拦截所有应用。现在仅在系统密码弹窗时暂停切换，设置页会显示安全输入状态提示，并记录诊断日志。",
+        "Verification Codes displays stored and imported accounts with their issuer prefix again when an issuer is present, without duplicating an existing prefix.": "验证码列表会为已有及导入的账号正常显示供应商前缀，且不会重复拼接已有的前缀。",
         // 3.21.0
         "Click the countdown to cancel a screenshot or recording before it starts.": "点击倒计时即可取消即将开始的截图或录制。",
         "Copy a screenshot directly from Recent Captures. Tina checks that the image and clipboard have not changed before copying.": "可以直接从最近捕获中复制截图。复制前，Tina 会检查图片和剪贴板是否发生变化。",
@@ -330,6 +333,9 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.21.1
+        "Auto Input Source no longer stops switching for all apps when a background app holds macOS Secure Event Input. Only system password prompts suppress switching, Settings shows the Secure Input status banner, and switch events are logged for diagnostics.": "背景 App 持有 macOS 安全輸入時，自動切換輸入法不再攔截所有 App。現在僅在系統密碼提示框時暫停切換，設定頁會顯示安全輸入狀態提示，並記錄診斷日誌。",
+        "Verification Codes displays stored and imported accounts with their issuer prefix again when an issuer is present, without duplicating an existing prefix.": "驗證碼清單會為既有與匯入的帳號正常顯示供應商前綴，且不會重複拼接既有的前綴。",
         // 3.21.0
         "Click the countdown to cancel a screenshot or recording before it starts.": "按一下倒數計時即可取消即將開始的截圖或錄製。",
         "Copy a screenshot directly from Recent Captures. Tina checks that the image and clipboard have not changed before copying.": "可以直接從最近擷取項目拷貝截圖。拷貝前，Tina 會檢查圖片和剪貼簿是否有變動。",
