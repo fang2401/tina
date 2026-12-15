@@ -17,9 +17,11 @@ struct AutoInputSourceOption: Identifiable, Equatable {
 /// Watches app activation and applies the input source the rules ask for.
 ///
 /// The service only listens: it never taps the keyboard, so a switch happens
-/// after an app becomes active and never while a key is being handled. Secure
-/// input (a password field) suppresses switching entirely. While the feature
-/// is off in the hub or its own toggle is off, nothing is observed.
+/// after an app becomes active and never while a key is being handled. System
+/// password prompts suppress switching while Secure Event Input is active,
+/// without letting a background secure-input holder block switching for other
+/// apps. While the feature is off in the hub or its own toggle is off, nothing
+/// is observed.
 final class AutoInputSourceService: ObservableObject {
     static let shared = AutoInputSourceService()
 
@@ -70,6 +72,8 @@ final class AutoInputSourceService: ObservableObject {
         let indicatorEnabled = available
             && defaults.bool(forKey: DefaultsKey.autoInputSourceIndicatorEnabled)
 
+        let wasRunning = isRunning
+        let wasIndicatorRunning = isIndicatorRunning
         if switchingEnabled || indicatorEnabled {
             startObserving()
             refresh()
@@ -83,6 +87,10 @@ final class AutoInputSourceService: ObservableObject {
             isRunning = false
             isIndicatorRunning = false
             refresh()
+        }
+        if isRunning != wasRunning || isIndicatorRunning != wasIndicatorRunning {
+            AppLog.notice(.autoInputSource,
+                          "state_changed switching=\(isRunning) indicator=\(isIndicatorRunning) sources=\(sources.count)")
         }
         if !indicatorEnabled {
             indicatorRequestToken += 1
@@ -188,16 +196,32 @@ final class AutoInputSourceService: ObservableObject {
         guard bundleID != ownBundleID else { return }
 
         var switchedByRule = false
-        if isRunning && !IsSecureEventInputEnabled() {
-            let decision = AutoInputSourceSupport.decision(
-                bundleID: bundleID,
-                firstActivation: isFirst,
-                configuration: configuration,
-                lastSources: lastSources,
-                enabledSourceIDs: Set(sources.map(\.id)),
-                currentSourceID: initialReading?.id)
-            if let sourceID = decision.sourceID {
-                switchedByRule = select(sourceID: sourceID)
+        let secureInput = IsSecureEventInputEnabled()
+        if isRunning {
+            if AutoInputSourceSupport.shouldSuppressSwitch(bundleID: bundleID,
+                                                           secureInputEnabled: secureInput) {
+                AppLog.notice(.autoInputSource,
+                              "switch_suppressed reason=secure_input_prompt bundle=\(bundleID)",
+                              rateLimitKey: "suppressed:\(bundleID)", interval: 30)
+            } else {
+                let decision = AutoInputSourceSupport.decision(
+                    bundleID: bundleID,
+                    firstActivation: isFirst,
+                    configuration: configuration,
+                    lastSources: lastSources,
+                    enabledSourceIDs: Set(sources.map(\.id)),
+                    currentSourceID: initialReading?.id)
+                if let sourceID = decision.sourceID {
+                    switchedByRule = select(sourceID: sourceID)
+                    if switchedByRule {
+                        AppLog.debug(.autoInputSource,
+                                     "switch_applied bundle=\(bundleID) target=\(sourceID) secureInput=\(secureInput)")
+                    } else {
+                        AppLog.warning(.autoInputSource,
+                                       "switch_failed bundle=\(bundleID) target=\(sourceID) secureInput=\(secureInput)",
+                                       rateLimitKey: "switch-fail:\(sourceID)", interval: 30)
+                    }
+                }
             }
         }
 

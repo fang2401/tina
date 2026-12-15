@@ -194,6 +194,26 @@ struct AutoInputSourceConfiguration: Codable, Equatable {
 enum AutoInputSourceSupport {
     static let lastSourcesLimit = 200
 
+    /// System authentication agents whose windows are password prompts rather
+    /// than general apps. Switching input sources when one comes forward is
+    /// never useful and would fight the prompt's ASCII-only restriction.
+    static let systemPasswordPromptBundleIDs: Set<String> = [
+        "com.apple.SecurityAgent",
+        "com.apple.LocalAuthentication.UIAgent",
+        "com.apple.loginwindow",
+    ]
+
+    /// Whether automatic switching should be suppressed for an activation.
+    ///
+    /// `IsSecureEventInputEnabled()` is session-global on macOS: a terminal
+    /// with Secure Keyboard Entry enabled or a browser that leaked secure
+    /// input keeps the flag on for every other app. Only genuine system
+    /// password prompts suppress switching here; macOS's Text Services Manager
+    /// already enforces ASCII-only input inside focused password fields.
+    static func shouldSuppressSwitch(bundleID: String, secureInputEnabled: Bool) -> Bool {
+        secureInputEnabled && systemPasswordPromptBundleIDs.contains(bundleID)
+    }
+
     // MARK: - Decisions
 
     enum Decision: Equatable {

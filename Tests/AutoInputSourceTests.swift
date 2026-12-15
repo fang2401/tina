@@ -335,6 +335,27 @@ enum AutoInputSourceTests {
         suite.expect(mouseFrame != nil && screen.contains(mouseFrame!),
                      "mouse window position clamps inside the visible screen frame")
 
+        // MARK: Secure input suppression
+
+        suite.expect(
+            !AutoInputSourceSupport.shouldSuppressSwitch(
+                bundleID: "com.apple.Notes", secureInputEnabled: true),
+            "background secure input does not block switching for regular apps")
+        suite.expect(
+            !AutoInputSourceSupport.shouldSuppressSwitch(
+                bundleID: "com.cmuxterm.app", secureInputEnabled: true),
+            "terminal apps with secure keyboard entry are not globally blocked from switching")
+        for promptBundleID in AutoInputSourceSupport.systemPasswordPromptBundleIDs {
+            suite.expect(
+                AutoInputSourceSupport.shouldSuppressSwitch(
+                    bundleID: promptBundleID, secureInputEnabled: true),
+                "system password prompt \(promptBundleID) suppresses switching while secure input is active")
+            suite.expect(
+                !AutoInputSourceSupport.shouldSuppressSwitch(
+                    bundleID: promptBundleID, secureInputEnabled: false),
+                "system password prompt \(promptBundleID) does not suppress when secure input is off")
+        }
+
         // MARK: Copy
 
         var fields = 0

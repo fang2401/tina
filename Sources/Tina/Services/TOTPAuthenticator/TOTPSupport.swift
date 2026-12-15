@@ -63,9 +63,19 @@ struct TOTPAccount: Identifiable, Codable, Equatable {
         shortcut.flatMap(GlobalShortcut.init(storageValue:))
     }
 
-    /// Primary label shown for the row, falling back to `issuer` when `name` is empty.
+    /// Primary label shown for the row, using `"{issuer} - {emailPrefix}"`
+    /// when both are present and `name` does not already carry the issuer
+    /// prefix, falling back to whichever side is non-empty.
     var displayName: String {
-        name.isEmpty ? issuer : name
+        let cleanName = TOTPSupport.sanitizeLabel(name)
+        let cleanIssuer = TOTPSupport.sanitizeLabel(issuer)
+        guard !cleanName.isEmpty else { return cleanIssuer }
+        guard !cleanIssuer.isEmpty else { return cleanName }
+        let issuerPrefix = "\(cleanIssuer) - "
+        if cleanName.range(of: issuerPrefix, options: [.anchored, .caseInsensitive]) != nil {
+            return cleanName
+        }
+        return TOTPSupport.defaultImportedName(account: cleanName, issuer: cleanIssuer)
     }
 
     var isWellFormed: Bool {
