@@ -529,20 +529,10 @@ struct ClipboardQuickPanelView: View {
                         }
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            Group {
-                                if filtered.count <= Self.eagerRowLimit {
-                                    HStack(spacing: Self.cardSpacing) { topAnchor; sections }
-                                } else {
-                                    LazyHStack(spacing: Self.cardSpacing) { topAnchor; sections }
-                                }
-                            }
-                            .padding(.trailing, Self.listInset)
-                            .padding(.vertical, 10)
-                            .frame(maxHeight: .infinity)
-                            // A copy made while the shelf is open slides in at
-                            // the front and pushes the others along.
-                            .animation(.spring(response: 0.35, dampingFraction: 0.86),
-                                       value: filtered.map(\.id))
+                            LazyHStack(spacing: Self.cardSpacing) { topAnchor; sections }
+                                .padding(.trailing, Self.listInset)
+                                .padding(.vertical, 10)
+                                .frame(maxHeight: .infinity)
                         }
                     }
                 }
@@ -578,8 +568,9 @@ struct ClipboardQuickPanelView: View {
 
     /// Emits the headers, rows and cards straight into the enclosing lazy
     /// stack. If wrapped, the whole section becomes one lazy unit and builds
-    /// every entry.
-    private static let eagerRowLimit = 300
+    /// every entry. Cards always stay lazy because only ~6-10 fit on screen
+    /// at once; a plain list uses an eager stack only for small histories.
+    private static let eagerRowLimit = 50
 
     private static let listVerticalInset: CGFloat = 6
     private static let listInset: CGFloat = 20
@@ -683,8 +674,6 @@ struct ClipboardQuickPanelView: View {
     private func cards(_ entries: [ClipboardHistoryEntry], context: RenderContext) -> some View {
         ForEach(entries) { entry in
             entryView(entry, context: context)
-                .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity),
-                                        removal: .opacity))
         }
     }
 
@@ -974,17 +963,21 @@ private struct QuickEntryView: View, Equatable {
             cardFooter
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
-        .background(Color(nsColor: .textBackgroundColor))
         .overlay {
             if marked {
                 Color.accentColor.opacity(isBatchSelected ? 0.08 : 0.03).allowsHitTesting(false)
             }
         }
         .clipShape(shape)
+        .background(
+            shape
+                .fill(Color(nsColor: .textBackgroundColor))
+                .shadow(color: .black.opacity(isHovered ? 0.18 : 0.09),
+                        radius: isHovered ? 7 : 3,
+                        y: isHovered ? 3 : 1.5)
+        )
         .overlay(shape.strokeBorder(marked ? Color.accentColor : Color.primary.opacity(0.09),
                                     lineWidth: marked ? 2.5 : 0.75))
-        .shadow(color: .black.opacity(isHovered ? 0.18 : 0.09), radius: isHovered ? 7 : 3,
-                y: isHovered ? 3 : 1.5)
     }
 
     private var collectionDots: some View {

@@ -66,6 +66,7 @@ enum ClipboardFeatureTests {
         var activeQuickTypeFilter = TypeFilter.all
         var quickWindowPinned = false
         var shelfIsSlidingOut = false
+        var dismissingForPaste = false
         var shelfDepartureWork: [() -> Void] = []
         func ensurePanel() -> NSPanel { openingPanel }
         func rememberPasteTarget() {}
@@ -135,6 +136,7 @@ enum ClipboardFeatureTests {
         var trusted = true
         var promptedForAccessibility = false
         var shelfIsSlidingOut = false
+        var dismissingForPaste = false
         var shelfDepartureWork: [() -> Void] = []
         var quickWindowPresentationID = UUID()
         var quickLayout = ClipboardHistoryLayout.cards

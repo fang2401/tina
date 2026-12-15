@@ -999,6 +999,29 @@ struct ClipboardHistorySearchCache {
         foldedEntries[id] != nil
     }
 
+    /// Entries whose folded text is missing or stale, returned as lightweight
+    /// `(id, source)` pairs so folding can run off the main thread.
+    func uncachedInputs(for entries: [ClipboardHistoryEntry], imageLabel: String) -> [(UUID, String)] {
+        var missing: [(UUID, String)] = []
+        for entry in entries {
+            let source = entry.searchableText(imageLabel: imageLabel)
+            if let existing = foldedEntries[entry.id], existing.source == source {
+                continue
+            }
+            missing.append((entry.id, source))
+        }
+        return missing
+    }
+
+    /// Merges entries folded off-main into the cache without invalidating any
+    /// fresher entry folded on main in the meantime.
+    mutating func mergeFolded(_ folded: [UUID: ClipboardHistorySearchFolded]) {
+        guard !folded.isEmpty else { return }
+        for (id, value) in folded where foldedEntries[id]?.source != value.source {
+            foldedEntries[id] = value
+        }
+    }
+
     mutating func clear() {
         foldedEntries.removeAll()
         cachedCandidates.removeAll()
