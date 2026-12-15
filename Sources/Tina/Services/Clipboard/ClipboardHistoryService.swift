@@ -707,7 +707,34 @@ final class ClipboardHistoryService: ObservableObject {
     private var entriesStamp = 0
     private var filterCache: [ClipboardHistorySearchSurface: ClipboardHistorySearchResults] = [:]
     private var searchCache = ClipboardHistorySearchCache()
+    private var searchWarmWork: Task<Void, Never>?
     private var deferredSearchWork: [ClipboardHistorySearchSurface: Task<Void, Never>] = [:]
+
+    /// Folds uncached entries off the main thread when the quick window opens
+    /// so the first search keystroke does not stall normalizing the history.
+    private func warmSearchCacheIfNeeded() {
+        searchWarmWork?.cancel()
+        guard !entries.isEmpty else { return }
+        let imageLabel = FeatureStrings.clipboard(L10n.shared.language).imageEntryLabel
+        let missing = searchCache.uncachedInputs(for: entries, imageLabel: imageLabel)
+        guard !missing.isEmpty else { return }
+        let stamp = entriesStamp
+        searchWarmWork = Task.detached(priority: .userInitiated) { [weak self] in
+            var folded: [UUID: ClipboardHistorySearchFolded] = [:]
+            folded.reserveCapacity(missing.count)
+            for (id, source) in missing {
+                if Task.isCancelled { return }
+                folded[id] = ClipboardHistorySearchFolded(source: source)
+            }
+            guard !Task.isCancelled else { return }
+            let result = folded
+            await MainActor.run { [weak self] in
+                guard let self, !Task.isCancelled, self.entriesStamp == stamp else { return }
+                self.searchCache.mergeFolded(result)
+                self.searchWarmWork = nil
+            }
+        }
+    }
 
     func cancelSearch(on surface: ClipboardHistorySearchSurface) {
         deferredSearchWork.removeValue(forKey: surface)?.cancel()
@@ -873,6 +900,7 @@ final class ClipboardHistoryService: ObservableObject {
         let presentation = quickWindowPresentationID
         let stayOpen = quickWindowPinned && quickLayout == .cards
         if !stayOpen {
+            dismissingForPaste = true
             hideHistoryWindow()
             pasteTargetApp = nil
         }
@@ -1794,6 +1822,7 @@ final class ClipboardHistoryService: ObservableObject {
     /// newer one began leaves the window to the newer one.
     private var shelfSlideGeneration = 0
     private var shelfIsSlidingOut = false
+    private var dismissingForPaste = false
     /// What waits for the shelf to finish sliding away: until then it keeps
     /// the keyboard, so a Command-V sent to the app behind would land in the
     /// shelf instead.
@@ -1830,11 +1859,11 @@ final class ClipboardHistoryService: ObservableObject {
             panel.makeKey()
         }
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = comingIn ? 0.3 : 0.2
+            context.duration = comingIn ? 0.16 : 0.08
             context.timingFunction = comingIn
                 ? CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
                 : CAMediaTimingFunction(name: .easeIn)
-            panel.animator().setFrame(comingIn ? shown : hidden, display: true)
+            panel.animator().setFrame(comingIn ? shown : hidden, display: false)
         }, completionHandler: { [weak self, weak panel] in
             guard let self, let panel, self.shelfSlideGeneration == generation else { return }
             if !comingIn {
@@ -1846,17 +1875,19 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     func hideHistoryWindow(forPlainPaste: Bool = false) {
+        let immediatePaste = dismissingForPaste
+        dismissingForPaste = false
         if !forPlainPaste { invalidatePlainPaste() }
         cancelSearch(on: .quick)
         // What was copied in the panel is read now, as the panel's, so a copy
         // made right after in the app behind is credited to that app.
-        if !forPlainPaste, panel?.isVisible == true { captureIfChanged(historyPanelClosing: true) }
+        if !forPlainPaste, !immediatePaste, panel?.isVisible == true { captureIfChanged(historyPanelClosing: true) }
         removeKeyMonitor()
         removeDismissMonitors()
         // Ordering out keeps an open confirmation attached, and it would come
         // back with its old count the next time the window opens.
         if let panel, let sheet = panel.attachedSheet { panel.endSheet(sheet) }
-        if let panel, panel.isVisible, quickLayout == .cards,
+        if let panel, panel.isVisible, quickLayout == .cards, !immediatePaste,
            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             if !shelfIsSlidingOut { slideShelf(panel, in: false) }
         } else {
@@ -1944,9 +1975,10 @@ final class ClipboardHistoryService: ObservableObject {
         }
         pendingPlainPaste = request
         pasteTargetApp = nil
+        dismissingForPaste = true
         hideHistoryWindow(forPlainPaste: true)
         afterShelfLeaves { [weak self] in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
                 guard let self else { return }
                 let canSend = { [weak self] in
                     isCurrent() && self?.panel?.isVisible == false
@@ -1983,7 +2015,7 @@ final class ClipboardHistoryService: ObservableObject {
             return
         }
         afterShelfLeaves { [weak self] in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
                 guard let self, self.pasteStillLands(in: app, presentation: presentation) else { return }
                 self.readPasteboardChangeCount { count in
                     guard count == changeCount, self.pasteStillLands(in: app, presentation: presentation) else { return }
@@ -2203,6 +2235,7 @@ final class ClipboardHistoryService: ObservableObject {
     @Published private(set) var quickSearchFocusRequest = 0
 
     private func installKeyMonitor(for panel: NSPanel) {
+        warmSearchCacheIfNeeded()
         removeKeyMonitor()
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self, weak panel] event in
             guard let self, let panel, event.window === panel else { return event }

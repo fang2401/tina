@@ -65,7 +65,7 @@ private struct ClipboardHistoryDragSource: NSViewRepresentable {
             guard source?.isEnabled == true, wasPressed,
                   bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
             guard let pressedSource else { return }
-            if event.clickCount == 2, let doubleClick = pressedSource.doubleClick {
+            if event.clickCount >= 2, let doubleClick = pressedSource.doubleClick {
                 doubleClick()
             } else {
                 pressedSource.activate()
