@@ -3470,11 +3470,19 @@ enum CommandBarTerminationContract {
     }
     final class Recorder {
         static var shared = Recorder()
-        enum Phase { case idle, recording, finishing }
+        enum Phase { case idle, recording, finishing, finishingVideo }
         var phase: Phase = .idle
+        var now = SuspendingClock.now
+        var videoQuitDeadline: SuspendingClock.Instant?
         var closing = false
         var stopRequests = 0
         var onFinish: (() -> Void)?
+
+        func shouldCancelTerminationForVideo() -> Bool {
+            RecorderSupport.shouldCancelVideoQuit(isFinishing: phase == .finishingVideo || phase == .finishing,
+                                                  isAudioOnly: phase != .finishingVideo,
+                                                  deadline: &videoQuitDeadline, now: now)
+        }
 
         func beginTermination() -> Bool {
             closing = true
@@ -3499,8 +3507,10 @@ enum CommandBarTerminationContract {
     final class Runtime {
         static var shared = Runtime()
         var relaunchAllowed = true
+        var relaunchRequested = false
         var preparationCount = 0
         var idleAtPreparation = false
+        func cancelRelaunch() { relaunchRequested = false }
         func prepareRelaunchIfRequested() -> Bool {
             preparationCount += 1
             idleAtPreparation = Finder.io.isIdle
@@ -3528,6 +3538,7 @@ enum CommandBarTerminationContract {
         typealias FeatureRuntime = Runtime
         typealias MenuBarOrganizer = Organizer
         var terminationPreparationPending = false
+        var quittingForBundleChange = false
     }
     // The actual FeatureRuntime relaunch methods are extracted alongside
     // the delegate. Replace only the process launch and termination edges.
@@ -3609,6 +3620,24 @@ enum CommandBarTerminationContract {
         }
         suite.expect(retries == [.terminateNow] && captionsApp.replies.isEmpty && !CaptionService.shared.isBusy,
                      "quit retries once after main-queue caption teardown without replying to a cancelled request")
+        let (updating, updatingApp) = reset(borrowed: false)
+        updating.quittingForBundleChange = true
+        Recorder.shared.phase = .finishingVideo
+        CaptionService.shared.isListening = true
+        var updateReply: Application.TerminateReply?
+        updatingApp.retryTermination = { [weak updatingApp] in
+            guard let updatingApp else { return }
+            updateReply = updating.applicationShouldTerminate(updatingApp)
+        }
+        suite.expect(updating.applicationShouldTerminate(updatingApp) == .terminateCancel,
+                     "an installer still drains live captions before quitting")
+        let updateDeadline = ProcessInfo.processInfo.systemUptime + 3
+        while updateReply == nil && ProcessInfo.processInfo.systemUptime < updateDeadline {
+            _ = RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
+        }
+        suite.expect(updateReply == .terminateNow && Recorder.shared.videoQuitDeadline == nil
+                     && !updating.quittingForBundleChange,
+                     "the caption retry preserves a committed bundle change only for that quit")
         let (idle, idleApp) = reset(borrowed: false)
         suite.expect(idle.applicationShouldTerminate(idleApp) == .terminateNow
                      && idleApp.replies.isEmpty,
