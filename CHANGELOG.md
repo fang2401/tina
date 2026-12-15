@@ -11,6 +11,21 @@ here before the version in `Resources/Info.plist` is bumped.
 
 ## [Unreleased]
 
+## [3.21.3] - 2026-12-16
+
+### Changed
+- Scratchpad reuses the preview of a long note until its text changes.
+
+### Fixed
+- Dynamic Island uses shorter capture names in tight spaces and keeps long microphone and recording labels readable.
+- Clipboard History, Command Bar and Text Snippets cancel delayed pastes if the destination changes. A late snippet no longer erases its trigger.
+- Finder skips late file moves and cancels delayed image pastes when the clipboard or destination changes. The Shelf menu keeps pointing to the original file.
+- Recent Captures shows elapsed time in the app language. Copied screenshots stay in a private cache that removes only files Tina can identify.
+- Tina waits for a stopped video to finish saving before quitting or importing settings. You can quit again after 20 seconds if saving stalls.
+- Super key restores only its own mappings on each keyboard. A delayed App Switcher shortcut no longer closes windows in two apps.
+- App Updates keeps excluded apps in local package matching to avoid offering an update for the wrong app. Cleaner resumes scheduled scans after you turn it back on.
+- The Features list keeps its scroll position when notices change in quick succession.
+
 ## [3.21.2] - 2026-12-15
 
 ### Fixed
