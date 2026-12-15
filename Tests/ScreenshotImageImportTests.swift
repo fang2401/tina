@@ -93,13 +93,18 @@ enum ScreenshotImageImportTests {
                     continue
                 }
                 let moved = source.appendingPathExtension("moved")
+                let original = try Data(contentsOf: source)
                 let size = ScreenshotImageImport(url: source)?.pixelSize
                 try FileManager.default.moveItem(at: source, to: moved)
                 let replacement = NSBitmapImageRep(cgImage: ScreenshotCanvasSupportTests.image(width: 3, height: 4))
                 try replacement.representation(using: .png, properties: [:])!.write(to: source)
+                suite.expect(ScreenshotImageImport.pinData(from: reference) == original,
+                             "pinning keeps the original bytes after a rename and replacement")
                 suite.expect(size != nil && ScreenshotImageImport(file: reference)?.pixelSize == size,
                              "editing follows the original \(source.pathExtension) through a rename and replacement")
                 try FileManager.default.removeItem(at: moved)
+                suite.expect(ScreenshotImageImport.pinData(from: reference) == nil,
+                             "pinning skips a replacement after the original disappears")
                 suite.expect(ScreenshotImageImport(file: reference) == nil,
                              "the editor cannot import the replacement after the original disappears")
             }

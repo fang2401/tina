@@ -752,8 +752,10 @@ final class ShelfTileView: NSView, NSDraggingSource {
     }
 
     @objc private func pinImages() {
-        guard AppFeature.screenshot.isAvailable else { return }
-        ScreenshotPinImport.shared.read(urls: actionURLs, receive: ScreenshotWorkspaceAction.pin)
+        guard AppFeature.screenshot.isAvailable, let files = actionFiles,
+              ShelfInteractionSupport.editableImage(in: files.urls) != nil,
+              let reference = files.currentReferences.first else { return }
+        ScreenshotPinImport.shared.read(reference: reference, receive: ScreenshotWorkspaceAction.pin)
     }
 
     @objc private func editImage() {

@@ -13,6 +13,25 @@ import UniformTypeIdentifiers
 
 /// Reads encoded dimensions before decoding, so declining a large file allocates no bitmap.
 struct ScreenshotImageImport {
+    /// Keep the Shelf's file identity through the background read. Pinning
+    /// needs the original bytes too, including all frames of animated images.
+    static func pinData(from reference: NSURL) -> Data? {
+        guard reference.isFileReferenceURL(),
+              let values = try? reference.resourceValues(forKeys: [.isRegularFileKey]),
+              values[.isRegularFileKey] as? Bool == true,
+              let stream = CFReadStreamCreateWithFile(nil, reference as CFURL) as InputStream? else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count >= 0 else { return nil }
+            if count == 0 { return data }
+            data.append(buffer, count: count)
+        }
+    }
+
     static let maximumDimension = 6_000
     private let source: CGImageSource
     private let sourceIndex: Int

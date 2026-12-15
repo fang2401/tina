@@ -456,14 +456,18 @@ enum RecorderPreparationTests {
         let host = Quit.Host()
         let app = Quit.Application()
         let recorder = Quit.Recorder.shared
+        let captions = Quit.CaptionService.shared
         let runtime = Quit.Runtime.shared
         let closing = Quit.Finder.closing
         defer {
             Quit.Recorder.shared = recorder
+            Quit.CaptionService.shared = captions
             Quit.Runtime.shared = runtime
             Quit.Finder.closing = closing
         }
         func beginVideoStop() -> Quit.Recorder {
+            // A successful quit leaves caption admission closed in that process.
+            Quit.CaptionService.shared = Quit.CaptionService()
             Quit.Finder.closing = false
             Quit.Runtime.shared = Quit.Runtime()
             let video = Quit.Recorder()
