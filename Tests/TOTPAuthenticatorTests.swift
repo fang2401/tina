@@ -873,6 +873,26 @@ enum TOTPAuthenticatorTests {
         suite.expect(!String(data: (try? JSONEncoder().encode(account)) ?? Data(), encoding: .utf8)!
                         .lowercased().contains("secret"),
                      "the encoded account model never mentions a secret")
+
+        suite.expect(TOTPAccount(name: "SpringJill2209@outlook.com", issuer: "Microsoft").displayName
+                        == "Microsoft - SpringJill2209",
+                     "displayName formats stored email accounts with issuer prefix")
+        suite.expect(TOTPAccount(name: "zbl-jerry", issuer: "GitHub").displayName
+                        == "GitHub - zbl-jerry",
+                     "displayName formats stored non-email accounts with issuer prefix")
+        suite.expect(TOTPAccount(name: "GitHub - alice", issuer: "GitHub").displayName
+                        == "GitHub - alice",
+                     "displayName does not duplicate an existing issuer prefix")
+        suite.expect(TOTPAccount(name: "github - alice", issuer: "GitHub").displayName
+                        == "github - alice",
+                     "displayName matches an existing issuer prefix case-insensitively")
+        suite.expect(TOTPAccount(name: "JuiceFS", issuer: "JuiceFS").displayName == "JuiceFS",
+                     "displayName deduplicates identical name and issuer")
+        suite.expect(TOTPAccount(name: "alice@example.com", issuer: "").displayName
+                        == "alice@example.com",
+                     "displayName keeps the full account name when issuer is empty")
+        suite.expect(TOTPAccount(name: "", issuer: "Aliyun").displayName == "Aliyun",
+                     "displayName falls back to issuer when name is empty")
     }
 }
 
