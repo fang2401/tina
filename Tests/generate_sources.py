@@ -442,7 +442,7 @@ def main():
     write("ScreenshotImageFileOutput.swift", "import AppKit\nextension ScreenshotImageFileTests.Service {\n"
           + "".join(declaration("Sources/Tina/Services/QuickTools/ScreenshotService.swift", prefix)
                     for prefix in ["    static func dragItemProvider(", "    static func temporaryExportFile(",
-                                   "    static func saveDestination(",
+                                   "    static func saveDestination(", "    static func rewindNumberSequence(",
                                    "    private static func fileName("])
           + "}\n")
     write("ScreenshotClipboard.swift", "import AppKit\nextension ScreenshotClipboardTests {\n"
