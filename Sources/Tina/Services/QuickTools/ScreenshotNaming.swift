@@ -12,6 +12,7 @@ struct ScreenshotNaming: Equatable, Sendable {
 
     private let app: String?
     private let title: String?
+    private var windowPrefix: String?
 
     static let empty = ScreenshotNaming()
     static let example = ScreenshotNaming(app: "Tina", title: "Demo")
@@ -19,6 +20,33 @@ struct ScreenshotNaming: Equatable, Sendable {
     init(app: String? = nil, title: String? = nil) {
         self.app = app.map { Self.clean($0, limit: 72) }
         self.title = title.map { Self.clean($0, limit: 120) }
+    }
+
+    /// Only a verified window gets an automatic prefix. Region captures can
+    /// still have an app for explicit %app tokens.
+    static func window(localizedName: String?, ownerName: String?, title: String? = nil) -> Self {
+        for name in [localizedName, ownerName].compactMap({ $0 }) {
+            let stripped = name.components(separatedBy: .controlCharacters.union(.newlines)).joined()
+            let safe = clean(stripped, limit: 72)
+            guard safe != "-" else { continue }
+            var source = Self(app: safe, title: title)
+            source.windowPrefix = String(safe.prefix(64))
+            return source
+        }
+        return Self(title: title)
+    }
+
+    func prefixedFileName(_ name: String, pattern: String) -> String {
+        guard let windowPrefix, !pattern.hasPrefix("%app") else { return name }
+        // Reserve room for the largest collision suffix (" 9999") without
+        // truncating the expanded template, sequence number or extension.
+        let budget = 255 - name.utf8.count - 1 - 5
+        var prefix = ""
+        for character in windowPrefix {
+            guard prefix.utf8.count + character.utf8.count <= budget else { break }
+            prefix.append(character)
+        }
+        return prefix.isEmpty ? name : prefix + "-" + name
     }
 
     // Insert source text last and in one pass. A window can itself be named "%app".

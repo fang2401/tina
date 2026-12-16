@@ -1476,20 +1476,21 @@ final class ScreenshotService: ObservableObject {
         let defaults = UserDefaults.standard
         let pattern = (defaults.string(forKey: DefaultsKey.screenshotFileNamePattern) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !pattern.isEmpty else {
-            return (ScreenshotSupport.fileName(prefix: strings.fileNamePrefix, date: Date(),
-                                               fileExtension: fileExtension), nil)
-        }
-
-        if ScreenshotSupport.fileNamePatternUsesNumber(pattern) {
-            let number = defaults.integer(forKey: DefaultsKey.screenshotFileNumberNext)
-            let expanded = ScreenshotSupport.expandFileNamePattern(pattern, date: Date(), number: number, source: source)
-            defaults.set(number + 1, forKey: DefaultsKey.screenshotFileNumberNext)
-            return (expanded + "." + fileExtension, number)
+        let name: String
+        let consumed: Int?
+        if pattern.isEmpty {
+            name = ScreenshotSupport.fileName(prefix: strings.fileNamePrefix, date: Date(),
+                                              fileExtension: fileExtension)
+            consumed = nil
         } else {
-            let expanded = ScreenshotSupport.expandFileNamePattern(pattern, date: Date(), number: 0, source: source)
-            return (expanded + "." + fileExtension, nil)
+            consumed = ScreenshotSupport.fileNamePatternUsesNumber(pattern)
+                ? defaults.integer(forKey: DefaultsKey.screenshotFileNumberNext) : nil
+            let expanded = ScreenshotSupport.expandFileNamePattern(pattern, date: Date(),
+                                                                    number: consumed ?? 0, source: source)
+            name = expanded + "." + fileExtension
+            if let consumed { defaults.set(consumed + 1, forKey: DefaultsKey.screenshotFileNumberNext) }
         }
+        return (source.prefixedFileName(name, pattern: pattern), consumed)
     }
 
     /// Gives a consumed "%#" number back after its save failed or was

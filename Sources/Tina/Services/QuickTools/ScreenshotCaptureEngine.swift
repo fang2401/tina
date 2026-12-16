@@ -570,7 +570,6 @@ extension ScreenshotCaptureEngine {
         let pattern = defaults.string(forKey: DefaultsKey.screenshotFileNamePattern) ?? ""
         let wantsApp = pattern.contains("%app")
         let wantsTitle = pattern.contains("%title") && defaults.bool(forKey: ScreenshotNaming.titleKey)
-        guard wantsApp || wantsTitle, CGPreflightScreenCaptureAccess() else { return .empty }
 
         let target: (id: CGWindowID, pid: pid_t)?
         if case let .window(id, owner, _, _) = refreshOrigin {
@@ -578,6 +577,7 @@ extension ScreenshotCaptureEngine {
         } else {
             target = nil
         }
+        guard target != nil || wantsApp || wantsTitle, CGPreflightScreenCaptureAccess() else { return .empty }
         let options: CGWindowListOption = target == nil
             ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionIncludingWindow
         guard let windows = CGWindowListCopyWindowInfo(options, target?.id ?? kCGNullWindowID)
@@ -594,8 +594,13 @@ extension ScreenshotCaptureEngine {
                       let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
                       CGRect(dictionaryRepresentation: bounds)?.contains(center) == true else { continue }
             }
-            return ScreenshotNaming(app: wantsApp ? entry[kCGWindowOwnerName as String] as? String : nil,
-                                    title: wantsTitle ? entry[kCGWindowName as String] as? String : nil)
+            let ownerName = entry[kCGWindowOwnerName as String] as? String
+            let title = wantsTitle ? entry[kCGWindowName as String] as? String : nil
+            if target != nil {
+                return .window(localizedName: NSRunningApplication(processIdentifier: pid)?.localizedName,
+                               ownerName: ownerName, title: title)
+            }
+            return ScreenshotNaming(app: wantsApp ? ownerName : nil, title: title)
         }
         return .empty
     }

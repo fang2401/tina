@@ -63,6 +63,7 @@ enum ScreenshotImageFileTests {
             }
             let defaultDestination = Service.saveDestination(strings: .enUS)
             suite.expect(defaultDestination.url.pathExtension == "png", "ordinary screenshots keep their default PNG naming")
+            try checkWindowNames(suite)
             guard let dragged = Service.temporaryExportFile(image: opaque, scale: 2,
                                                             strings: .enUS, preferredFormat: .jpeg) else {
                 suite.expect(false, "an imported JPEG can be exported as a drag file")
@@ -84,6 +85,43 @@ enum ScreenshotImageFileTests {
             suite.expect(false, "file-output fixtures: \(error)")
         }
         transparency(suite)
+    }
+
+    private static func checkWindowNames(_ suite: TestSuite) throws {
+        let defaults = UserDefaults.standard
+        let window = ScreenshotNaming.window(localizedName: " 微信 ", ownerName: "WeChat")
+        defaults.set("", forKey: DefaultsKey.screenshotFileNamePattern)
+        let direct = Service.saveDestination(strings: .enUS, source: window)
+        suite.expect(direct.url.lastPathComponent.hasPrefix("微信-Screenshot ") && direct.consumedNumber == nil,
+                     "window screenshots use the localized app before the default name")
+        defaults.set("shot-%##", forKey: DefaultsKey.screenshotFileNamePattern)
+        defaults.set(7, forKey: DefaultsKey.screenshotFileNumberNext)
+        for suffix in ["", " 2", " 3"] {
+            let output = Service.saveDestination(strings: .enUS, fileExtension: "jpg", source: window)
+            suite.expect(output.url.lastPathComponent == "微信-shot-07\(suffix).jpg" && output.consumedNumber == 7,
+                         "window naming precedes collision checks and preserves the editor extension")
+            try Data().write(to: output.url, options: .withoutOverwriting)
+            Service.rewindNumberSequence(toReuse: 7)
+        }
+        defaults.set("%app-demo", forKey: DefaultsKey.screenshotFileNamePattern)
+        suite.expect(Service.saveDestination(strings: .enUS, source: window).url.lastPathComponent == "微信-demo.png",
+                     "a leading app token already provides the prefix")
+        defaults.set("demo", forKey: DefaultsKey.screenshotFileNamePattern)
+        for source in [ScreenshotNaming.empty, ScreenshotNaming(app: "Region"),
+                       .window(localizedName: " \n", ownerName: nil)] {
+            suite.expect(Service.saveDestination(strings: .enUS, source: source).url.lastPathComponent == "demo.png",
+                         "non-window and missing sources retain the template")
+        }
+        let fallback = ScreenshotNaming.window(localizedName: "", ownerName: " A/B:C\nD ")
+        suite.expect(Service.saveDestination(strings: .enUS, source: fallback).url.lastPathComponent == "A-B-CD-demo.png",
+                     "owner fallback strips controls and replaces path separators")
+        let long = ScreenshotNaming.window(localizedName: String(repeating: "图", count: 100), ownerName: nil)
+        let stem = String(repeating: "a", count: 220)
+        defaults.set(stem, forKey: DefaultsKey.screenshotFileNamePattern)
+        let url = Service.saveDestination(strings: .enUS, source: long).url
+        try Data().write(to: url)
+        suite.expect(url.lastPathComponent.utf8.count <= 250 && url.lastPathComponent.hasSuffix("-" + stem + ".png"),
+                     "a long Unicode prefix leaves room for the full template and collision suffix")
     }
 
     private static func checkDrag(_ provider: NSItemProvider?, format: MediaImageFormat, suite: TestSuite) {
