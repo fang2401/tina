@@ -48,15 +48,15 @@ enum CleanerScanFlowTests {
         var runObserver: (token: UUID, subscription: AnyCancellable)? {
             didSet { CleanerScheduler.shared.isRunning = runObserver != nil }
         }
-        var finished: [(freed: Int64, failed: Int)] = []
+        var finished: [(freed: Int64, failed: Int, moved: Int64)] = []
         var retries = 0
         func schedule(at date: Date) { retries += 1 }
         func scheduleNext() {}
         func stop() { runObserver = nil }
-        func finishRun(freed: Int64, failed: Int) {
+        func finishRun(freed: Int64, failed: Int, moved: Int64 = 0) {
             runObserver = nil
             Scanner.shared.reset()
-            finished.append((freed, failed))
+            finished.append((freed, failed, moved))
         }
     }
     class ScannerState {
