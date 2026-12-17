@@ -154,8 +154,10 @@ def main():
     resolver_constants = "".join(
         next(line for line in resolver_lines if line.startswith(prefix))
         .replace("private static", "static", 1) + "\n"
-        for prefix in ["    private static let remoteElementIDLimit:",
-                       "    static let remoteLookupBudget:"])
+        for prefix in ["    static let remoteElementIDLimit:",
+                       "    static let remoteLookupBudget:",
+                       "    static let chosenWindowIDLimit:",
+                       "    static let chosenWindowBudget:"])
     write("AXHiddenSpaceLookup.swift", "import ApplicationServices\nimport CoreGraphics\nimport Foundation\n"
           + "extension AXHiddenSpaceLookupTests.Resolver {\n"
           + resolver_constants
@@ -437,13 +439,19 @@ def main():
           + declaration("Sources/Tina/UI/Notch/NotchView.swift", "    func title(_ language: AppLanguage)",
                         scope="extension NotchModule: PanelOrderItem {")
           + "}\n")
+    scrolling = declaration("Sources/Tina/Services/QuickTools/ScreenshotScrollingCapture.swift",
+                            "enum ScreenshotScrollingCapture {")
+    # A virtual clock must replace both sides of the sampling interval.
+    # Mixing real sleeps with a frozen clock would hang the capture loop.
+    if scrolling.count("ProcessInfo.processInfo.systemUptime") != 4 or scrolling.count("Task.sleep(nanoseconds:") != 1:
+        raise ValueError("Expected the scrolling capture clock reads and sample delay")
     write("ScrollingCaptureLoop.swift", "import AppKit\nimport CoreGraphics\n"
           + "extension ScreenshotScrollingCaptureTests {\n"
           + declaration("Sources/Tina/Services/QuickTools/ScreenshotAutomaticScroller.swift",
                         "final class ScreenshotAutomaticScroller:").replace("event.post(tap:", "Desktop.record(event, tap:")
-          + declaration("Sources/Tina/Services/QuickTools/ScreenshotScrollingCapture.swift",
-                        "enum ScreenshotScrollingCapture {").replace(
-                            "    private static func stitch(", "    static func stitch(")
+          + scrolling.replace("    private static func stitch(", "    static func stitch(")
+          .replace("ProcessInfo.processInfo.systemUptime", "source.clock.now")
+          .replace("Task.sleep(nanoseconds:", "source.clock.sleep(nanoseconds:")
           + "}\n")
     write("ClipboardHistoryImageEditor.swift", "import AppKit\nimport UniformTypeIdentifiers\n"
           + "extension ClipboardHistoryImageEditorTests {\nfinal class Host: Fixture {\n"
@@ -495,7 +503,9 @@ def main():
           + "".join(declaration(recent_captures, prefix).replace(
               "ScreenshotSupport.copiedFilesDirectory()", "ScreenshotClipboardTests.copyDirectory")
               for prefix in [
-                  "    private func currentScreenshotGeneration()", "    func prepareForCopy()", "    private final class CopyRequest {",
+                  "    private func currentScreenshotGeneration()",
+                  "    func showHistoryWindow()", "    func prepareForCopy()",
+                  "    private final class CopyRequest {",
                   "    private final class CopyOutput {", "    func copy(", "    private func publishCopy(",
                   "    private func finishCopy(", "    private func loadScreenshot(",
                   "    private static func isSafeName(", "    func recordScreenshot(",
@@ -1098,6 +1108,8 @@ def main():
               "    func canPastePlainText(", "    func pasteQuickEntryAsPlainText(",
               "    private func invalidatePlainPaste("]).replace("private func invalidatePlainPaste", "func invalidatePlainPaste")
           + declaration(clipboard, "    private var plainPasteSessionIsActive:")
+          + declaration(clipboard, "    private var historySessionIsActive:")
+          + declaration(clipboard, "    var canCopyFromCommandBar:")
           + declaration(clipboard, "    private var anotherWindowHasKeys:").replace("private var", "var", 1)
           + declaration(clipboard, "    private func pasteIntoPreviousApp(").replace("private func", "func", 1)
           + "".join(declaration(clipboard, prefix).replace("private func", "func", 1)
@@ -1730,6 +1742,11 @@ def main():
               "    func reset()", "    func endHostedSession()", "    func cancelHostedScan(",
               "    func scan(", "    func cleanSelected(",
               "    func setInclude(_ include: Bool, for id:"])
+          + "}\nfinal class Schedule: ScheduleState {\ntypealias JunkCleaner = Scanner\n"
+          + declaration("Sources/Tina/Services/Cleaner/CleanerScheduler.swift",
+                        "    private func runAutomaticCleanup()")
+            .replace("private func", "func", 1)
+            .replace(".receive(on: DispatchQueue.main)\n            .sink {", ".sinkOnQueue {", 1)
           + "}\n}\n")
 
     super_key = "Sources/Tina/Services/SuperKey/SuperKeyService.swift"

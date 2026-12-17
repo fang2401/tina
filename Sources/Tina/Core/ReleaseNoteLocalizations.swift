@@ -52,6 +52,16 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        // 3.21.4
+        "Window screenshot filenames now start with the app name unless the template already starts with %app. Thanks to @fang2401.": "窗口截图文件名现在会以应用名开头。如果模板已以 %app 开头，就不会重复添加。感谢 @fang2401。",
+        "App Switcher finds windows opened late in a long session on another desktop. Thanks to @JustinFB.": "应用切换器可以找到长时间使用后在其他桌面新开的窗口。感谢 @JustinFB。",
+        "After wake, dimmed displays stay dim and Tina rechecks monitor brightness even when speaker controls are off. Thanks to @maheshsaiganesh.": "唤醒后，调暗的显示器会保持原有亮度。即使关闭了扬声器控制，Tina 也会重新检查显示器亮度。感谢 @maheshsaiganesh。",
+        "Shelf files still open after an editor replaces them on save. Tina checks where the original went before accepting the replacement.": "编辑器在保存时替换文件后，仍可从暂存架打开它。Tina 会先核实原文件的去向。",
+        "Command Bar picks up recent clipboard changes. Recent Captures refreshes its copy state each time you open it, and screenshots can still copy as images when the file cache is unavailable.": "命令栏会读取剪贴板的最新变化。每次打开最近捕获都会刷新复制状态，文件缓存不可用时也能复制截图图像。",
+        "Cleaner runs on schedule with its page open and leaves results for review if you join a scan in progress.": "清理工具页面打开时仍会按计划扫描。如果你在扫描途中打开页面，结果会保留供你检查。",
+        "Mouse side buttons search large menus without blocking input and check the focused window again before navigating.": "鼠标侧键搜索大型菜单时不会阻塞输入，导航前会再次核对焦点窗口。",
+        "Volume Mixer preserves per-app boosts edited in an older version. Auto Quit handles apps that return no window list.": "音量混合器会保留在旧版中调整的应用音量增益。自动退出可以处理不返回窗口列表的应用。",
+        "Agent Usage recognizes the default Claude profile when its settings file is a symbolic link.": "智能体用量可以在默认 Claude 配置文件为符号链接时识别该账户。",
         // 3.21.3
         "Scratchpad reuses the preview of a long note until its text changes.": "便笺在内容未变时会复用长笔记的预览。",
         "Dynamic Island uses shorter capture names in tight spaces and keeps long microphone and recording labels readable.": "灵动岛在空间不足时会缩短截图工具名称，并让较长的麦克风和录制标签保持清晰。",
@@ -345,6 +355,16 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        // 3.21.4
+        "Window screenshot filenames now start with the app name unless the template already starts with %app. Thanks to @fang2401.": "視窗截圖檔名現在會以應用程式名稱開頭。如果範本已以 %app 開頭，就不會重複加入。感謝 @fang2401。",
+        "App Switcher finds windows opened late in a long session on another desktop. Thanks to @JustinFB.": "應用程式切換器可以找到長時間使用後在其他桌面新開的視窗。感謝 @JustinFB。",
+        "After wake, dimmed displays stay dim and Tina rechecks monitor brightness even when speaker controls are off. Thanks to @maheshsaiganesh.": "喚醒後，調暗的顯示器會維持原有亮度。即使關閉了揚聲器控制，Tina 也會重新檢查顯示器亮度。感謝 @maheshsaiganesh。",
+        "Shelf files still open after an editor replaces them on save. Tina checks where the original went before accepting the replacement.": "編輯器在儲存時替換檔案後，仍可從暫存架開啟它。Tina 會先核實原檔案的去向。",
+        "Command Bar picks up recent clipboard changes. Recent Captures refreshes its copy state each time you open it, and screenshots can still copy as images when the file cache is unavailable.": "命令列會讀取剪貼簿的最新變化。每次開啟最近擷取都會更新複製狀態，檔案快取無法使用時也能複製截圖影像。",
+        "Cleaner runs on schedule with its page open and leaves results for review if you join a scan in progress.": "清理工具頁面開啟時仍會按排程掃描。如果你在掃描途中開啟頁面，結果會保留供你檢查。",
+        "Mouse side buttons search large menus without blocking input and check the focused window again before navigating.": "滑鼠側鍵搜尋大型選單時不會阻塞輸入，導覽前會再次核對焦點視窗。",
+        "Volume Mixer preserves per-app boosts edited in an older version. Auto Quit handles apps that return no window list.": "音量混合器會保留在舊版中調整的應用程式音量增益。自動結束可以處理不傳回視窗列表的應用程式。",
+        "Agent Usage recognizes the default Claude profile when its settings file is a symbolic link.": "代理程式用量可以在預設 Claude 設定檔為符號連結時辨識該帳號。",
         // 3.21.3
         "Scratchpad reuses the preview of a long note until its text changes.": "便箋在內容未變時會重用長筆記的預覽。",
         "Dynamic Island uses shorter capture names in tight spaces and keeps long microphone and recording labels readable.": "動態島在空間不足時會縮短截圖工具名稱，並讓較長的麥克風和錄製標籤保持清晰。",
