@@ -11,6 +11,21 @@ here before the version in `Resources/Info.plist` is bumped.
 
 ## [Unreleased]
 
+## [3.21.4] - 2026-12-18
+
+### Changed
+- Window screenshot filenames now start with the app name unless the template already starts with %app. Thanks to @fang2401.
+
+### Fixed
+- App Switcher finds windows opened late in a long session on another desktop. Thanks to @JustinFB.
+- After wake, dimmed displays stay dim and Tina rechecks monitor brightness even when speaker controls are off. Thanks to @maheshsaiganesh.
+- Shelf files still open after an editor replaces them on save. Tina checks where the original went before accepting the replacement.
+- Command Bar picks up recent clipboard changes. Recent Captures refreshes its copy state each time you open it, and screenshots can still copy as images when the file cache is unavailable.
+- Cleaner runs on schedule with its page open and leaves results for review if you join a scan in progress.
+- Mouse side buttons search large menus without blocking input and check the focused window again before navigating.
+- Volume Mixer preserves per-app boosts edited in an older version. Auto Quit handles apps that return no window list.
+- Agent Usage recognizes the default Claude profile when its settings file is a symbolic link.
+
 ## [3.21.3] - 2026-12-16
 
 ### Changed
