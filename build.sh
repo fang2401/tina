@@ -760,6 +760,7 @@ if (( TEST )); then
         Sources/Tina/Services/CleaningMode/CleaningMouseReleaseGate.swift
         Sources/Tina/Services/Display/ExtraBrightnessSupport.swift
         Sources/Tina/Services/Display/NightWarmthSupport.swift
+        Sources/Tina/Services/ChargeLimit/ChargeLimitAccess.swift
         Sources/Tina/Services/ChargeLimit/ChargeLimitSupport.swift
         Sources/Tina/Services/ChargeLimit/ChargeLimitXPC.swift
         Sources/Tina/Services/Display/BrightnessSupport.swift
