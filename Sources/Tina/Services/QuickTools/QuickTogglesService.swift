@@ -46,11 +46,9 @@ enum QuickToggleAction: String, PanelOrderItem, Identifiable {
         }
     }
 
-    /// Rows whose new value only shows after the owning component relaunches:
-    /// the explicit restarts and the switches that write Dock or menu bar
-    /// preferences. Stage Manager applies without one.
     var relaunchesComponent: Bool {
-        restartsSystemComponent || systemSwitch?.restartTarget != nil
+        guard let systemSwitch else { return restartsSystemComponent }
+        return !systemSwitch.usesLiveDock && systemSwitch.restartTarget != nil
     }
 }
 
@@ -316,15 +314,21 @@ final class QuickTogglesService: ObservableObject {
 
     // MARK: - System switches (issue #29)
 
-    /// Flips one Dock, Stage Manager or menu bar preference. The current value
-    /// is read fresh, written and read back; the Dock and the menu bar then
-    /// relaunch because they only read their preferences at launch. A failed
-    /// write, a missing menu bar host or a failed relaunch reports the failure
-    /// and puts the previous value back, so the row never claims a change the
-    /// system did not take.
+    /// Send auto-hide directly to the running Dock. Restarting it can leave
+    /// the bar off-screen even after the system reserves space for it.
     func setSystemSwitch(_ action: QuickToggleAction, enabled: Bool) {
         guard available, let systemSwitch = action.systemSwitch,
               states[action] != .running else { return }
+        if systemSwitch.usesLiveDock {
+            guard beginRun(action) else { return }
+            // Serialize with the preview hold on main. A failed live write
+            // must never silently fall through to an unconfirmed restart.
+            let applied = CoreDock.setUserPreference(enabled)
+            AppLog.info(.quickTools, "switch=dockAutoHide path=live enabled=\(enabled) applied=\(applied)")
+            finishRun(action, state: applied ? nil : .failed)
+            systemSwitchRevision += 1
+            return
+        }
         if let target = systemSwitch.restartTarget {
             guard confirmRestart(target == .dock ? .restartDock : .restartMenuBar) else { return }
         }
@@ -358,6 +362,7 @@ final class QuickTogglesService: ObservableObject {
                 // attempted setting must reload the restored preference.
                 Self.relaunchMenuBarHosts(relaunchedMenuBarHosts).count == relaunchedMenuBarHosts.count
             })
+            AppLog.info(.quickTools, "switch=\(systemSwitch.rawValue) path=preferences enabled=\(enabled) result=\(result)")
             switch result {
             case .applied: self.finishRun(action, state: nil)
             case .failed: self.finishRun(action, state: .failed)
@@ -372,6 +377,7 @@ final class QuickTogglesService: ObservableObject {
     }
 
     private func systemSwitchState(_ systemSwitch: QuickTogglesSupport.SystemSwitch) -> Bool {
+        if systemSwitch.usesLiveDock, let enabled = CoreDock.userPreference() { return enabled }
         let value = CFPreferencesCopyValue(systemSwitch.key as CFString,
                                            Self.preferencesDomain(systemSwitch),
                                            kCFPreferencesCurrentUser,
@@ -525,6 +531,7 @@ final class QuickTogglesService: ObservableObject {
     /// fallback covers a Dock that ignores the signal, which killall reports
     /// as a failure.
     private static func restartDock() -> Bool {
+        AppLog.info(.quickTools, "restart component=Dock")
         guard !KillProcessSupport.isProtectedName("Dock") else { return false }
         if Shell.run("/usr/bin/killall", ["Dock"]).status == 0 { return true }
         return Shell.run("/bin/launchctl",

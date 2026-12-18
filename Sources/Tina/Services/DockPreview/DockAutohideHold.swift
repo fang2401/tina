@@ -51,7 +51,24 @@ final class DockAutohideHold {
     }
 }
 
-private enum CoreDock {
+enum CoreDock {
+    // A preview may have temporarily turned auto-hide off. Show the persistent
+    // choice and let a successful explicit change supersede its restoration.
+    static func userPreference(defaults: UserDefaults = .standard) -> Bool? {
+        if defaults.bool(forKey: DefaultsKey.dockPreviewRestoreAutohide) { return true }
+        return read()
+    }
+
+    static func setUserPreference(_ enabled: Bool, defaults: UserDefaults = .standard,
+                                  apply: (Bool) -> Bool = write) -> Bool {
+        guard apply(enabled) else { return false }
+        if defaults.bool(forKey: DefaultsKey.dockPreviewRestoreAutohide) {
+            defaults.removeObject(forKey: DefaultsKey.dockPreviewRestoreAutohide)
+            defaults.synchronize()
+        }
+        return true
+    }
+
     typealias Getter = @convention(c) () -> UInt8
     typealias Setter = @convention(c) (UInt8) -> Void
     // Retain the handle for the lifetime of the function pointers.

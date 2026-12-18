@@ -88,8 +88,16 @@ enum QuickTogglesSupport {
             }
         }
 
-        /// The component that only reads this preference at launch. Stage
-        /// Manager applies without a relaunch, so it has no target.
+        func usesLiveDock(supported: Bool) -> Bool {
+            self == .dockAutoHide && supported
+        }
+
+        var usesLiveDock: Bool {
+            usesLiveDock(supported: DockAutohideHold.isSupported)
+        }
+
+        /// Restart required by the preferences path, including the fallback
+        /// for systems without the live Dock API.
         var restartTarget: SystemComponent? {
             switch self {
             case .dockAutoHide, .dockLock: return .dock
