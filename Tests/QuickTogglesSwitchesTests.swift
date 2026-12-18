@@ -8,12 +8,48 @@ import Foundation
 /// the stored panel layout and the translated copy.
 enum QuickTogglesSwitchesTests {
     static func run(_ suite: TestSuite) {
+        liveDockSwitch(suite)
         flagsParseLikeThePreferencesStore(suite)
         plansNameTheOwningComponent(suite)
         statesDefaultOffAndReadBack(suite)
         rollsBackExactValueAndReportsFailure(suite)
         rowsAppendToTheStoredLayout(suite)
         copyIsTranslated(suite)
+    }
+
+    private static func liveDockSwitch(_ suite: TestSuite) {
+        typealias Switch = QuickTogglesSupport.SystemSwitch
+        suite.expect(Switch.allCases.filter { $0.usesLiveDock(supported: true) } == [.dockAutoHide],
+                     "only auto-hide can bypass the preferences path")
+        suite.expect(!Switch.dockAutoHide.usesLiveDock(supported: false)
+                     && Switch.dockAutoHide.restartTarget == .dock,
+                     "missing CoreDock symbols retain the confirmed Dock restart")
+
+        let name = "test.quick-toggles.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        var writes: [Bool] = []
+        func apply(_ enabled: Bool) -> Bool {
+            writes.append(enabled)
+            return true
+        }
+        for enabled in [true, false] {
+            suite.expect(CoreDock.setUserPreference(enabled, defaults: defaults, apply: apply),
+                         "both directions use the live setter")
+        }
+        suite.expect(writes == [true, false], "one live change per toggle")
+        let hold = DockAutohideHold(defaults: defaults, readAutohide: { true }, writeAutohide: apply)
+        suite.expect(hold.begin() && CoreDock.userPreference(defaults: defaults) == true,
+                     "a temporary preview does not change the displayed user preference")
+        suite.expect(!CoreDock.setUserPreference(false, defaults: defaults, apply: { _ in false })
+                     && defaults.bool(forKey: DefaultsKey.dockPreviewRestoreAutohide),
+                     "an unsuccessful write keeps the recovery marker")
+        suite.expect(CoreDock.setUserPreference(false, defaults: defaults, apply: apply),
+                     "the explicit setting supersedes a temporary hold")
+        hold.end()
+        suite.expect(writes == [true, false, false, false]
+                     && !defaults.bool(forKey: DefaultsKey.dockPreviewRestoreAutohide),
+                     "ending the preview cannot turn auto-hide back on")
     }
 
     private static func rollsBackExactValueAndReportsFailure(_ suite: TestSuite) {
@@ -168,7 +204,8 @@ enum QuickTogglesSwitchesTests {
         suite.expect(switches.filter(\.restartsSystemComponent).isEmpty,
                      "the switches remain distinct from the dedicated restart rows")
         suite.expect(switches.filter(\.relaunchesComponent).map(\.rawValue)
-                     == ["dockAutoHide", "dockLock", "menuBarAutoHide"],
+                     == (DockAutohideHold.isSupported ? ["dockLock", "menuBarAutoHide"]
+                                                      : ["dockAutoHide", "dockLock", "menuBarAutoHide"]),
                      "only the Dock and menu bar switches report a component relaunch")
 
         for key in [DefaultsKey.panelToggleDockAutoHide, DefaultsKey.panelToggleDockLock,
@@ -205,9 +242,9 @@ enum QuickTogglesSwitchesTests {
                          "switch copy avoids the em dash (\(language.rawValue))")
         }
         let english = FeatureStrings.quickToggles(.enUS)
-        suite.expect(english.dockAutoHideCaption.localizedCaseInsensitiveContains("Dock restarts")
+        suite.expect(!english.dockAutoHideCaption.localizedCaseInsensitiveContains("restart")
                      && english.dockLockCaption.localizedCaseInsensitiveContains("Dock restarts"),
-                     "the Dock captions say the Dock restarts")
+                     "only Dock lock always requires a restart")
         suite.expect(english.menuBarAutoHideCaption
                         .localizedCaseInsensitiveContains("menu bar restarts"),
                      "the menu bar caption says the menu bar restarts")
