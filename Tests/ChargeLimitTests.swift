@@ -6,7 +6,65 @@ import Foundation
 /// The charge limit's decisions and SMC payloads are pure, so they are pinned
 /// here without a battery, a helper or a root process.
 enum ChargeLimitTests {
+    private static func accessChecks(_ suite: TestSuite) {
+        let started = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let access = ChargeLimitAccess {
+            guard !Thread.isMainThread else { return .unavailable }
+            started.signal()
+            _ = release.wait(timeout: .now() + 2)
+            return .enabled
+        }
+        func drain(until done: () -> Bool) {
+            let deadline = Date().addingTimeInterval(3)
+            while !done() && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+            }
+        }
+
+        var applies = 0, refreshes = 0
+        func tick(_ state: ChargeLimitAccess.State = .enabled, connected: Bool = true, error: Bool = false) {
+            access.keepAlive(state: state, connected: connected, hasError: error,
+                             apply: { applies += 1 }, refresh: { refreshes += 1 })
+        }
+        for _ in 0..<120 { tick() }
+        suite.expect(applies == 120 && refreshes == 0, "healthy keepalive never polls ServiceManagement")
+        tick(.requiresApproval)
+        tick(connected: false)
+        tick(error: true)
+        suite.expect(refreshes == 3, "approval, disconnect and errors require a fresh read")
+
+        var results: [ChargeLimitAccess.Reason] = []
+        func check(_ reason: ChargeLimitAccess.Reason) {
+            access.check(reason) { state, action in
+                suite.expect(Thread.isMainThread && state == .enabled, "publish the worker result on main")
+                results.append(action)
+            }
+        }
+        check(.refresh)
+        suite.expect(started.wait(timeout: .now() + 1) == .success && results.isEmpty,
+                     "a blocked status read runs off main and returns control before it finishes")
+        check(.sync)
+        check(.authorize)
+        check(.refresh)
+        tick()
+        suite.expect(applies == 120 && refreshes == 3, "a pending check suppresses stale keepalive")
+        release.signal()
+        drain { !results.isEmpty }
+        suite.expect(results == [.authorize], "one read preserves explicit authorization over passive checks")
+
+        check(.sync)
+        suite.expect(started.wait(timeout: .now() + 1) == .success, "a later sync starts a new read")
+        access.cancel()
+        check(.refresh)
+        release.signal()
+        release.signal()
+        drain { results.count >= 2 }
+        suite.expect(results == [.authorize, .refresh], "disable and re-enable discard the earlier sync")
+    }
+
     static func run(_ suite: TestSuite) {
+        accessChecks(suite)
         // MARK: Percent and hysteresis
 
         suite.expect(ChargeLimitPolicy.sanitizedPercent(10) == 60,

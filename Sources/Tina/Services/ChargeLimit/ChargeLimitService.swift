@@ -10,12 +10,8 @@ import ServiceManagement
 /// mirrors what the hardware reports. Quitting Tina, or losing the connection
 /// to the helper, puts normal charging back.
 final class ChargeLimitService: ObservableObject {
-    enum AccessState: Equatable {
-        case notRegistered
-        case requiresApproval
-        case enabled
-        case unavailable
-    }
+    typealias AccessState = ChargeLimitAccess.State
+    private let access = ChargeLimitAccess { ChargeLimitService.readAccessState() }
 
     static let shared = ChargeLimitService()
 
@@ -44,9 +40,7 @@ final class ChargeLimitService: ObservableObject {
             ?? AppInfo.version
     }
 
-    private init() {
-        refreshAccessState()
-    }
+    private init() {}
 
     deinit {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -58,47 +52,47 @@ final class ChargeLimitService: ObservableObject {
 
     /// The single entry point for a toggle, a slider move, a feature install or
     /// uninstall, and the launch-time sync.
+    private var enabled: Bool {
+        AppFeature.chargeLimit.isAvailable && UserDefaults.standard.bool(forKey: DefaultsKey.chargeLimitEnabled)
+    }
+
     func syncWithPreferences() {
-        guard AppFeature.chargeLimit.isAvailable,
-              UserDefaults.standard.bool(forKey: DefaultsKey.chargeLimitEnabled) else {
+        guard enabled else {
             stopHolding()
             return
         }
-        refreshAccessState()
-        switch accessState {
-        case .enabled:
-            if replaceRegistrationIfNeeded() { return }
-            startObservingWorkspace()
-            applyLimit()
-            startTimerIfNeeded()
-        case .notRegistered:
-            register()
-        case .requiresApproval:
-            startTimerIfNeeded()
-        case .unavailable:
-            error = .unsupportedHardware
-        }
+        checkAccess(.sync)
     }
 
-    /// The card's approve button, and the automatic path when the feature is
-    /// switched on for the first time.
-    func authorize() {
-        refreshAccessState()
-        switch accessState {
-        case .requiresApproval:
-            SMAppService.openSystemSettingsLoginItems()
-        case .notRegistered:
-            register()
-        case .enabled:
-            applyLimit()
-        case .unavailable:
-            error = .unsupportedHardware
-        }
-    }
+    func authorize() { checkAccess(.authorize) }
 
-    func refresh() {
-        refreshAccessState()
-        if accessState == .enabled { applyLimit() }
+    func refresh() { checkAccess(.refresh) }
+
+    private func checkAccess(_ reason: ChargeLimitAccess.Reason) {
+        guard enabled, !isWorking else { return }
+        access.check(reason) { [weak self] state, reason in
+            guard let self, self.enabled else { return }
+            self.accessState = state
+            switch state {
+            case .enabled:
+                if reason == .sync && self.replaceRegistrationIfNeeded() { return }
+                self.applyLimit()
+                self.startTimerIfNeeded()
+            case .requiresApproval:
+                if reason == .authorize { SMAppService.openSystemSettingsLoginItems() }
+                self.startTimerIfNeeded()
+            case .notRegistered:
+                if reason == .sync || reason == .authorize {
+                    self.register()
+                } else if reason == .registered {
+                    // Registration can return before macOS publishes the new state.
+                    self.startTimerIfNeeded()
+                }
+            case .unavailable:
+                self.error = .unsupportedHardware
+            }
+            if reason == .registrationFailed && state != .enabled { self.error = .controlFailed }
+        }
     }
 
     private func register() {
@@ -108,32 +102,20 @@ final class ChargeLimitService: ObservableObject {
             try Self.appService.register()
             UserDefaults.standard.set(Self.helperVersion, forKey: Self.helperDefaultsKey)
             isWorking = false
-            refreshAccessState()
-            // Registration returns before macOS flips the state to enabled;
-            // the approval notification and the next sync finish the job.
-            if accessState == .enabled {
-                applyLimit()
-                startTimerIfNeeded()
-            }
+            checkAccess(.registered)
         } catch {
             isWorking = false
-            refreshAccessState()
             AppLog.error(.chargeLimit, "Charge limit helper registration failed: \(AppLog.errorSummary(error))")
-            if accessState == .enabled {
-                applyLimit()
-            } else {
-                self.error = .controlFailed
-            }
+            checkAccess(.registrationFailed)
         }
     }
 
-    private func refreshAccessState() {
-        switch Self.appService.status {
-        case .notRegistered: accessState = .notRegistered
-        case .enabled: accessState = .enabled
-        case .requiresApproval: accessState = .requiresApproval
-        case .notFound: accessState = .notRegistered
-        @unknown default: accessState = .unavailable
+    private static func readAccessState() -> AccessState {
+        switch appService.status {
+        case .notRegistered, .notFound: return .notRegistered
+        case .enabled: return .enabled
+        case .requiresApproval: return .requiresApproval
+        @unknown default: return .unavailable
         }
     }
 
@@ -153,20 +135,8 @@ final class ChargeLimitService: ObservableObject {
                     self.error = .controlFailed
                     return
                 }
-                do {
-                    try Self.appService.register()
-                    UserDefaults.standard.set(current, forKey: Self.helperDefaultsKey)
-                    self.isWorking = false
-                    self.refreshAccessState()
-                    if self.accessState == .enabled {
-                        self.applyLimit()
-                        self.startTimerIfNeeded()
-                    }
-                } catch {
-                    self.isWorking = false
-                    self.refreshAccessState()
-                    self.error = .controlFailed
-                }
+                self.isWorking = false
+                self.register()
             }
         }
         return true
@@ -223,6 +193,7 @@ final class ChargeLimitService: ObservableObject {
     /// Stops holding the limit and puts charging back. Called when the feature
     /// is switched off or uninstalled.
     private func stopHolding() {
+        access.cancel()
         timer?.invalidate()
         timer = nil
         guard accessState == .enabled, hasSentAControlRequest else {
@@ -318,9 +289,9 @@ final class ChargeLimitService: ObservableObject {
         // The helper enforces on its own cadence; this timer refreshes the card
         // and re-sends the policy after a missed connection.
         let timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.refreshAccessState()
-            if self.accessState == .enabled { self.applyLimit() }
+            guard let self, self.enabled, !self.isWorking else { return }
+            self.access.keepAlive(state: self.accessState, connected: self.connection != nil,
+                                  hasError: self.error != nil, apply: self.applyLimit, refresh: self.refresh)
         }
         timer.tolerance = 5
         self.timer = timer
@@ -335,10 +306,7 @@ final class ChargeLimitService: ObservableObject {
     }
 
     @objc private func workspaceDidWake() {
-        guard AppFeature.chargeLimit.isAvailable,
-              UserDefaults.standard.bool(forKey: DefaultsKey.chargeLimitEnabled) else { return }
-        refreshAccessState()
-        if accessState == .enabled { applyLimit() }
+        refresh()
     }
 
     // MARK: - Removal
@@ -351,8 +319,8 @@ final class ChargeLimitService: ObservableObject {
     }
 
     private func restoreSynchronously() -> Bool {
-        refreshAccessState()
-        guard accessState != .notRegistered, accessState != .unavailable else { return true }
+        let state = Self.readAccessState()
+        guard state != .notRegistered, state != .unavailable else { return true }
         guard let proxy = proxy() else { return false }
         let semaphore = DispatchSemaphore(value: 0)
         let lock = NSLock()
