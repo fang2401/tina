@@ -11,6 +11,8 @@ import ScreenCaptureKit
 enum WindowServerCaptureContract {
     final class Provider {
         static let shared = Provider()
+        static let cacheLimit = 48
+        static let cacheByteBudget = 64 * 1024 * 1024
         static let defaultMaxPixelSize: CGFloat = 640
         static let rectifyContext = CIContext()
         var cache = ThumbnailCache<CGWindowID, CGImage>(
@@ -172,7 +174,33 @@ enum WindowServerCaptureContract {
         event.wait(timeout: .now() + 3) == .success
     }
 
+    private static func checkPreviewBudget(_ suite: TestSuite) {
+        let provider = Provider()
+        let active = Set<CGWindowID>(1...64)
+        // Charge realistic decoded costs without allocating hundreds of MiB.
+        let large = Downsampler.Bitmap(image: Fake.image, cost: 896 * 896 * 4)
+        for id in 1...64 {
+            provider.store(large, for: CGWindowID(id), active: active)
+        }
+        suite.expect(provider.cache.cost <= Provider.cacheByteBudget && provider.cache.contains(64),
+                     "an all-active refresh stays bounded without another refresh or final prune")
+        let before = provider.cache.keys
+        provider.store(.init(image: Fake.image, cost: Provider.cacheByteBudget + 1), for: 99)
+        suite.expect(provider.cache.keys == before, "an oversized fallback does not flush good previews")
+        let tiny = Downsampler.Bitmap(image: Fake.tinyImage, cost: 4)
+        for id in 100...199 { provider.store(tiny, for: CGWindowID(id)) }
+        suite.expect(provider.cache.count == Provider.cacheLimit && provider.cache.contains(199)
+                     && Set(provider.lastTouched.keys) == provider.cache.keys,
+                     "interrupted warming bounds both images and recency metadata")
+        let oldest = provider.cache.keys.min()!
+        provider.lastTouched[oldest] = 0
+        provider.store(tiny, for: 200, active: [oldest, 200])
+        suite.expect(provider.cache.contains(oldest) && provider.cache.contains(200),
+                     "the oldest active preview survives when inactive candidates exist")
+    }
+
     static func run(_ suite: TestSuite) {
+        checkPreviewBudget(suite)
         let finished = DispatchSemaphore(value: 0)
 
         // Every rejection must release the queue, and a successful capture
