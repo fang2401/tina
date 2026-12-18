@@ -34,11 +34,11 @@ enum ChargeLimitTests {
         tick(error: true)
         suite.expect(refreshes == 3, "approval, disconnect and errors require a fresh read")
 
-        var results: [ChargeLimitAccess.Reason] = []
+        var results: [Set<ChargeLimitAccess.Reason>] = []
         func check(_ reason: ChargeLimitAccess.Reason) {
-            access.check(reason) { state, action in
+            access.check(reason) { state, reasons in
                 suite.expect(Thread.isMainThread && state == .enabled, "publish the worker result on main")
-                results.append(action)
+                results.append(reasons)
             }
         }
         check(.refresh)
@@ -51,7 +51,8 @@ enum ChargeLimitTests {
         suite.expect(applies == 120 && refreshes == 3, "a pending check suppresses stale keepalive")
         release.signal()
         drain { !results.isEmpty }
-        suite.expect(results == [.authorize], "one read preserves explicit authorization over passive checks")
+        suite.expect(results == [Set([.refresh, .sync, .authorize])],
+                     "one read keeps every coalesced intent, including sync's version check")
 
         check(.sync)
         suite.expect(started.wait(timeout: .now() + 1) == .success, "a later sync starts a new read")
@@ -60,11 +61,63 @@ enum ChargeLimitTests {
         release.signal()
         release.signal()
         drain { results.count >= 2 }
-        suite.expect(results == [.authorize, .refresh], "disable and re-enable discard the earlier sync")
+        suite.expect(results == [Set([.refresh, .sync, .authorize]), Set([.refresh])],
+                     "disable and re-enable discard the earlier sync")
+    }
+
+    private static func planChecks(_ suite: TestSuite) {
+        let enabledSync = ChargeLimitAccess.plan(for: .enabled, reasons: [.sync])
+        suite.expect(enabledSync.replaceRegistration && enabledSync.applyLimit && enabledSync.startTimer
+                        && !enabledSync.register && !enabledSync.openLoginItems && enabledSync.error == nil,
+                     "a sync on an enabled helper checks replacement before applying")
+        let enabledAuthorize = ChargeLimitAccess.plan(for: .enabled, reasons: [.authorize])
+        suite.expect(!enabledAuthorize.replaceRegistration && enabledAuthorize.applyLimit
+                        && enabledAuthorize.startTimer && enabledAuthorize.error == nil,
+                     "authorization on an enabled helper keeps its historical apply-only path")
+        let merged = ChargeLimitAccess.plan(for: .enabled, reasons: [.sync, .authorize])
+        suite.expect(merged.replaceRegistration && merged.applyLimit && merged.startTimer,
+                     "authorization merging over a sync keeps the registration replacement check")
+
+        let approval = ChargeLimitAccess.plan(for: .requiresApproval, reasons: [.authorize])
+        suite.expect(approval.openLoginItems && approval.startTimer && !approval.applyLimit,
+                     "authorization opens Login Items while approval is pending")
+        let approvalRefresh = ChargeLimitAccess.plan(for: .requiresApproval, reasons: [.refresh])
+        suite.expect(!approvalRefresh.openLoginItems && approvalRefresh.startTimer,
+                     "a passive refresh waits for approval without opening System Settings")
+
+        let missingSync = ChargeLimitAccess.plan(for: .notRegistered, reasons: [.sync])
+        let missingAuthorize = ChargeLimitAccess.plan(for: .notRegistered, reasons: [.authorize])
+        suite.expect(missingSync.register && !missingSync.startTimer && missingAuthorize.register,
+                     "sync and authorization both register an unregistered helper")
+        let registered = ChargeLimitAccess.plan(for: .notRegistered, reasons: [.registered])
+        let registeredSync = ChargeLimitAccess.plan(for: .notRegistered, reasons: [.registered, .sync])
+        suite.expect(registered.startTimer && !registered.register
+                        && registeredSync.startTimer && !registeredSync.register,
+                     "a post-registration read waits for macOS to publish instead of registering twice")
+        let missingRefresh = ChargeLimitAccess.plan(for: .notRegistered, reasons: [.refresh])
+        suite.expect(missingRefresh == ChargeLimitAccess.Plan(),
+                     "a passive refresh alone neither registers nor starts a timer")
+
+        let unavailable = ChargeLimitAccess.plan(for: .unavailable, reasons: [.refresh])
+        let unsupportedFailure = ChargeLimitAccess.plan(for: .unavailable, reasons: [.registrationFailed])
+        suite.expect(unavailable.error == .unsupportedHardware
+                        && unsupportedFailure.error == .controlFailed,
+                     "unknown status reports unsupported hardware, while a failed registration keeps controlFailed")
+        let failedMissing = ChargeLimitAccess.plan(for: .notRegistered, reasons: [.registrationFailed])
+        let retrySync = ChargeLimitAccess.plan(for: .notRegistered, reasons: [.registrationFailed, .sync])
+        suite.expect(failedMissing.error == .controlFailed && !failedMissing.register && !failedMissing.startTimer
+                        && retrySync.register && retrySync.error == nil,
+                     "a failed registration reports the error unless a coalesced sync retries it")
+        let failedApproval = ChargeLimitAccess.plan(for: .requiresApproval, reasons: [.registrationFailed])
+        let failedEnabled = ChargeLimitAccess.plan(for: .enabled, reasons: [.registrationFailed])
+        suite.expect(failedApproval.error == .controlFailed && failedApproval.startTimer
+                        && failedEnabled.error == nil && failedEnabled.applyLimit && failedEnabled.startTimer,
+                     "a failed registration still applies an enabled helper and errors in every other state")
     }
 
     static func run(_ suite: TestSuite) {
         accessChecks(suite)
+        planChecks(suite)
         // MARK: Percent and hysteresis
 
         suite.expect(ChargeLimitPolicy.sanitizedPercent(10) == 60,

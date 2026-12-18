@@ -70,28 +70,16 @@ final class ChargeLimitService: ObservableObject {
 
     private func checkAccess(_ reason: ChargeLimitAccess.Reason) {
         guard enabled, !isWorking else { return }
-        access.check(reason) { [weak self] state, reason in
+        access.check(reason) { [weak self] state, reasons in
             guard let self, self.enabled else { return }
             self.accessState = state
-            switch state {
-            case .enabled:
-                if reason == .sync && self.replaceRegistrationIfNeeded() { return }
-                self.applyLimit()
-                self.startTimerIfNeeded()
-            case .requiresApproval:
-                if reason == .authorize { SMAppService.openSystemSettingsLoginItems() }
-                self.startTimerIfNeeded()
-            case .notRegistered:
-                if reason == .sync || reason == .authorize {
-                    self.register()
-                } else if reason == .registered {
-                    // Registration can return before macOS publishes the new state.
-                    self.startTimerIfNeeded()
-                }
-            case .unavailable:
-                self.error = .unsupportedHardware
-            }
-            if reason == .registrationFailed && state != .enabled { self.error = .controlFailed }
+            let plan = ChargeLimitAccess.plan(for: state, reasons: reasons)
+            if plan.replaceRegistration && self.replaceRegistrationIfNeeded() { return }
+            if plan.register { self.register() }
+            if plan.openLoginItems { SMAppService.openSystemSettingsLoginItems() }
+            if plan.applyLimit { self.applyLimit() }
+            if plan.startTimer { self.startTimerIfNeeded() }
+            if let error = plan.error { self.error = error }
         }
     }
 
