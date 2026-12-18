@@ -30,6 +30,9 @@ final class FanControlService: ObservableObject {
 
     private let probeQueue = DispatchQueue(label: "com.tina.fan-control.probe",
                                            qos: .utility)
+    private let accessQueue = DispatchQueue(label: "com.tina.fan-control.access",
+                                            qos: .utility)
+    private var accessGeneration = 0
     private var probeHardware: FanControlHardware?
     private var connection: NSXPCConnection?
     private var timer: Timer?
@@ -82,7 +85,7 @@ final class FanControlService: ObservableObject {
     }
 
     private init() {
-        refreshAccessState()
+        refreshAccessStateAsynchronously()
     }
 
     deinit {
@@ -806,15 +809,34 @@ final class FanControlService: ObservableObject {
 
     // MARK: - Registration and local reads
 
-    private func refreshAccessState() {
-        switch Self.appService.status {
-        case .notRegistered: accessState = .notRegistered
-        case .enabled: accessState = .enabled
-        case .requiresApproval: accessState = .requiresApproval
+    private static func readAccessState() -> AccessState {
+        switch appService.status {
+        case .notRegistered: return .notRegistered
+        case .enabled: return .enabled
+        case .requiresApproval: return .requiresApproval
         // A bundled daemon can report notFound before its first registration.
         // register() then moves it to the user-approval state.
-        case .notFound: accessState = .notRegistered
-        @unknown default: accessState = .unavailable
+        case .notFound: return .notRegistered
+        @unknown default: return .unavailable
+        }
+    }
+
+    private func refreshAccessState() {
+        accessGeneration += 1
+        accessState = Self.readAccessState()
+    }
+
+    /// Launch initialization must not block the main thread on ServiceManagement.
+    /// A later synchronous read bumps the generation and discards this result.
+    private func refreshAccessStateAsynchronously() {
+        accessGeneration += 1
+        let generation = accessGeneration
+        accessQueue.async { [weak self] in
+            let state = Self.readAccessState()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.accessGeneration == generation else { return }
+                self.accessState = state
+            }
         }
     }
 
@@ -1099,7 +1121,15 @@ final class FanControlService: ObservableObject {
         } else if snapshot.isCooling {
             heartbeat()
         } else if panelIsVisible, error != .controlFailed, tickCount.isMultiple(of: 2) {
-            refresh()
+            // The visible panel polls twice a second-cadence heartbeat: when
+            // the helper is already healthy, skip the blocking ServiceManagement
+            // status read and only refresh the fan telemetry. A lost connection
+            // or error falls back to the full refresh that re-reads status.
+            if accessState == .enabled, connection != nil, error == nil {
+                requestStatus(checkRegistration: true)
+            } else {
+                refresh()
+            }
         }
     }
 

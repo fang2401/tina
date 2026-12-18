@@ -238,6 +238,17 @@ enum FanControlResumeContract {
         }
         var storedResume: String? { defaults.string(forKey: DefaultsKey.fanControlResumeConfiguration) }
 
+        reset()
+        service.panelIsVisible = true
+        service.accessState = .enabled
+        service.error = nil
+        service.tickCount = 1
+        service.statusResponse = .success(.empty)
+        Service.appService.status = .requiresApproval
+        service.poll()
+        suite.expect(service.accessState == .enabled && service.proxy.statusReads == 1,
+                     "a healthy visible panel polls telemetry without re-reading helper status")
+
         reset(resume: false, recovery: true)
         Service.recoverIfNeeded()
         suite.expect(service.applied.isEmpty && service.proxy.restores == 0 && service.proxy.ownedRestores == 0,
