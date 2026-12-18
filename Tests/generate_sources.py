@@ -647,10 +647,11 @@ def main():
           + "extension WindowServerCaptureContract.Provider {\n"
           + "".join(declaration(preview_provider, prefix) for prefix in [
               "    func refreshPreviews(", "    static func captureViaWindowServer(", "    func cachedPreview(",
-              "    private func store(", "    private static func rectifiedStripCapture(",
+              "    private func enforceLimits(", "    private static func rectifiedStripCapture(",
               "    private struct PreviewTarget {",
               "    private static func bestWindowMatch(", "    private static func titlesMatch(",
               "    private static func frameDistance("])
+          + declaration(preview_provider, "    private func store(").replace("private func", "func", 1)
           + "}\n")
     write("ScreenshotAttachedCapture.swift", "import AppKit\nimport ScreenCaptureKit\n"
           + "extension ScreenshotAttachedCaptureTests {\nenum Engine {\n"

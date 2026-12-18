@@ -21,16 +21,13 @@ final class WindowPreviewProvider {
     private static let defaultMaxPixelSize: CGFloat = 640
 
     private let cache = ThumbnailCache<CGWindowID, CGImage>(
-        byteBudget: 64 * 1024 * 1024,
+        byteBudget: WindowPreviewProvider.cacheByteBudget,
         eviction: .callerDriven
     )
     private var lastTouched: [CGWindowID: TimeInterval] = [:]
     private static let cacheLimit = 48
-    /// Eviction target; entries being refreshed may exceed it. Keep the existing
-    /// budget: a smaller cache would discard more last-good previews of windows
-    /// parked by Stage Manager, which cannot be recaptured until reactivated.
-    /// The cache tracks the bytes; `pruneCache` picks the victims because it
-    /// knows which windows are still worth keeping.
+    /// Visible panels own their displayed images independently. Bound the
+    /// reusable copies even when a single refresh exceeds the whole budget.
     private static let cacheByteBudget = 64 * 1024 * 1024
     private var warmTask: Task<Void, Never>?
     private var activationToken: NSObjectProtocol?
@@ -82,7 +79,8 @@ final class WindowPreviewProvider {
         // window cannot be recaptured — an evicted preview is gone until that
         // window becomes active again. Drop only windows that no longer exist,
         // then bound memory by dropping the least recently used extras.
-        pruneCache(keeping: seen)
+        let active = seen
+        pruneCache(keeping: active)
 
         return Task(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -116,7 +114,7 @@ final class WindowPreviewProvider {
                         let copy = Downsampler.bitmapCopy(of: rectified)
                         await MainActor.run {
                             guard !Task.isCancelled, !self.cache.contains(target.id) else { return }
-                            self.store(copy, for: target.id)
+                            self.store(copy, for: target.id, active: active)
                             onUpdate(target.id, copy.image)
                         }
                     }
@@ -139,7 +137,7 @@ final class WindowPreviewProvider {
                 let scaled = Downsampler.bitmapCopy(of: image, maxPixelSize: maxPixelSize)
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
-                    self.store(scaled, for: target.id)
+                    self.store(scaled, for: target.id, active: active)
                     onUpdate(target.id, scaled.image)
                 }
             }
@@ -191,7 +189,7 @@ final class WindowPreviewProvider {
                         let copy = Downsampler.bitmapCopy(of: rectified)
                         await MainActor.run {
                             guard !Task.isCancelled, !self.cache.contains(target.id) else { return }
-                            self.store(copy, for: target.id)
+                            self.store(copy, for: target.id, active: active)
                             onUpdate(target.id, copy.image)
                         }
                     }
@@ -201,7 +199,7 @@ final class WindowPreviewProvider {
                 let copy = Downsampler.bitmapCopy(of: image, maxPixelSize: maxPixelSize)
                 await MainActor.run {
                     guard !Task.isCancelled else { return }
-                    self.store(copy, for: target.id)
+                    self.store(copy, for: target.id, active: active)
                     onUpdate(target.id, copy.image)
                 }
             }
@@ -344,8 +342,13 @@ final class WindowPreviewProvider {
         for id in cache.keys where !existing.contains(id) {
             cache.removeValue(for: id)
         }
-        lastTouched = lastTouched.filter { cache.contains($0.key) }
-        let victims = SwitcherSupport.staleCacheVictims(ids: cache.keys,
+        enforceLimits(keeping: active)
+    }
+
+    private func enforceLimits(keeping active: Set<CGWindowID>) {
+        let ids = cache.keys
+        lastTouched = lastTouched.filter { ids.contains($0.key) }
+        let victims = SwitcherSupport.staleCacheVictims(ids: ids,
                                                         active: active,
                                                         lastTouched: lastTouched,
                                                         limit: Self.cacheLimit)
@@ -371,9 +374,22 @@ final class WindowPreviewProvider {
         return Set(info.compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value })
     }
 
-    private func store(_ bitmap: Downsampler.Bitmap, for id: CGWindowID) {
+    private func store(_ bitmap: Downsampler.Bitmap, for id: CGWindowID,
+                       active: Set<CGWindowID> = []) {
+        // A failed downscale can return the full-resolution original. Still
+        // deliver it to the panel, but don't displace the cache for it.
+        guard bitmap.cost <= Self.cacheByteBudget else { return }
         cache.insert(bitmap.image, cost: bitmap.cost, for: id)
         lastTouched[id] = ProcessInfo.processInfo.systemUptime
+        // Refresh and warming can both be cancelled before a final prune.
+        // Never enumerate live windows per image. Prefer inactive victims,
+        // then drop the oldest active copies if the panel alone is too big.
+        if cache.count > Self.cacheLimit || cache.cost > Self.cacheByteBudget {
+            enforceLimits(keeping: active)
+            if !active.isEmpty && (cache.count > Self.cacheLimit || cache.cost > Self.cacheByteBudget) {
+                enforceLimits(keeping: [])
+            }
+        }
     }
 
     // MARK: - Opportunistic warming
@@ -415,7 +431,7 @@ final class WindowPreviewProvider {
                                                             qos: .utility)
 
     /// Waits for the stage/space transition to settle, then captures the
-    /// activated app's windows. Never prunes: warming only adds fresh entries.
+    /// activated app's windows.
     private func scheduleWarm(pid: pid_t) {
         // Only the switcher warms, so its own paused apps apply.
         let excludedAppsKey = DefaultsKey.switcherPreviewExcludedApps
