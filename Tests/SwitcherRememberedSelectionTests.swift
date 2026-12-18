@@ -448,6 +448,31 @@ enum SwitcherRememberedSelectionTests {
             step()
             Windows.reads = []
         }
+        restart()
+        for _ in 0..<20 {
+            Opening.Events.shared.deliver?(.membershipChanged)
+            step()
+        }
+        suite.expect(Windows.reads == [nil], "idle membership churn shares one leading desktop scan")
+        step(2)
+        step()
+        suite.expect(Windows.reads == [nil, nil], "the last membership change gets a trailing scan")
+        Opening.Events.shared.deliver?(.membershipChanged)
+        inventory.setSessionActive(true)
+        step()
+        suite.expect(Windows.reads.count == 3, "opening flushes pending membership changes")
+        Opening.Events.shared.deliver?(.membershipChanged)
+        step()
+        step(6)
+        suite.expect(Windows.reads.count == 4, "active updates stay prompt without a stale trailing scan")
+        inventory.setSessionActive(false)
+        Opening.Events.shared.deliver?(.membershipChanged)
+        step()
+        Opening.Events.shared.deliver?(.membershipChanged)
+        restart()
+        step(6)
+        suite.expect(Windows.reads.isEmpty, "stop cancels deferred membership work")
+
         func beginBurst() {
             watcher.notify(helper)
             step()

@@ -68,6 +68,8 @@ final class SwitcherWindowInventory {
     private var refreshInFlight = false
     private var spaces = SwitcherInventorySpaces()
     private var fallbackTimer: Timer?
+    private var nextMembershipScan: TimeInterval = 0
+    private var deferredMembership: DispatchWorkItem?
     private var observesWindowEvents = false
     private var needsFullRefresh = false
     private var emptySelectionRefresh: EmptySelectionRefresh?
@@ -173,17 +175,40 @@ final class SwitcherWindowInventory {
     }
 
     private func setFallbackPolling(_ needed: Bool) {
-        if !needed {
-            fallbackTimer?.invalidate()
-            fallbackTimer = nil
-        } else if fallbackTimer == nil {
-            fallbackTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.invalidate() }
+        let interval: TimeInterval = sessionActive ? 2 : 30
+        guard !needed || fallbackTimer?.timeInterval != interval else { return }
+        fallbackTimer?.invalidate()
+        fallbackTimer = nil
+        guard needed else { return }
+        fallbackTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            self?.invalidate()
         }
+    }
+
+    // Space membership notifications carry no usable owner. Keep the first
+    // change responsive, but bound full desktop scans during background churn.
+    private func membershipChanged() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if sessionActive || now >= nextMembershipScan {
+            nextMembershipScan = now + 5
+            invalidate()
+            return
+        }
+        guard deferredMembership == nil, !needsFullRefresh else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.deferredMembership = nil
+            self?.membershipChanged()
+        }
+        deferredMembership = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (nextMembershipScan - now), execute: work)
     }
 
     func stop() {
         lifetimeLock.withLock { lifetime = nil }
         setFallbackPolling(false)
+        deferredMembership?.cancel()
+        deferredMembership = nil
+        nextMembershipScan = 0
         spaces = SwitcherInventorySpaces()
         pendingRefresh?.cancel()
         pendingRefresh = nil
@@ -378,8 +403,12 @@ final class SwitcherWindowInventory {
     /// Keep the shortcut on the remembered path. Feed deferred changes into
     /// the usual async refresh so an open search can follow the latest title.
     func setSessionActive(_ active: Bool) {
+        guard sessionActive != active else { return }
         sessionActive = active
+        let polling = fallbackTimer != nil
+        setFallbackPolling(polling)
         guard active else { return }
+        if polling || deferredMembership != nil { invalidate() }
         for burst in titleBursts.values where burst.trailing != nil { invalidate(appPID: burst.pid) }
         titleBursts = [:]
     }
@@ -429,7 +458,7 @@ final class SwitcherWindowInventory {
             checkSpaces(notified: true)
             return
         case .membershipChanged:
-            invalidate()
+            membershipChanged()
             return
         case .destroyed(let id):
             titleBursts.removeValue(forKey: id)
@@ -599,6 +628,11 @@ final class SwitcherWindowInventory {
         let spaceRevision = spaces.revision
         let sessionRefresh = emptySelectionRefresh
         let discoveries = Set(discoveriesForRefresh.keys)
+        // A full scan covers only notifications received before it starts.
+        if needsFullRefresh {
+            deferredMembership?.cancel()
+            deferredMembership = nil
+        }
         let pids = needsFullRefresh ? nil : pendingPIDs
         // Only a scan starting after the notification covers it. Changes
         // during the scan must still get a follow-up, even for the same app.
