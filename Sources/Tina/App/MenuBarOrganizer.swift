@@ -403,12 +403,22 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         }
     }
 
+    // A folded status window can overlap more of the neighboring display
+    // than its own. Resolve the visible toggle first, even across equal rows.
+    private func screenForToggle(_ frame: CGRect, window: NSWindow) -> NSScreen? {
+        let screens = NSScreen.screens
+        if let index = MenuBarOrganizerLayout.screenIndex(for: frame, in: screens.map(\.frame)) {
+            return screens[index]
+        }
+        return window.screen
+    }
+
     private func makeFloatingRequest() -> (NSScreen, FloatingRequest)? {
         guard running, isEnabled, mode == .normalHidden, let layout = layout(), layout.canKeep(mode),
               let controlWindow = control?.button?.window,
               let hiddenID = MenuBarOrganizerLayout.validWindowID(controlWindow.windowNumber),
               case let anchor = MenuBarOrganizerLayout.controlFrame(in: controlWindow.frame),
-              let screen = controlWindow.screen ?? NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) }),
+              let screen = screenForToggle(anchor, window: controlWindow),
               let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
               let alwaysID = MenuBarOrganizerLayout.validWindowID(alwaysHiddenDivider?.button?.window?.windowNumber) else { return nil }
         let display = CGDisplayBounds(displayID)
@@ -657,9 +667,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
         }
         let dividerFrame = controlWindow.frame
         let controlFrame = MenuBarOrganizerLayout.controlFrame(in: dividerFrame)
-        guard let screen = controlWindow.screen ?? NSScreen.screens.first(where: {
-            $0.frame.contains(NSPoint(x: controlFrame.midX, y: controlFrame.midY))
-        }) else {
+        guard let screen = screenForToggle(controlFrame, window: controlWindow) else {
             let screens = NSScreen.screens.map {
                 "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))"
             }.joined(separator: ";")
@@ -1040,9 +1048,7 @@ final class MenuBarOrganizer: NSObject, ObservableObject {
               let controlWindow = control?.button?.window,
               let hiddenID = MenuBarOrganizerLayout.validWindowID(controlWindow.windowNumber),
               case let anchor = MenuBarOrganizerLayout.controlFrame(in: controlWindow.frame),
-              let screen = controlWindow.screen ?? NSScreen.screens.first(where: {
-                  $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY))
-              }),
+              let screen = screenForToggle(anchor, window: controlWindow),
               let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
               let alwaysID = MenuBarOrganizerLayout.validWindowID(alwaysHiddenDivider?.button?.window?.windowNumber) else {
             return nil

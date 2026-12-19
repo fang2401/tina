@@ -76,6 +76,12 @@ enum MenuBarOrganizerTests {
         suite.expect(MenuBarOrganizerLayout.screenTopologyChanged(from: [fullHD], to: [externalDisplay])
                          && MenuBarOrganizerLayout.screenTopologyChanged(from: [fullHD], to: [fullHD, externalDisplay]),
                      "resolution changes or added displays are detected as topology changes")
+        let leftDisplay = fullHD.offsetBy(dx: -1920, dy: 0)
+        let wideBoundary = CGRect(x: -2640, y: 1056, width: 3840, height: 24)
+        let toggle = MenuBarOrganizerLayout.controlFrame(in: wideBoundary)
+        suite.expect(MenuBarOrganizerLayout.screenIndex(for: toggle, in: [leftDisplay, fullHD]) == 1
+                     && MenuBarOrganizerLayout.screenIndex(for: toggle, in: [leftDisplay]) == nil,
+                     "the trailing toggle chooses its own display even when the wider part overlaps a neighbor")
         let jitteredArea = MenuBarOrganizerLayout.areaWithVerticalTolerance(
             CGRect(x: 0, y: 1056, width: 1920, height: 24), topTolerance: 6)
         let jitteredLayout = MenuBarOrganizerLayout(
@@ -530,6 +536,14 @@ enum MenuBarOrganizerTests {
                      && !section.hasSafeSlot(for: ordinary, after: foldedToggle(endingAt: 1000, pid: 73), in: rightArea)
                      && !section.hasSafeSlot(for: ordinary, after: window(1, x: 1000, pid: organizerPID, onScreen: true), in: rightArea),
                      "reject an offscreen, foreign or compact toggle during a floating reveal")
+        let revealed = window(3, x: 950, onScreen: true)
+        func safeAfterDrag(_ edge: CGFloat, pid: pid_t = 42) -> Bool {
+            let live = [foldedToggle(endingAt: edge, pid: pid), window(2, x: -1200, pid: organizerPID), revealed]
+            return section.isSafelyRevealed(revealed, in: live, rightArea: rightArea)
+        }
+        suite.expect(safeAfterDrag(950) && !safeAfterDrag(937) && !safeAfterDrag(956)
+                     && !safeAfterDrag(950, pid: 73),
+                     "check the live toggle still fits and is owned and left of the icon before a temporary press")
         suite.expect(Items.matches(ordinary.frame.insetBy(dx: 4, dy: 1), window: ordinary.frame),
                      "an AX status button can be inset within its window")
         suite.expect(!Items.matches(next.frame, window: ordinary.frame),

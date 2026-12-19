@@ -112,7 +112,9 @@ final class MenuBarOrganizerTemporaryItem {
               await drag(liveItem, relativeTo: anchor, side: .after) else { return .unavailable }
 
         var outcome: Outcome = .unavailable
-        if let visible = await waitForItem(liveItem, satisfying: { item, _ in item.onScreen && rightArea.contains(item.frame) }),
+        if let visible = await waitForItem(liveItem, satisfying: { item, windows in
+            section.isSafelyRevealed(item, in: windows, rightArea: rightArea)
+        }),
            !cancelled, isCurrent() {
             let menuZone = CGRect(x: display.minX, y: display.minY, width: display.width,
                                   height: min(display.height, rightArea.height + 18))

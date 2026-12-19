@@ -120,6 +120,11 @@ struct MenuBarOrganizerLayout {
         boundary.divided(atDistance: min(controlWidth, boundary.width), from: .maxXEdge).slice
     }
 
+    static func screenIndex(for control: CGRect, in screens: [CGRect]) -> Int? {
+        let center = CGPoint(x: control.midX, y: control.midY)
+        return screens.firstIndex { $0.contains(center) }
+    }
+
     var control: CGRect { Self.controlFrame(in: hiddenDivider) }
     let hiddenDivider: CGRect
     let alwaysHiddenDivider: CGRect?

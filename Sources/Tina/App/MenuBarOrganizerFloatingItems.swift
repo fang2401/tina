@@ -84,6 +84,13 @@ struct MenuBarOrganizerFloatingItems {
             return rightArea.contains(proposed)
         }
 
+        func isSafelyRevealed(_ item: Window, in windows: [Window], rightArea: CGRect) -> Bool {
+            guard item.onScreen, matchesMenuBar(item.frame), rightArea.contains(item.frame),
+                  let (boundary, _) = dividers(in: windows), boundary.onScreen else { return false }
+            return item.frame.minX >= boundary.frame.maxX - 0.5
+                && rightArea.contains(MenuBarOrganizerLayout.controlFrame(in: boundary.frame))
+        }
+
         private func dividers(in windows: [Window]) -> (Window, Window)? {
             guard let hidden = windows.first(where: { $0.id == hiddenDivider && $0.pid == ownerPID }),
                   let always = windows.first(where: { $0.id == alwaysHiddenDivider && $0.pid == ownerPID }),
