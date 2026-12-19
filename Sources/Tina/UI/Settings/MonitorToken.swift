@@ -70,23 +70,28 @@ struct MonitorToken: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(included ? .isSelected : [])
-                Button(action: activate) {
-                    Label(title, systemImage: symbol)
-                        .lineLimit(showsSummary ? 1 : 2)
-                        .minimumScaleFactor(showsSummary ? 1 : 0.8)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(on ? .primary : .secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                let name = Label(title, systemImage: symbol)
+                    .lineLimit(showsSummary ? 1 : 2)
+                    .minimumScaleFactor(showsSummary ? 1 : 0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(on ? .primary : .secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                if let select {
+                    Button(action: select) { name }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                } else {
+                    // A Button would claim the press before the tile's onDrag.
+                    // The checkmark already exposes this action to VoiceOver.
+                    name.onTapGesture(perform: activate)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHidden(select == nil)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background {
-                // The padding follows the name's action. Buttons above this
+                // The padding follows the name's action. Controls above this
                 // background keep their own clicks, including the checkmark.
                 Color.clear
                     .contentShape(Rectangle())
