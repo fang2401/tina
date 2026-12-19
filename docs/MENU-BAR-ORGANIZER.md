@@ -16,7 +16,9 @@ macOS 27 and later.
 - **Three menu bar sections.** Place icons in **Visible** (always shown),
   **Hidden** (toggled open or closed), or **Always Hidden** (shown only when
   explicitly expanded with Option-click on the toggle icon or **Show All** in
-  Settings).
+  Settings). The toggle marks the left edge of Visible. Icons between the
+  double line and the toggle belong to Hidden. The double line appears only
+  in Show All.
 - **Ice-style visual layout bars.** Settings shows three simulated menu bar
   strips tinted using the sampled menu bar backdrop, with native-aspect icon
   previews, instant hover tooltips, live cross-section drag reordering, and
@@ -37,8 +39,8 @@ macOS 27 and later.
 ## Permissions and privacy
 
 - **Core native hiding:** Requires **no permissions**. Click **Show All** and
-  hold `⌘` while dragging status icons between dividers directly in the menu
-  bar.
+  hold `⌘` while dragging icons across the toggle or double line. Keep Tina’s
+  main icon to the right of the toggle.
 - **Visual layout editor & automatic arrangement:** Applying or dragging icons
   between sections from Settings uses **Accessibility** (`AXIsProcessTrusted`
   and event posting) to reposition status items, and optionally **Screen

@@ -22,11 +22,11 @@ final class MenuBarOrganizerDragCoordinator {
         release?()
     }
 
-    /// Posts WindowServer's Command-drag event sequence to move `item` directly
-    /// to the left of `anchor`. Guaranteed to flush `mouseUp` on completion or
-    /// cancellation and refuses overlapping gestures.
+    enum Side { case before, after }
+
+    /// Refuses overlapping Command-drags and flushes mouseUp on cancellation.
     func drag(_ item: MenuBarOrganizerFloatingItems.Window,
-              before anchor: MenuBarOrganizerFloatingItems.Window,
+              relativeTo anchor: MenuBarOrganizerFloatingItems.Window, side: Side,
               holdDuration: Duration = .milliseconds(55),
               canProceed: () -> Bool = { true }) async -> Bool {
         guard !isDragging, !Task.isCancelled, canProceed(),
@@ -36,7 +36,8 @@ final class MenuBarOrganizerDragCoordinator {
               let source = CGEventSource(stateID: .hidSystemState) else {
             return false
         }
-        let point = CGPoint(x: anchor.frame.minX, y: anchor.frame.midY)
+        let x = side == .before ? anchor.frame.minX : anchor.frame.maxX - 1
+        let point = CGPoint(x: x, y: anchor.frame.midY)
         guard let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
                                  mouseCursorPosition: point, mouseButton: .left),
               let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
@@ -99,16 +100,16 @@ final class MenuBarOrganizerTemporaryItem {
         dragCoordinator.flushPendingMouseUp()
     }
 
-    func run(item: Items.Window, section: Items.Section, control: CGWindowID, rightArea: CGRect, display: CGRect,
+    func run(item: Items.Window, section: Items.Section, rightArea: CGRect, display: CGRect,
              isCurrent: () -> Bool, canRestore: () -> Bool) async -> Outcome {
         guard !cancelled, isCurrent() else { return .cancelled }
         guard Items.allowed, let before = Items.windows(),
               let liveItem = before.first(where: { item.identifies($0) }),
               case let originalAnchors = section.restoreAnchors(for: liveItem, in: before),
               !originalAnchors.isEmpty,
-              let anchor = before.first(where: { $0.id == control && $0.pid == section.ownerPID }),
-              section.hasSafeSlot(for: liveItem, before: anchor, in: rightArea),
-              await drag(liveItem, before: anchor) else { return .unavailable }
+              let anchor = before.first(where: { $0.id == section.hiddenDivider && $0.pid == section.ownerPID }),
+              section.hasSafeSlot(for: liveItem, after: anchor, in: rightArea),
+              await drag(liveItem, relativeTo: anchor, side: .after) else { return .unavailable }
 
         var outcome: Outcome = .unavailable
         if let visible = await waitForItem(liveItem, satisfying: { item, _ in item.onScreen && rightArea.contains(item.frame) }),
@@ -152,7 +153,7 @@ final class MenuBarOrganizerTemporaryItem {
             guard let current = windows.first(where: { item.identifies($0) }),
                   let anchor = section.liveReturnAnchor(from: anchors, in: windows) else { return false }
             if section.hasReturned(current, before: anchor, in: windows) { return true }
-            guard await drag(current, before: anchor) else { return false }
+            guard await drag(current, relativeTo: anchor, side: .before) else { return false }
             if await waitForItem(current, satisfying: { resolved, windows in
                 section.hasReturned(resolved, before: anchor, in: windows)
             }) != nil { return true }
@@ -209,8 +210,9 @@ final class MenuBarOrganizerTemporaryItem {
         })
     }
 
-    private func drag(_ item: Items.Window, before anchor: Items.Window) async -> Bool {
-        await dragCoordinator.drag(item, before: anchor, holdDuration: .milliseconds(50), canProceed: {
+    private func drag(_ item: Items.Window, relativeTo anchor: Items.Window,
+                      side: MenuBarOrganizerDragCoordinator.Side) async -> Bool {
+        await dragCoordinator.drag(item, relativeTo: anchor, side: side, holdDuration: .milliseconds(50), canProceed: {
             quitDeadline.map { .now < $0 } ?? true
         })
     }

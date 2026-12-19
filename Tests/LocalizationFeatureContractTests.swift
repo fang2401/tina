@@ -502,7 +502,7 @@ enum LocalizationFeatureContractTests {
                          "\(language.rawValue) provides readable Apple menu logo labels")
             let organizer = MenuBarOrganizerStrings(language)
             suite.expect([organizer.title, organizer.shortcut, organizer.showHidden, organizer.hideHidden,
-                          organizer.showAll, organizer.hideBoth, organizer.hiddenDivider, organizer.alwaysHiddenDivider,
+                          organizer.showAll, organizer.hideBoth, organizer.controlIconTitle, organizer.alwaysHiddenDivider,
                           organizer.instructions, organizer.checkSystemAllowance, organizer.unsupportedSystem,
                           organizer.placement].allSatisfy { !$0.isEmpty },
                          "\(language.rawValue) provides readable organizer labels and recovery guidance")

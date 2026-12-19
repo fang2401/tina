@@ -113,7 +113,14 @@ enum MenuBarOrganizerIssue: Equatable {
 struct MenuBarOrganizerLayout {
     let area: CGRect
     let displayMinX: CGFloat
-    let control: CGRect
+    // A single status item owns the boundary. Only its rightmost button
+    // stays on screen while the rest of the item pushes icons off the left.
+    static let controlWidth: CGFloat = 38
+    static func controlFrame(in boundary: CGRect) -> CGRect {
+        boundary.divided(atDistance: min(controlWidth, boundary.width), from: .maxXEdge).slice
+    }
+
+    var control: CGRect { Self.controlFrame(in: hiddenDivider) }
     let hiddenDivider: CGRect
     let alwaysHiddenDivider: CGRect?
     let protectedItem: CGRect?
@@ -137,7 +144,6 @@ struct MenuBarOrganizerLayout {
         } else {
             guard containsSlot(hiddenDivider) else { return "hidden_divider_not_in_slot" }
         }
-        guard hiddenDivider.maxX <= control.minX else { return "hidden_divider_right_of_control" }
         if let protectedItem {
             guard containsSlot(protectedItem) else { return "protected_item_not_in_slot" }
             guard hiddenDivider.maxX <= protectedItem.minX else { return "hidden_divider_right_of_protected_item" }
@@ -146,7 +152,7 @@ struct MenuBarOrganizerLayout {
         // its section. Its location is only meaningful when that space opens again.
         if mode == .normalHidden {
             guard let alwaysHiddenDivider, containsEdge(alwaysHiddenDivider) else { return nil }
-            return alwaysHiddenDivider.maxX <= hiddenDivider.maxX ? nil : "always_divider_right_of_hidden_divider"
+            return alwaysHiddenDivider.maxX <= hiddenDivider.minX ? nil : "always_divider_right_of_hidden_divider"
         }
         guard let alwaysHiddenDivider else { return "always_divider_missing" }
         if mode == .alwaysHidden {

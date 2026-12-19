@@ -14,6 +14,7 @@ struct MenuBarOrganizerLayoutEditor: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var organizer = MenuBarOrganizer.shared
     @ObservedObject private var permissions = Permissions.shared
+    @AppStorage(DefaultsKey.menuBarOrganizerControlIcon) private var controlIcon = ""
     @StateObject private var coordinator = MenuBarLayoutBarCoordinator()
 
     private static let stripHeight: CGFloat = 48
@@ -71,6 +72,7 @@ struct MenuBarOrganizerLayoutEditor: View {
             }
 
             VStack(alignment: .leading, spacing: 12) {
+                layoutPreview
                 sectionStrip(.visible, symbol: "eye", tint: .accentColor,
                              title: text.layoutVisibleSection, emptyText: text.layoutEmptyVisible,
                              backdrop: backdrop)
@@ -114,6 +116,28 @@ struct MenuBarOrganizerLayoutEditor: View {
         .onDisappear {
             coordinator.hideTooltip()
         }
+    }
+
+    private var layoutPreview: some View {
+        let collapsed = organizer.mode == .normalHidden
+        let symbol = MenuBarOrganizerControlIcon.resolvedSymbolName(for: controlIcon, collapsed: collapsed)
+        return HStack(spacing: 8) {
+            if organizer.mode == .all {
+                Text(text.layoutAlwaysHiddenSection)
+                Text("║").accessibilityLabel(text.alwaysHiddenDivider)
+            }
+            if !collapsed {
+                Text(text.layoutHiddenSection)
+            }
+            Image(systemName: symbol)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityLabel(text.controlIconTitle)
+            Text(text.layoutVisibleSection)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityElement(children: .combine)
     }
 
     private func wireCoordinator() {
