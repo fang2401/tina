@@ -24,7 +24,6 @@ final class MenuBarOrganizerLayoutApplier {
 
     struct Anchors: Equatable, Sendable {
         let displayID: CGDirectDisplayID
-        let control: CGWindowID
         let hiddenDivider: CGWindowID
         let alwaysHiddenDivider: CGWindowID
         let menuBar: CGRect
@@ -307,7 +306,7 @@ final class MenuBarOrganizerLayoutApplier {
         }
 
         // Process sections right-to-left: visible -> hidden -> alwaysHidden.
-        // Within each section, anchor items right-to-left using drag(leftOf:).
+        // Build each section from its rightmost item back toward the left.
         let sectionOrder: [MenuBarOrganizerSection] = [.visible, .hidden, .alwaysHidden]
         for section in sectionOrder {
             guard !Task.isCancelled else { return .cancelled }
@@ -316,27 +315,7 @@ final class MenuBarOrganizerLayoutApplier {
             let sectionTargets = matchedBySection[section] ?? []
             guard !sectionTargets.isEmpty else { continue }
 
-            guard let fresh = Items.windows(),
-                  let controlWin = fresh.first(where: { $0.id == anchors.control && $0.pid == anchors.ownerPID }),
-                  let hiddenWin = fresh.first(where: { $0.id == anchors.hiddenDivider && $0.pid == anchors.ownerPID }),
-                  let alwaysWin = fresh.first(where: { $0.id == anchors.alwaysHiddenDivider && $0.pid == anchors.ownerPID }) else {
-                return .layoutUnavailable
-            }
-
             var currentOrderAnchor: Items.Window?
-            let fallbackAnchor: Items.Window
-            switch section {
-            case .visible:
-                currentOrderAnchor = nil
-                fallbackAnchor = controlWin
-            case .hidden:
-                currentOrderAnchor = hiddenWin
-                fallbackAnchor = hiddenWin
-            case .alwaysHidden:
-                currentOrderAnchor = alwaysWin
-                fallbackAnchor = alwaysWin
-            }
-
             let movingAwayIDs = Set(targetSectionByID.compactMap { id, dest in dest != section ? id : nil })
             let requireAdjacent = section != .visible
 
@@ -359,14 +338,14 @@ final class MenuBarOrganizerLayoutApplier {
                     guard let live = Items.windows(),
                           let currentItem = live.first(where: { target.identifies($0) }),
                           let liveHidden = live.first(where: { $0.id == anchors.hiddenDivider && $0.pid == anchors.ownerPID }),
-                          let liveAlways = live.first(where: { $0.id == anchors.alwaysHiddenDivider && $0.pid == anchors.ownerPID }),
-                          let liveFallback = live.first(where: { $0.id == fallbackAnchor.id && $0.pid == anchors.ownerPID }) else {
+                          let liveAlways = live.first(where: { $0.id == anchors.alwaysHiddenDivider && $0.pid == anchors.ownerPID }) else {
                         break
                     }
-                    let orderAnchor = currentOrderAnchor.flatMap { savedAnchor in
+                    let neighbor = currentOrderAnchor.flatMap { savedAnchor in
                         live.first(where: { savedAnchor.identifies($0) })
                     }
-                    let dragAnchor = orderAnchor ?? liveFallback
+                    let divider = section == .alwaysHidden ? liveAlways : liveHidden
+                    let orderAnchor = neighbor ?? (section == .visible ? nil : divider)
                     let bounds = Self.sectionBounds(for: section, hidden: liveHidden, always: liveAlways)
 
                     if Planner.isAlreadyPlaced(currentItem, leftOf: orderAnchor, in: live,
@@ -377,7 +356,10 @@ final class MenuBarOrganizerLayoutApplier {
                         break
                     }
 
-                    guard await dragCoordinator.drag(currentItem, before: dragAnchor,
+                    // The first visible item goes to the right of the toggle.
+                    // Every subsequent item goes before its ordered neighbor.
+                    guard await dragCoordinator.drag(currentItem, relativeTo: orderAnchor ?? liveHidden,
+                                                     side: orderAnchor == nil ? .after : .before,
                                                      holdDuration: .milliseconds(55),
                                                      canProceed: isInteractive) else {
                         if !Self.canMoveItems { return .missingPermission }
@@ -385,7 +367,7 @@ final class MenuBarOrganizerLayoutApplier {
                         break
                     }
                     if let confirmed = await waitForPlacement(item: currentItem,
-                                                              orderAnchor: orderAnchor ?? dragAnchor,
+                                                              orderAnchor: orderAnchor,
                                                               section: section, anchors: anchors,
                                                               movingAwayIDs: movingAwayIDs,
                                                               requireAdjacent: requireAdjacent) {
@@ -447,7 +429,7 @@ final class MenuBarOrganizerLayoutApplier {
         return !Task.isCancelled && isInteractive() && NSEvent.pressedMouseButtons == 0
     }
 
-    private func waitForPlacement(item: Items.Window, orderAnchor: Items.Window,
+    private func waitForPlacement(item: Items.Window, orderAnchor: Items.Window?,
                                   section: MenuBarOrganizerSection, anchors: Anchors,
                                   movingAwayIDs: Set<CGWindowID>, requireAdjacent: Bool) async -> Items.Window? {
         for _ in 0..<8 {
@@ -455,11 +437,12 @@ final class MenuBarOrganizerLayoutApplier {
             if Task.isCancelled { return nil }
             guard let live = Items.windows(),
                   let currentItem = live.first(where: { item.identifies($0) }),
-                  let anchor = live.first(where: { orderAnchor.identifies($0) }),
                   let liveHidden = live.first(where: { $0.id == anchors.hiddenDivider && $0.pid == anchors.ownerPID }),
                   let liveAlways = live.first(where: { $0.id == anchors.alwaysHiddenDivider && $0.pid == anchors.ownerPID }) else {
                 continue
             }
+            let anchor = orderAnchor.flatMap { previous in live.first(where: { previous.identifies($0) }) }
+            if orderAnchor != nil && anchor == nil { continue }
             let bounds = Self.sectionBounds(for: section, hidden: liveHidden, always: liveAlways)
             if Planner.isAlreadyPlaced(currentItem, leftOf: anchor, in: live,
                                        sectionBounds: bounds, movingAwayIDs: movingAwayIDs,

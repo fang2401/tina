@@ -10,7 +10,6 @@ struct MenuBarOrganizerStrings {
     let hideHidden: String
     let showAll: String
     let hideBoth: String
-    let hiddenDivider: String
     let alwaysHiddenDivider: String
     let instructions: String
     let checkSystemAllowance: String
@@ -79,12 +78,11 @@ struct MenuBarOrganizerStrings {
             hideHidden = "收起隐藏图标"
             showAll = "显示全部"
             hideBoth = "收起两区"
-            hiddenDivider = "隐藏区分隔线"
             alwaysHiddenDivider = "始终隐藏区分隔线"
-            instructions = "先点「显示全部」，再按住 ⌘ 拖动图标。将 Tina 的入口和箭头留在右侧：单线右侧常显，两条分隔线之间可收起，双线左侧只在「显示全部」时展开。点击箭头切换隐藏区，按住 ⌥ 点击可显示全部分区。刘海及空间不足仍可能遮住图标。"
-            checkSystemAllowance = "如果看不到 Tina 的箭头，请腾出菜单栏空间，并检查系统设置 → 菜单栏中的「允许在菜单栏中显示」。"
+            instructions = "点击开关可收起或展开左侧图标，右侧图标常显。按住 ⌥ 点击开关可显示全部，包括双线左侧的图标。此时按住 ⌘ 拖动图标即可调整分区。请将 Tina 入口留在开关右侧。刘海或空间不足仍可能遮住图标。"
+            checkSystemAllowance = "如果看不到 Tina 的折叠开关，请腾出菜单栏空间，并检查系统设置 → 菜单栏中的「允许在菜单栏中显示」。"
             unsupportedSystem = "当前 macOS 版本不支持此菜单栏布局。"
-            placement = "已停止收起图标。请点「显示全部」，确保双线、单线、箭头依次从左到右排列，再将 Tina 的入口拖到单线右侧。"
+            placement = "已停止收起图标。请点「显示全部」，再按住 ⌘ 将双线拖到开关左侧，将 Tina 入口拖到开关右侧。"
         case .zhTW, .zhHK:
             title = "選單列圖示整理"
             shortcut = "切換隱藏的選單列圖示"
@@ -92,12 +90,11 @@ struct MenuBarOrganizerStrings {
             hideHidden = "收合隱藏圖示"
             showAll = "顯示全部"
             hideBoth = "收合兩區"
-            hiddenDivider = "隱藏區分隔線"
             alwaysHiddenDivider = "永遠隱藏區分隔線"
-            instructions = "先按一下「顯示全部」，再按住 ⌘ 拖曳圖示。將 Tina 的入口與箭頭留在右側：單線右側固定顯示，兩條分隔線之間可收合，雙線左側僅會在「顯示全部」時展開。按一下箭頭切換隱藏區，按住 ⌥ 並按一下箭頭可顯示全部區域。螢幕瀏海或空間不足仍可能遮住圖示。"
-            checkSystemAllowance = "如果看不到 Tina 的箭頭，請騰出選單列空間，並檢查「系統設定 → 選單列」中的「允許在選單列中顯示」。"
+            instructions = "按一下開關可收合或展開左側圖示，右側圖示固定顯示。按住 ⌥ 並按一下開關可顯示全部，包含雙線左側的圖示。此時按住 ⌘ 拖曳圖示即可調整區域。請將 Tina 入口留在開關右側。螢幕瀏海或空間不足仍可能遮住圖示。"
+            checkSystemAllowance = "如果看不到 Tina 的收合開關，請騰出選單列空間，並檢查「系統設定 → 選單列」中的「允許在選單列中顯示」。"
             unsupportedSystem = "目前的 macOS 版本不支援此選單列版面。"
-            placement = "已停止收合圖示。請按一下「顯示全部」，確認由左至右為雙線、單線及箭頭，再將 Tina 的入口拖曳至單線右側。"
+            placement = "已停止收合圖示。請按一下「顯示全部」，再按住 ⌘ 將雙線拖曳至開關左側，將 Tina 入口拖曳至開關右側。"
         default:
             title = "Menu bar organizer"
             shortcut = "Toggle hidden menu bar icons"
@@ -105,12 +102,11 @@ struct MenuBarOrganizerStrings {
             hideHidden = "Hide Icons"
             showAll = "Show All"
             hideBoth = "Hide Both Sections"
-            hiddenDivider = "Hidden section divider"
             alwaysHiddenDivider = "Always-hidden section divider"
-            instructions = "Click Show All, then hold ⌘ and drag icons. Keep Tina and the chevron on the right. Icons right of the single line stay visible, icons between the dividers can be collapsed, and icons left of the double line appear only with Show All. Click the chevron to toggle the hidden section, or Option-click to show all sections. A notch or crowded bar can still obscure icons."
-            checkSystemAllowance = "If Tina’s chevron is missing, free up menu bar space and check whether Tina is allowed in System Settings → Menu Bar."
+            instructions = "Click the toggle to hide or show icons on its left. Icons on its right stay visible. Option-click to show all icons, including those left of the double line. Then hold ⌘ and drag icons between sections. Keep Tina to the right of the toggle. A notch or crowded bar can still obscure icons."
+            checkSystemAllowance = "If Tina’s toggle is missing, free up menu bar space and check whether Tina is allowed in System Settings → Menu Bar."
             unsupportedSystem = "This menu bar layout is unavailable on your macOS version."
-            placement = "Icons are no longer hidden. Click Show All, then arrange the double line, single line, and chevron from left to right, with Tina to the right of the single line."
+            placement = "Icons are no longer hidden. Click Show All, then hold ⌘ and drag the double line to the left of the toggle and Tina to its right."
         }
     }
 
@@ -266,7 +262,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "从配置中移除",
                 offlineTag: "未运行",
                 needsPermission: "自动排列菜单栏图标需要辅助功能权限。",
-                unavailableNotice: "当前无法读取菜单栏分隔线，请先点击「显示全部」确保分隔线可见。",
+                unavailableNotice: "无法读取菜单栏布局。请先点「显示全部」，然后重试。",
                 partialNotice: "部分图标未能移动，可能受系统限制或菜单栏空间不足。",
                 pinnedTina: "Tina（固定常显）"
             )
@@ -290,7 +286,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "從設定中移除",
                 offlineTag: "未執行",
                 needsPermission: "自動排列選單列圖示需要輔助使用權限。",
-                unavailableNotice: "目前無法讀取選單列分隔線，請先按一下「顯示全部」確認分隔線可見。",
+                unavailableNotice: "無法讀取選單列版面。請先按一下「顯示全部」，然後再試一次。",
                 partialNotice: "部分圖示未能移動，可能受系統限制或選單列空間不足。",
                 pinnedTina: "Tina（固定常顯）"
             )
@@ -314,7 +310,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "保存済みから削除",
                 offlineTag: "未起動",
                 needsPermission: "メニューバーアイコンの自動並べ替えにはアクセシビリティ権限が必要です。",
-                unavailableNotice: "メニューバーの区切り線を読み取れません。まず「すべて表示」を押してください。",
+                unavailableNotice: "メニューバーの配置を読み取れません。「すべて表示」を押してからもう一度お試しください。",
                 partialNotice: "一部のアイコンは移動できませんでした。システムの制限またはスペース不足の可能性があります。",
                 pinnedTina: "Tina（固定表示）"
             )
@@ -338,7 +334,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "저장된 목록에서 제거",
                 offlineTag: "실행 안 됨",
                 needsPermission: "메뉴 막대 아이콘을 자동으로 정렬하려면 손쉬운 사용 권한이 필요합니다.",
-                unavailableNotice: "메뉴 막대 구분선을 읽을 수 없습니다. 먼저 모두 표시를 눌러 주세요.",
+                unavailableNotice: "메뉴 막대 레이아웃을 읽을 수 없습니다. 모두 표시를 누른 후 다시 시도하세요.",
                 partialNotice: "일부 아이콘을 이동하지 못했습니다. 시스템 제한이나 메뉴 막대 공간 부족일 수 있습니다.",
                 pinnedTina: "Tina (항상 표시)"
             )
@@ -362,7 +358,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Aus Layout entfernen",
                 offlineTag: "Nicht aktiv",
                 needsPermission: "Zum automatischen Anordnen von Menüleisten-Symbolen werden Bedienungshilfen benötigt.",
-                unavailableNotice: "Trennlinien in der Menüleiste nicht lesbar. Klicke zuerst auf Alle anzeigen.",
+                unavailableNotice: "Das Layout der Menüleiste konnte nicht gelesen werden. Klicke zuerst auf Alle anzeigen.",
                 partialNotice: "Einige Symbole konnten nicht verschoben werden, etwa wegen Systemgrenzen oder Platzmangel.",
                 pinnedTina: "Tina (immer sichtbar)"
             )
@@ -386,7 +382,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Retirer de la disposition",
                 offlineTag: "Fermée",
                 needsPermission: "L’autorisation Accès facilité est requise pour réorganiser automatiquement les icônes.",
-                unavailableNotice: "Impossible de lire les séparateurs. Cliquez d’abord sur Tout afficher.",
+                unavailableNotice: "Impossible de lire la disposition de la barre des menus. Cliquez d’abord sur Tout afficher.",
                 partialNotice: "Certaines icônes n’ont pas pu être déplacées en raison d’une limite système ou du manque d’espace.",
                 pinnedTina: "Tina (toujours visible)"
             )
@@ -410,7 +406,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Quitar del diseño",
                 offlineTag: "Sin abrir",
                 needsPermission: "Se requiere permiso de Accesibilidad para reorganizar automáticamente los iconos.",
-                unavailableNotice: "No se pueden leer los separadores. Pulsa primero Mostrar todo.",
+                unavailableNotice: "No se puede leer la disposición de la barra de menús. Pulsa primero Mostrar todo.",
                 partialNotice: "No se pudieron mover algunos iconos por límites del sistema o falta de espacio.",
                 pinnedTina: "Tina (siempre visible)"
             )
@@ -434,7 +430,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Rimuovi dal layout",
                 offlineTag: "Non attiva",
                 needsPermission: "Per riordinare automaticamente le icone serve l’autorizzazione Accessibilità.",
-                unavailableNotice: "Impossibile leggere i separatori. Fai prima clic su Mostra tutto.",
+                unavailableNotice: "Impossibile leggere la disposizione della barra dei menu. Fai prima clic su Mostra tutto.",
                 partialNotice: "Alcune icone non sono state spostate per limiti di sistema o spazio insufficiente.",
                 pinnedTina: "Tina (sempre visibile)"
             )
@@ -458,7 +454,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Remover do layout",
                 offlineTag: "Fechado",
                 needsPermission: "A permissão de Acessibilidade é necessária para reorganizar os ícones automaticamente.",
-                unavailableNotice: "Não foi possível ler os separadores. Clique primeiro em Mostrar tudo.",
+                unavailableNotice: "Não foi possível ler o layout da barra de menus. Clique primeiro em Mostrar tudo.",
                 partialNotice: "Alguns ícones não puderam ser movidos devido a limites do sistema ou falta de espaço.",
                 pinnedTina: "Tina (sempre visível)"
             )
@@ -482,7 +478,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Убрать из раскладки",
                 offlineTag: "Не запущено",
                 needsPermission: "Для автоматического перемещения значков нужен доступ к универсальному доступу.",
-                unavailableNotice: "Не удалось прочитать разделители. Сначала нажмите Показать все.",
+                unavailableNotice: "Не удалось прочитать расположение значков в строке меню. Сначала нажмите Показать все.",
                 partialNotice: "Некоторые значки не удалось переместить из-за ограничений системы или нехватки места.",
                 pinnedTina: "Tina (всегда виден)"
             )
@@ -506,7 +502,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Вилучити з конфігурації",
                 offlineTag: "Не запущено",
                 needsPermission: "Для автоматичного переміщення значків потрібен дозвіл Доступність.",
-                unavailableNotice: "Не вдалося зчитати роздільники. Спочатку натисніть Показати все.",
+                unavailableNotice: "Не вдалося зчитати розташування іконок у смузі меню. Спочатку натисніть Показати все.",
                 partialNotice: "Деякі значки не вдалося перемістити через обмеження системи або брак місця.",
                 pinnedTina: "Tina (завжди видимий)"
             )
@@ -530,7 +526,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Düzenden kaldır",
                 offlineTag: "Çalışmıyor",
                 needsPermission: "Menü çubuğu simgelerini otomatik sıralamak için Erişilebilirlik izni gerekir.",
-                unavailableNotice: "Menü çubuğu ayırıcıları okunamadı. Önce Tümünü Göster düğmesine tıklayın.",
+                unavailableNotice: "Menü çubuğu düzeni okunamadı. Önce Tümünü Göster düğmesine tıklayın.",
                 partialNotice: "Sistem sınırları veya alan yetersizliği nedeniyle bazı simgeler taşınamadı.",
                 pinnedTina: "Tina (her zaman görünür)"
             )
@@ -554,7 +550,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Odstrániť z rozloženia",
                 offlineTag: "Nebeží",
                 needsPermission: "Na automatické usporiadanie ikon v lište ponúk je potrebné povolenie Prístupnosť.",
-                unavailableNotice: "Nepodarilo sa načítať oddeľovače. Najprv kliknite na Zobraziť všetko.",
+                unavailableNotice: "Nepodarilo sa načítať rozloženie lišty ponúk. Najprv kliknite na Zobraziť všetko.",
                 partialNotice: "Niektoré ikony sa nepodarilo presunúť kvôli obmedzeniam systému alebo nedostatku miesta.",
                 pinnedTina: "Tina (vždy viditeľné)"
             )
@@ -578,7 +574,7 @@ struct MenuBarOrganizerStrings {
                 removeOffline: "Remove from Saved Layout",
                 offlineTag: "Not running",
                 needsPermission: "Accessibility permission is required to rearrange menu bar icons automatically.",
-                unavailableNotice: "Couldn’t read the menu bar dividers. Click Show All first so the dividers are visible.",
+                unavailableNotice: "Couldn’t read the menu bar layout. Click Show All, then try again.",
                 partialNotice: "Some icons couldn’t be moved due to system limits or limited menu bar space.",
                 pinnedTina: "Tina (always visible)"
             )
