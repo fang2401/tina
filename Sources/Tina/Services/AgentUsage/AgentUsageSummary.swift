@@ -95,6 +95,34 @@ struct CursorTranscriptActivity {
     var undatedThrough: Date?
 }
 
+/// A session's actual working directory, never reconstructed from its display label.
+struct AgentProjectActivity: Equatable {
+    let project: String
+    let provider: AgentProvider
+    let date: Date
+
+    static func index(_ cursors: [String: AgentLogCursor]) -> [String: AgentProjectActivity] {
+        var latest: [String: AgentProjectActivity] = [:]
+        func observe(_ path: String?, _ project: String, _ provider: AgentProvider, _ date: Date) {
+            guard let path, date > (latest[path]?.date ?? .distantPast) else { return }
+            latest[path] = AgentProjectActivity(project: project, provider: provider, date: date)
+        }
+        for cursor in cursors.values {
+            let state = cursor.state
+            if cursor.provider == .opencode {
+                for session in state.openCodeSessions.values {
+                    if let date = session.lastActivity {
+                        observe(session.projectPath, session.project, .opencode, date)
+                    }
+                }
+            } else {
+                observe(state.projectPath, state.project, cursor.provider, cursor.modified)
+            }
+        }
+        return latest
+    }
+}
+
 struct AgentUsageSnapshot: Equatable {
     static let dayCount = 91
     static let historyDuration = TimeInterval(dayCount) * 86_400
@@ -113,6 +141,15 @@ struct AgentUsageSnapshot: Equatable {
     /// The last half hour, scaled to an hour.
     var burnRate: [AgentProvider: AgentTotals] = [:]
     var lastActivity: [AgentProvider: Date] = [:]
+    var projectActivity: [String: AgentProjectActivity] = [:]
+
+    func activity(for directory: URL, in defaults: UserDefaults = .standard) -> AgentProjectActivity? {
+        guard let activity = projectActivity[directory.standardizedFileURL.path],
+              AppFeature.cleaner.isAvailable(in: defaults), NotchAgentSupport.isEnabled(in: defaults),
+              NotchAgentSupport.providers(in: defaults).contains(activity.provider) else { return nil }
+        return activity
+    }
+
     /// Providers with anything on disk: usage, limits or a turn.
     var seen: Set<AgentProvider> = []
     /// The enabled Cursor transcript root can exist before the first session.

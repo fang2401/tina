@@ -43,6 +43,8 @@ struct CursorUnmeteredResponse: Equatable {
 struct AgentLogState: Equatable {
     var session = ""
     var project = ""
+    /// In-memory only. A project display name can combine unrelated folders.
+    var projectPath: String?
     var model = ""
     var turnOpen = false
     /// Newer logs write one usage record per response; older ones only carry
@@ -94,6 +96,11 @@ struct AgentLogState: Equatable {
     /// They run on the Mac, so the turn goes on without the network.
     var runningCommands: Set<String> = []
 
+    mutating func setProject(_ path: String) {
+        project = AgentLogParser.projectName(path)
+        projectPath = AgentLogParser.projectPath(path)
+    }
+
     mutating func setUnmeteredResponse(_ response: CursorUnmeteredResponse?, id: String) {
         let previous = cursorUnmeteredResponses[id]
         guard previous != response else { return }
@@ -136,6 +143,8 @@ struct AgentLogState: Equatable {
 /// Per-session turn and model tracking for OpenCode databases.
 struct OpenCodeSessionState: Equatable {
     var project = ""
+    /// In-memory only. A project display name can combine unrelated folders.
+    var projectPath: String?
     var model = ""
     var turnOpen = false
     var turnStarted: Date?
@@ -353,6 +362,13 @@ enum AgentLogParser {
     }
 
     // MARK: Shared values
+
+    /// Do not resolve paths supplied by a log against the filesystem.
+    static func projectPath(_ path: String) -> String? {
+        guard path.hasPrefix("/"), !path.utf8.contains(0), !path.split(separator: "/").contains("..") else { return nil }
+        let url = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        return url.path == "/" ? nil : url.path
+    }
 
     /// The folder an agent ran in names the project. A worktree kept inside
     /// the repository still belongs to that repository.

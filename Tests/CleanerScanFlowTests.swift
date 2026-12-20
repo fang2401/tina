@@ -209,6 +209,25 @@ enum CleanerScanFlowTests {
         }
         suite.expect(delayed.actions == [.trash(derived.url), consent],
                      "opening Xcode during consent keeps previously recommended DerivedData out of Finder")
+
+        let project = derived.url.appendingPathComponent("App-hash", isDirectory: true)
+        for name in ["Build", "SourcePackages"] {
+            defer { try? FileManager.default.removeItem(at: project) }
+            let content = project.appendingPathComponent(name, isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: content, withIntermediateDirectories: true)
+            } catch {
+                suite.expect(false, "could not create project output fixture: \(error)")
+                return
+            }
+            for attended in [false, true] {
+                suite.expect(!scanFixture(installedApps: [], attended: attended).contains { $0.url == derived.url },
+                             "ordinary scans leave project DerivedData to developer storage")
+            }
+            suite.expect(cleanFixture([derived], escalate: false).actions.isEmpty
+                         && cleanFixture(manual.items).actions.isEmpty,
+                         "a newly created \(name) vetoes both scheduled and manual parent removal")
+        }
     }
 
     private static func checkCleanupInventories(_ suite: TestSuite) throws {

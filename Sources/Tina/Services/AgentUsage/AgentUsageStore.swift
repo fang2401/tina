@@ -926,6 +926,9 @@ final class AgentLogCursor {
             sample = self.fingerprint(upTo: end) ?? 0
             fingerprinted = (end, identity, sample)
         }
+        // The local absolute working directory is useful for navigation only.
+        var state = self.state
+        state.projectPath = nil
         return Saved(path: path, provider: provider, offset: end, identity: identity, discarding: discarding,
                      modified: modified, state: state, fingerprint: provider == .cursor ? cursorPrefix.boundaryChecksum : sample,
                      cursorSample: provider == .cursor && !cursorPrefix.needsVerification ? sample : nil)

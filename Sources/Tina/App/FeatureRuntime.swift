@@ -461,6 +461,7 @@ final class FeatureRuntime: ObservableObject {
         .launchpad: { LaunchpadService.shared.syncWithPreferences() },
         .commandBar: { CommandBarService.shared.syncWithPreferences() },
         .cleaner: {
+            if !AppFeature.cleaner.isAvailable { DeveloperStorageWindow.close() }
             CleanerScheduler.shared.syncWithPreferences()
             WhatsAppDownloadScheduler.shared.syncWithPreferences()
             WhatsAppDownloadOrganizer.shared.syncWithPreferences()

@@ -341,8 +341,10 @@ final class JunkCleaner: ObservableObject {
               url.resolvingSymlinksInPath().standardizedFileURL.path == path else { return false }
         // Xcode may have opened since the scan. A folder offered unchecked
         // was explicitly selected by the user and stays eligible.
-        if item.category == .developer, item.recommended,
-           path == home + CleanerPolicy.derivedDataPath, isXcodeRunning() { return false }
+        if item.category == .developer, path == home + CleanerPolicy.derivedDataPath {
+            guard CleanerPolicy.mayTrashDerivedDataRoot(url) else { return false }
+            if item.recommended && isXcodeRunning() { return false }
+        }
         let parent = url.deletingLastPathComponent()
         let isLeftoverCache = item.category == .leftovers && parent.lastPathComponent == "Caches"
         if item.category == .caches || isLeftoverCache {
@@ -714,6 +716,7 @@ final class JunkCleaner: ObservableObject {
         for path in CleanerPolicy.developerJunkPaths {
             let url = URL(fileURLWithPath: NSHomeDirectory() + path)
             guard fm.fileExists(atPath: url.path) else { continue }
+            if path == CleanerPolicy.derivedDataPath, !CleanerPolicy.mayTrashDerivedDataRoot(url) { continue }
             let size = directorySize(of: url, fm: fm)
             guard size > 0 else { continue }
             found.append(Item(url: url, category: .developer, size: size,

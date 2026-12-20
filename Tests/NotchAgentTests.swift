@@ -3257,7 +3257,24 @@ enum NotchAgentTests {
         suite.expect(NotchSupport.modules(in: defaults).contains(.agents) && NotchAgentSupport.isEnabled(in: defaults)
                         && NotchSupport.routes(.agents, in: defaults) && NotchAgentSupport.showsLiveActivity(in: defaults),
                      "choosing it adds the page, its notices and its live strip")
+        let log = AgentLogCursor(path: "/tmp/project-activity.jsonl", provider: .codex)
+        log.modified = Date()
+        let metadata = #"{"type":"session_meta","payload":{"id":"s","cwd":"/work/a/web"}}"#
+        _ = AgentLogParser.parseCodex(Data(metadata.utf8), state: &log.state, now: log.modified)
+        var projectSnapshot = AgentUsageSnapshot()
+        projectSnapshot.projectActivity = AgentProjectActivity.index([log.path: log])
+        let folder = URL(fileURLWithPath: "/work/a/web", isDirectory: true)
+        suite.expect(projectSnapshot.activity(for: folder, in: defaults)?.provider == .codex
+                        && projectSnapshot.activity(for: URL(fileURLWithPath: "/work/b/web", isDirectory: true), in: defaults) == nil,
+                     "same-named repositories never inherit another working directory's agent")
+        defaults.set(false, forKey: AppFeature.cleaner.availabilityKey)
+        suite.expect(projectSnapshot.activity(for: folder, in: defaults) == nil, "uninstalled Cleaner cannot expose project links")
+        defaults.set(true, forKey: AppFeature.cleaner.availabilityKey)
+        defaults.set(false, forKey: DefaultsKey.notchAgentsCodex)
+        suite.expect(projectSnapshot.activity(for: folder, in: defaults) == nil, "disabled provider cannot expose stale project links")
+        defaults.set(true, forKey: DefaultsKey.notchAgentsCodex)
         defaults.set(false, forKey: AppFeature.notchAgents.availabilityKey)
+        suite.expect(projectSnapshot.activity(for: folder, in: defaults) == nil, "disabled Agents cannot expose stale project links")
         suite.expect(!NotchAgentSupport.isEnabled(in: defaults) && !NotchSupport.modules(in: defaults).contains(.agents),
                      "uninstalling the feature removes the page")
         defaults.set(true, forKey: AppFeature.notchAgents.availabilityKey)

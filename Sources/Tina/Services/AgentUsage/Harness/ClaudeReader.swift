@@ -179,6 +179,6 @@ struct ClaudeReader: AgentHarnessReader {
 
     private func adopt(_ json: [String: Any], into state: inout AgentLogState) {
         if let session = json["sessionId"] as? String, !session.isEmpty { state.session = AgentLogParser.native(session) }
-        if let cwd = json["cwd"] as? String, !cwd.isEmpty { state.project = AgentLogParser.projectName(cwd) }
+        if let cwd = json["cwd"] as? String, !cwd.isEmpty { state.setProject(cwd) }
     }
 }
