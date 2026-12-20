@@ -293,6 +293,9 @@ struct MetricsTests {
                 CleanerLayoutTests.run(suite)
                 SystemDataSummaryTests.run(suite)
                 CleanerRunHistoryTests.run(suite)
+                testDeveloperStorageScan(suite)
+                DeveloperWorktreeTests.run(suite)
+                DeveloperStorageReportTests.run(suite)
                 CleanerRowPagingTests.run(suite)
             }),
             ("homebrew-filter", { PanelHomebrewFilterPickerTests.run(suite) }),

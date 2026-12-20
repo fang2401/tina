@@ -712,9 +712,11 @@ final class AgentUsageService: ObservableObject {
         if let codex = AgentPlans.codex(planType: store.codexPlan) { plans[.codex] = codex }
         let hasCursor = watchedRoots.contains { $0.provider == .cursor }
         let transcripts = hasCursor ? cursors.values.filter { $0.provider == .cursor } : []
-        let next = store.snapshot(plans: plans, providers: enabled, now: Date(), cursorProjectsFound: hasCursor,
+        var snapshot = store.snapshot(plans: plans, providers: enabled, now: Date(), cursorProjectsFound: hasCursor,
                                   cursorActivity: transcripts.map { $0.transcriptActivity(in: store) },
                                   cursorLastActivity: transcripts.compactMap(\.state.cursorLastActivity).max())
+        snapshot.projectActivity = AgentProjectActivity.index(cursors)
+        let next = snapshot
         published = next
         checkBudget(next)
         let checked = enabled.contains(.claude) ? claudeAppSamples.last?.date : nil
@@ -985,5 +987,14 @@ final class AgentUsageService: ObservableObject {
                 }
             }
         }
+    }
+}
+
+/// Project names in the usage charts can represent several directories.
+/// Only an exact working directory from an enabled local reader can link them.
+enum DeveloperStorageAgents {
+    static func activity(for url: URL) -> String? {
+        guard let activity = AgentUsageService.shared.snapshot.activity(for: url) else { return nil }
+        return activity.provider.displayName + " · " + activity.date.formatted(date: .abbreviated, time: .shortened)
     }
 }

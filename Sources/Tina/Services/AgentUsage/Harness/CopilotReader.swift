@@ -61,12 +61,12 @@ struct CopilotReader: AgentHarnessReader {
             }
             if let context = data.object("context"),
                let path = ["gitRoot", "cwd", "repository"].compactMap({ context.string($0) }).first(where: { !$0.isEmpty }) {
-                state.project = AgentLogParser.projectName(path)
+                state.setProject(path)
             }
             return []
         case "session.context_changed":
             if let path = ["gitRoot", "cwd", "repository"].compactMap({ data.string($0) }).first(where: { !$0.isEmpty }) {
-                state.project = AgentLogParser.projectName(path)
+                state.setProject(path)
             }
             return state.turnOpen ? [.turnContext(model: state.model, project: state.project)] : []
         case "session.model_change":

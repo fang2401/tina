@@ -10,6 +10,7 @@ struct NotchAgentsView: View {
     @ObservedObject private var accounts = CodexProfileLimitsService.shared
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchSettingsPreview) private var preview
+    @AppStorage(AppFeature.cleaner.availabilityKey) private var cleanerAvailable = false
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
     @AppStorage(DefaultsKey.notchAgentsCardOrder) private var cardOrder = ""
@@ -132,7 +133,12 @@ struct NotchAgentsView: View {
                                 shares: snapshot.usage(shown).models, byCost: snapshot.usage(shown).fullyPriced, text: text)
         case .projects:
             NotchAgentShareCard(title: text.projectsCard, symbol: NotchAgentCard.projects.symbol,
-                                shares: snapshot.usage(shown).projects, byCost: snapshot.usage(shown).fullyPriced, text: text)
+                                shares: snapshot.usage(shown).projects, byCost: snapshot.usage(shown).fullyPriced, text: text,
+                                directories: cleanerAvailable && !preview ? snapshot.projectActivity : [:],
+                                openDirectory: { url in
+                                    guard DeveloperStorageAgents.activity(for: url) != nil else { return }
+                                    DeveloperStorageWindow.open(project: url)
+                                })
         case .activity:
             NotchAgentActivityCard(snapshot: snapshot, text: text)
         case .resets:
@@ -771,6 +777,8 @@ private struct NotchAgentShareCard: View {
     let shares: [AgentShare]
     let byCost: Bool
     let text: NotchAgentStrings
+    var directories: [String: AgentProjectActivity] = [:]
+    var openDirectory: ((URL) -> Void)?
 
     var body: some View {
         let shown = Array(shares.prefix(3))
@@ -782,7 +790,32 @@ private struct NotchAgentShareCard: View {
                     Text(text.noActivity).font(.system(size: 10.5)).foregroundStyle(.secondary)
                 } else {
                     VStack(spacing: 5) {
-                        ForEach(shown) { share in row(share, peak: peak) }
+                        ForEach(shown) { share in
+                            let paths = directories.compactMap { path, activity in
+                                activity.project == share.name ? path : nil
+                            }.sorted()
+                            HStack(spacing: 4) {
+                                row(share, peak: peak)
+                                if !paths.isEmpty {
+                                    let title = DeveloperStorageStrings(L10n.shared.language).title
+                                    Menu {
+                                        ForEach(paths, id: \.self) { path in
+                                            Button {
+                                                let url = URL(fileURLWithPath: path, isDirectory: true)
+                                                openDirectory?(url)
+                                            } label: { Text(verbatim: path) }
+                                        }
+                                    } label: {
+                                        Image(systemName: "internaldrive")
+                                    }
+                                    .menuStyle(.borderlessButton)
+                                    .menuIndicator(.hidden)
+                                    .fixedSize()
+                                    .help(title)
+                                    .accessibilityLabel(title)
+                                }
+                            }
+                        }
                     }
                 }
             }

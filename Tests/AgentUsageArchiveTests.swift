@@ -87,7 +87,9 @@ enum AgentUsageArchiveTests {
         let freshCursor = AgentLogCursor(path: log.path, provider: .codex)
         read(freshCursor, into: fresh)
         suite.expect(resumedLines == secondHalf.count, "a resumed launch reads only what was written since")
-        suite.expect(resumed.saved == fresh.saved && restored?.state == freshCursor.state
+        suite.expect(restored?.state.projectPath == nil && freshCursor.state.projectPath == "/Users/me/code/web",
+                     "project directory links are never stored in the usage archive")
+        suite.expect(resumed.saved == fresh.saved && restored?.state == freshCursor.saved.state
                         && restored?.offset == freshCursor.offset,
                      "resuming leaves the same records, limits, turns and context as reading from the start")
 
@@ -352,7 +354,7 @@ enum AgentUsageArchiveTests {
              ["path", "provider", "offset", "identity", "discarding", "modified", "state", "fingerprint", "cursorSample"]),
             ("CursorUnmeteredResponse", labels(CursorUnmeteredResponse()), ["minute", "model", "undatedThrough"]),
             ("AgentLogState", labels(cursor.state),
-             ["session", "project", "model", "turnOpen", "sawUsageRecords", "lastTotal", "serviceTier",
+             ["session", "project", "projectPath", "model", "turnOpen", "sawUsageRecords", "lastTotal", "serviceTier",
               "codexSubagent", "codexHeaderRead", "codexRoot", "codexTotalsSession",
               "copilotTotals", "copilotRequests", "copilotRequestModels", "copilotReportedRequests",
               "copilotTurnID", "copilotFinalResponse", "cursorPromptCount", "cursorPromptTimestamp", "cursorLastActivity",

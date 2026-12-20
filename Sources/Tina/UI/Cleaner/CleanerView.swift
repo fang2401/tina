@@ -314,6 +314,9 @@ struct CleanerView: View {
             screenshotsCard
             archivesCard
             systemDataCard
+            storageCard(title: DeveloperStorageStrings(l10n.language).title, symbol: "hammer") {
+                DeveloperStorageWindow.open()
+            }
             historyCard
             if !compact, !whatsAppEnabled { whatsAppOptInCard }
             // The Settings page has its own full tool for these downloads;
@@ -425,12 +428,16 @@ struct CleanerView: View {
 
     /// Opens the read-only size breakdown of what macOS calls System Data.
     private var systemDataCard: some View {
-        Button {
+        storageCard(title: l10n.s.cleanerSystemDataTitle, symbol: "internaldrive") {
             showsSystemData = true
-        } label: {
+        }
+    }
+
+    private func storageCard(title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: "internaldrive").foregroundStyle(.secondary)
-                Text(l10n.s.cleanerSystemDataTitle)
+                Image(systemName: symbol).foregroundStyle(.secondary)
+                Text(title)
                     .font(.system(size: 12, weight: .medium))
                 Spacer()
                 Image(systemName: "chevron.right")

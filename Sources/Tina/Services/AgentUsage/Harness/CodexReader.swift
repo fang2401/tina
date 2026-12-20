@@ -28,7 +28,7 @@ struct CodexReader: AgentHarnessReader {
             guard !state.codexHeaderRead else { return [] }
             state.codexHeaderRead = true
             if !id.isEmpty { state.session = AgentLogParser.native(id) }
-            if let cwd = payload["cwd"] as? String, !cwd.isEmpty { state.project = AgentLogParser.projectName(cwd) }
+            if let cwd = payload["cwd"] as? String, !cwd.isEmpty { state.setProject(cwd) }
             // Subagents, reviews and memory tasks Codex starts itself name
             // `subagent` or `internal`; a person's thread names its client.
             let source = payload["source"] as? [String: Any]
@@ -40,7 +40,7 @@ struct CodexReader: AgentHarnessReader {
             return []
         case "turn_context":
             if let model = payload["model"] as? String, !model.isEmpty { state.model = AgentLogParser.native(model) }
-            if let cwd = payload["cwd"] as? String, !cwd.isEmpty { state.project = AgentLogParser.projectName(cwd) }
+            if let cwd = payload["cwd"] as? String, !cwd.isEmpty { state.setProject(cwd) }
             if let tier = payload["service_tier"] as? String { state.serviceTier = AgentLogParser.serviceTier(tier) }
             return []
         case "token_usage_record":

@@ -30,6 +30,7 @@ struct OpenCodeReader: AgentHarnessReader {
         let cwd = (json["path"] as? [String: Any])?["cwd"] as? String ?? json["directory"] as? String ?? ""
         if !cwd.isEmpty {
             sessionState.project = AgentLogParser.projectName(cwd)
+            sessionState.projectPath = AgentLogParser.projectPath(cwd)
         }
 
         let timeCreated = (json["time"] as? [String: Any])?["created"] ?? json["time_created"]
