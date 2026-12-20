@@ -11,6 +11,18 @@ here before the version in `Resources/Info.plist` is bumped.
 
 ## [Unreleased]
 
+## [3.22.0] - 2026-12-20
+
+### Added
+- Cleaner now shows disk usage by project and Git worktree. Choose which build files to move to the Trash, or copy or export the report without removing anything.
+- AI Agents can open Developer Storage from a project card when Tina knows the exact working folder.
+
+### Changed
+- Menu Bar Organizer now uses its toggle to separate visible and hidden icons, freeing up the space taken by the divider.
+
+### Fixed
+- In Monitor settings, you can now drag a metric by its name or the surrounding space to reorder it.
+
 ## [3.21.5] - 2026-12-20
 
 ### Changed

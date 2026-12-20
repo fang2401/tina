@@ -52,6 +52,10 @@ enum ReleaseNoteLocalization {
     }
 
     private static let zhHans: [String: String] = [
+        "Cleaner now shows disk usage by project and Git worktree. Choose which build files to move to the Trash, or copy or export the report without removing anything.": "清理器新增「开发者空间」，可按项目和 Git 工作树查看磁盘占用。你可以手动选择要移入废纸篓的构建产物，也可以只复制或导出分析报告。",
+        "AI Agents can open Developer Storage from a project card when Tina knows the exact working folder.": "AI 智能体识别到确切的工作目录后，你可以从项目卡片打开「开发者空间」。",
+        "Menu Bar Organizer now uses its toggle to separate visible and hidden icons, freeing up the space taken by the divider.": "菜单栏图标整理现在用开关按钮分隔显示和隐藏的图标，省去了分隔线占用的空间。",
+        "In Monitor settings, you can now drag a metric by its name or the surrounding space to reorder it.": "在监控设置中，拖动指标名称或周围的空白区域即可调整顺序。",
         // 3.21.5
         "App Switcher limits memory used by window previews and checks for changes less often while idle. Thanks to @fang2401.": "应用切换器限制了窗口预览的内存用量，并在空闲时降低检查窗口变化的频率。感谢 @fang2401。",
         "Charge Limit and Fan Control check service status in the background to keep Tina responsive. Thanks to @fang2401.": "充电限制和风扇控制改为在后台检查服务状态，减少 Tina 界面卡顿。感谢 @fang2401。",
@@ -363,6 +367,10 @@ enum ReleaseNoteLocalization {
     ]
 
     private static let zhHant: [String: String] = [
+        "Cleaner now shows disk usage by project and Git worktree. Choose which build files to move to the Trash, or copy or export the report without removing anything.": "清理器新增「開發者空間」，可按專案和 Git 工作樹查看磁碟用量。你可以手動選擇要移至垃圾桶的建置產物，也可以只複製或匯出分析報告。",
+        "AI Agents can open Developer Storage from a project card when Tina knows the exact working folder.": "AI 智慧代理辨識出確切的工作目錄後，你可以從專案卡片開啟「開發者空間」。",
+        "Menu Bar Organizer now uses its toggle to separate visible and hidden icons, freeing up the space taken by the divider.": "選單列圖示整理現在用切換按鈕分隔顯示與隱藏的圖示，省去了分隔線佔用的空間。",
+        "In Monitor settings, you can now drag a metric by its name or the surrounding space to reorder it.": "在監控設定中，拖移指標名稱或周圍的空白區域即可調整順序。",
         // 3.21.5
         "App Switcher limits memory used by window previews and checks for changes less often while idle. Thanks to @fang2401.": "App 切換器限制了視窗預覽的記憶體用量，並在閒置時降低檢查視窗變化的頻率。感謝 @fang2401。",
         "Charge Limit and Fan Control check service status in the background to keep Tina responsive. Thanks to @fang2401.": "充電限制和風扇控制改為在背景檢查服務狀態，減少 Tina 介面停頓。感謝 @fang2401。",
