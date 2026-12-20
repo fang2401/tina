@@ -188,13 +188,7 @@ struct DeveloperStorageScan {
                 case S_IFDIR:
                     // Retained package state still contributes to worktree usage, but
                     // its own nested builds must never become cleanup targets.
-                    let retained: Bool
-                    if url.lastPathComponent == ".build" {
-                        retained = ["checkouts", "repositories", "artifacts", "plugins", "index-build"].contains(name)
-                    } else {
-                        retained = name == "SourcePackages" && url.deletingLastPathComponent().lastPathComponent == "DerivedData"
-                    }
-                    if retained {
+                    if isRetained(name, under: url) {
                         if let tree {
                             let size = measure(child, info: entry, match: (.unknown, url), tree: tree, retained: true,
                                                cancelled: cancelled).bytes
@@ -211,6 +205,13 @@ struct DeveloperStorageScan {
             }
         }
 
+        private func isRetained(_ name: String, under parent: URL) -> Bool {
+            if parent.lastPathComponent == ".build" {
+                return ["checkouts", "repositories", "artifacts", "plugins", "index-build"].contains(name)
+            }
+            return name == "SourcePackages" && parent.deletingLastPathComponent().lastPathComponent == "DerivedData"
+        }
+
         mutating func unique(_ info: stat) -> Bool {
             if info.st_nlink == 1 && info.st_mode & S_IFMT == S_IFREG { return true }
             return visited.insert(.init(device: UInt64(UInt32(bitPattern: device)), inode: info.st_ino)).inserted
@@ -222,8 +223,8 @@ struct DeveloperStorageScan {
             var stamp = Hasher()
             var newest = info.st_mtimespec.tv_sec
             var safe = match.kind != .unknown && match.kind != .venv
-            var stack = [(url, info)]
-            while let (path, entry) = stack.popLast() {
+            var stack = [(url, info, retained)]
+            while let (path, entry, protected) = stack.popLast() {
                 if cancelled() { safe = false; break }
                 stamp.combine(path.path)
                 stamp.combine(entry.st_dev)
@@ -242,7 +243,7 @@ struct DeveloperStorageScan {
                     safe = false
                     continue
                 }
-                if !retained, names.contains(where: { $0.lowercased() == ".git" }) {
+                if !protected, names.contains(where: { $0.lowercased() == ".git" }) {
                     safe = false
                     // A checkout inside an artifact owns its own bytes. Keep
                     // dependency checkouts in retained package state read-only.
@@ -263,7 +264,9 @@ struct DeveloperStorageScan {
                         safe = false
                         continue
                     }
-                    stack.append((child, detail))
+                    let keep = protected || (detail.st_mode & S_IFMT == S_IFDIR && isRetained(name, under: path))
+                    if keep { safe = false }
+                    stack.append((child, detail, keep))
                 }
             }
             // Bind the artifact to the chosen root and its nearest checkout.

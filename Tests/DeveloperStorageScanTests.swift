@@ -91,6 +91,12 @@ func testDeveloperStorageScan(_ suite: TestSuite) {
         }
         try write("nested/sub/.git/config")
         suite.expect(!DeveloperStorageScan.canTrash(sub, activity: { [] }), "new git boundary after review fails closed")
+        try write("protected/dist/.build/checkouts/lib/.git/config")
+        try write("protected/dist/.build/checkouts/lib/package.json")
+        try write("protected/dist/.build/checkouts/lib/node_modules/index.js")
+        let protected = DeveloperStorageScan.scan(roots: [path("protected")], cancelled: { false }, activity: { [] })
+        suite.expect(protected.worktrees.isEmpty && protected.items.map(\.kind) == [.unknown],
+                     "package checkouts within an output folder are measured but never offered for cleanup")
         let incomplete = DeveloperStorageScan.scan(roots: [path("alias"), path("missing")],
                                                     cancelled: { false }, activity: { [] })
         suite.expect(incomplete.incomplete && incomplete.items.isEmpty, "missing and symlink roots stay out of scope")
