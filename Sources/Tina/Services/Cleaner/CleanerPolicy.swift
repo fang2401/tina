@@ -29,6 +29,26 @@ enum CleanerPolicy {
         "/Library/Developer/Xcode/tvOS DeviceSupport",
     ]
     static let derivedDataPath = "/Library/Developer/Xcode/DerivedData"
+
+    /// Per-project products belong to Developer Storage. Removing their
+    /// parent would bypass manual review and discard SwiftPM dependencies.
+    static func mayTrashDerivedDataRoot(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        guard url.resolvingSymlinksInPath().path == url.path,
+              let children = try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
+        else { return false }
+        for child in children {
+            var info = stat()
+            guard lstat(child.path, &info) == 0 else { return false }
+            guard info.st_mode & S_IFMT == S_IFDIR else { continue }
+            for name in ["Build", "SourcePackages"] {
+                let path = child.appendingPathComponent(name, isDirectory: true).path
+                guard lstat(path, &info) != 0, errno == ENOENT else { return false }
+            }
+        }
+        return true
+    }
+
     static let developerJunkPaths = [
         derivedDataPath,
         "/Library/Developer/Xcode/DocumentationCache",

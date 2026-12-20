@@ -16,6 +16,7 @@ struct DeveloperArtifact {
     let modified: Date?
     let kind: Kind
     let canTrash: Bool
+    fileprivate let root: URL
     fileprivate let stamp: Int
 }
 
@@ -42,7 +43,7 @@ struct DeveloperStorageScan {
             }
             if accepted.contains(where: { root.path == $0.path || root.path.hasPrefix($0.path + "/") }) { continue }
             accepted.append(root)
-            var walk = Walk(device: info.st_dev, active: active, visited: visited)
+            var walk = Walk(root: root, device: info.st_dev, active: active, visited: visited)
             walk.visit(root, info: info, tree: nil, depth: 0, cancelled: cancelled)
             visited = walk.visited
             scan.items += walk.result.items
@@ -56,14 +57,15 @@ struct DeveloperStorageScan {
     /// Recheck the actual subtree, even when the directory itself has not changed.
     static func canTrash(_ item: DeveloperArtifact, activity: () -> [String]? = activePaths) -> Bool {
         let url = item.url
-        guard item.canTrash, url.path == url.resolvingSymlinksInPath().path,
+        guard item.canTrash, idle(item.url, item.project, activity()),
+              url.path == url.resolvingSymlinksInPath().path,
               let parent = metadata(url.deletingLastPathComponent()),
               let info = metadata(url), info.st_dev == parent.st_dev, info.st_mode & S_IFMT == S_IFDIR,
-              let match = match(url, device: info.st_dev), match.kind == item.kind,
+              let match = match(url, device: info.st_dev, root: item.root), match.kind == item.kind,
               match.project == item.project else { return false }
-        var walk = Walk(device: info.st_dev, active: [])
+        var walk = Walk(root: item.root, device: info.st_dev, active: [])
         let current = walk.measure(url, info: info, match: match, tree: item.worktree, cancelled: { false })
-        return current.canTrash && current.stamp == item.stamp && idle(item.url, item.project, activity())
+        return current.canTrash && current.stamp == item.stamp
             && metadata(url)?.st_ino == info.st_ino && url.resolvingSymlinksInPath().path == url.path
     }
 
@@ -106,7 +108,7 @@ struct DeveloperStorageScan {
 
     // Like poo's Apple and web rules, require evidence from the enclosing
     // package and the output layout. Never offer the entire .build folder.
-    private static func match(_ url: URL, device: dev_t) -> Match? {
+    private static func match(_ url: URL, device: dev_t, root: URL) -> Match? {
         let parent = url.deletingLastPathComponent()
         let name = url.lastPathComponent
         func has(_ base: URL, _ file: String, directory: Bool = false) -> Bool {
@@ -133,10 +135,13 @@ struct DeveloperStorageScan {
             return (.pytestCache, parent)
         default: break
         }
-        if parent.lastPathComponent == ".build" {
-            let project = parent.deletingLastPathComponent()
-            if has(project, "Package.swift"), name.split(separator: "-").count >= 3,
-               child("debug") || child("release") { return (.swiftPM, project) }
+        let scratch = parent.deletingLastPathComponent()
+        if scratch.lastPathComponent == ".build", ["debug", "release"].contains(name),
+           parent.lastPathComponent.range(of: #"^(arm64|x86_64)-apple-macosx[0-9.]*$"#,
+                                          options: .regularExpression) != nil,
+           has(url, "description.json") {
+            let project = scratch.deletingLastPathComponent()
+            if project.pathComponents.count >= root.pathComponents.count, has(project, "Package.swift") { return (.swiftPM, project) }
         }
         if name == "Build", parent.deletingLastPathComponent().lastPathComponent == "DerivedData",
            child("Intermediates.noindex") || child("Products"),
@@ -152,6 +157,7 @@ struct DeveloperStorageScan {
     }
 
     private struct Walk {
+        let root: URL
         let device: dev_t
         let active: [String]?
         var visited = Set<UninstallerSupport.FileIdentity>()
@@ -168,8 +174,7 @@ struct DeveloperStorageScan {
             if names.contains(where: { $0.lowercased() == ".git" }) {
                 tree = url
                 result.worktrees[url] = 0
-            } else if depth > 0, !(depth == 1 && url.deletingLastPathComponent().lastPathComponent == ".build"),
-                      let match = match(url, device: device) {
+            } else if depth > 0, let match = match(url, device: device, root: root) {
                 let item = measure(url, info: info, match: match, tree: tree, cancelled: cancelled)
                 if !cancelled() { result.items.append(item) }
                 if let tree { result.worktrees[tree, default: 0] += item.bytes }
@@ -178,7 +183,7 @@ struct DeveloperStorageScan {
             for name in names where name.lowercased() != ".git" {
                 if cancelled() { return }
                 let child = url.appendingPathComponent(name, isDirectory: false)
-                guard let entry = metadata(child) else { result.incomplete = true; continue }
+                guard let entry = metadata(child), entry.st_dev == device else { result.incomplete = true; continue }
                 switch entry.st_mode & S_IFMT {
                 case S_IFDIR:
                     // Retained package state still contributes to worktree usage, but
@@ -191,7 +196,7 @@ struct DeveloperStorageScan {
                     }
                     if retained {
                         if let tree {
-                            let size = measure(child, info: entry, match: (.unknown, url), tree: tree,
+                            let size = measure(child, info: entry, match: (.unknown, url), tree: tree, retained: true,
                                                cancelled: cancelled).bytes
                             result.worktrees[tree, default: 0] += size
                         }
@@ -211,7 +216,7 @@ struct DeveloperStorageScan {
             return visited.insert(.init(device: UInt64(UInt32(bitPattern: device)), inode: info.st_ino)).inserted
         }
 
-        mutating func measure(_ url: URL, info: stat, match: Match, tree: URL?,
+        mutating func measure(_ url: URL, info: stat, match: Match, tree: URL?, retained: Bool = false,
                               cancelled: () -> Bool) -> DeveloperArtifact {
             var bytes: Int64 = 0
             var stamp = Hasher()
@@ -237,9 +242,18 @@ struct DeveloperStorageScan {
                     safe = false
                     continue
                 }
-                for name in names.sorted() {
+                if !retained, names.contains(where: { $0.lowercased() == ".git" }) {
+                    safe = false
+                    // A checkout inside an artifact owns its own bytes. Keep
+                    // dependency checkouts in retained package state read-only.
+                    if path != url {
+                        visit(URL(fileURLWithPath: path.path, isDirectory: true), info: entry, tree: tree,
+                              depth: path.pathComponents.count - root.pathComponents.count, cancelled: cancelled)
+                    }
+                    continue
+                }
+                for name in names.sorted() where name.lowercased() != ".git" {
                     if cancelled() { safe = false; break }
-                    if name.lowercased() == ".git" { safe = false; continue }
                     let child = path.appendingPathComponent(name, isDirectory: false)
                     if name.lowercased().hasPrefix(".env") || ["key", "p12", "p8", "pem", "jks", "keystore"].contains(child.pathExtension.lowercased()) {
                         safe = false
@@ -252,9 +266,33 @@ struct DeveloperStorageScan {
                     stack.append((child, detail))
                 }
             }
+            // Bind the artifact to the chosen root and its nearest checkout.
+            // A new or replaced .git marker changes ownership even if the
+            // build directory itself has not changed since the scan.
+            var ancestor = url.deletingLastPathComponent()
+            while true {
+                guard let directory = metadata(ancestor), directory.st_dev == device,
+                      directory.st_mode & S_IFMT == S_IFDIR else { safe = false; break }
+                stamp.combine(directory.st_ino)
+                if let marker = metadata(ancestor.appendingPathComponent(".git", isDirectory: false)) {
+                    if ancestor.path != tree?.path || marker.st_dev != device || marker.st_mode & S_IFMT == S_IFLNK {
+                        safe = false
+                    }
+                    stamp.combine(marker.st_ino)
+                    stamp.combine(marker.st_ctimespec.tv_sec)
+                    stamp.combine(marker.st_ctimespec.tv_nsec)
+                    break
+                }
+                if errno != ENOENT { safe = false; break }
+                if ancestor.path == root.path || ancestor.path == "/" {
+                    if tree != nil { safe = false }
+                    break
+                }
+                ancestor.deleteLastPathComponent()
+            }
             return DeveloperArtifact(url: url, project: match.project, worktree: tree, bytes: bytes,
                                      modified: Date(timeIntervalSince1970: TimeInterval(newest)), kind: match.kind,
-                                     canTrash: safe && bytes > 0 && idle(url, match.project, active), stamp: stamp.finalize())
+                                     canTrash: safe && bytes > 0 && idle(url, match.project, active), root: root, stamp: stamp.finalize())
         }
     }
 }

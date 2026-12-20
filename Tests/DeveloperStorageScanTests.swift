@@ -14,7 +14,8 @@ func testDeveloperStorageScan(_ suite: TestSuite) {
         try Data(repeating: 78, count: 32_768).write(to: file)
     }
     do {
-        for name in [".git/config", "Package.swift", ".build/arm64-apple-macosx/debug/code.o",
+        for name in [".git/config", "Package.swift", ".build/arm64-apple-macosx/debug/description.json",
+                     ".build/old-release-backup/debug/code.o", ".build/old-release-backup/private",
                      ".build/checkouts/lib/Package.swift", ".build/checkouts/lib/dist/data",
                      "web/.git", "web/package.json", "web/node_modules/lib/index.js",
                      "web/.next/server/output", "build/confidential", "dist/manual", "target/private",
@@ -52,6 +53,11 @@ func testDeveloperStorageScan(_ suite: TestSuite) {
         suite.expect(!DeveloperStorageScan.canTrash(node, activity: { nil }), "unknown activity fails closed")
         suite.expect(!DeveloperStorageScan.canTrash(node, activity: { [path("web/node_modules/lib/index.js").path] }),
                      "a newly active build prevents cleanup")
+        let mutated = DeveloperStorageScan.canTrash(node, activity: {
+            try? write("web/node_modules/lib/during-activity.js")
+            return []
+        })
+        suite.expect(!mutated, "revalidate nested changes after the activity query finishes")
         try write("web/node_modules/lib/new.js")
         suite.expect(!DeveloperStorageScan.canTrash(node, activity: { [] }), "nested writes invalidate the scan")
         try fm.moveItem(at: node.url, to: path("web/original"))
@@ -71,6 +77,20 @@ func testDeveloperStorageScan(_ suite: TestSuite) {
         let other = DeveloperStorageScan.scan(roots: [path("other")], cancelled: { false }, activity: { [] })
         suite.expect(Set(other.items.filter(\.canTrash).map(\.kind)) == [.nuxt, .nuxtOutput, .pytestCache, .pythonCache],
                      "recognized Nuxt and Python output is available for explicit review")
+        try write("nested/.git/config")
+        try write("nested/sub/package.json")
+        try write("nested/sub/node_modules/index.js")
+        try write("nested/dist/checkout/.git/config")
+        try write("nested/dist/checkout/package.json")
+        try write("nested/dist/checkout/node_modules/index.js")
+        let nested = DeveloperStorageScan.scan(roots: [path("nested")], cancelled: { false }, activity: { [] })
+        suite.expect(nested.worktrees.count == 2 && nested.worktrees.values.allSatisfy { $0 == 2 * node.bytes }
+                     && nested.items.filter(\.canTrash).count == 2, "an embedded checkout is measured separately")
+        guard let sub = nested.items.first(where: { $0.project.lastPathComponent == "sub" }) else {
+            suite.expect(false, "nested project is missing"); return
+        }
+        try write("nested/sub/.git/config")
+        suite.expect(!DeveloperStorageScan.canTrash(sub, activity: { [] }), "new git boundary after review fails closed")
         let incomplete = DeveloperStorageScan.scan(roots: [path("alias"), path("missing")],
                                                     cancelled: { false }, activity: { [] })
         suite.expect(incomplete.incomplete && incomplete.items.isEmpty, "missing and symlink roots stay out of scope")
