@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Vorssaint
 
 struct DeveloperStorageStrings {
     let title: String
